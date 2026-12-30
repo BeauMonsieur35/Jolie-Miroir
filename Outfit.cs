@@ -27,7 +27,7 @@ public sealed class Outfit
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
-public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks)
+public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks, int Level, int Era)
 {
     // Nom sans majuscule ni accent, préparé d'avance pour la recherche.
     public string Plain { get; } = Flat(Name);
@@ -58,6 +58,14 @@ public sealed class ItemBook
     private readonly Dictionary<uint, int> starter = new(); // tenue de départ : objet → sorte de pièce
     private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
 
+    public static readonly string[] Eras = { "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
+
+    // Premier numéro d'objet de chaque extension, relevé dans les données du jeu.
+    private static readonly uint[] EraStarts = { 10150, 17700, 25180, 33900, 41900 };
+
+    // Extension d'un objet : par son niveau requis ; jusqu'au niveau 50 (tenues d'apparence comprises), par son numéro, donné dans l'ordre de sortie.
+    private static int EraOf(int level, uint id) => level > 50 ? Math.Min((level - 41) / 10, Eras.Length - 1) : EraStarts.Count(s => id >= s);
+
     public ItemBook(ExcelModule excel)
     {
         foreach (var rule in excel.GetSheet<EquipRaceCategory>()) rules[rule.RowId] = rule;
@@ -83,7 +91,7 @@ public sealed class ItemBook
             if (slot == 9) slot = 8; // les anneaux vont aux deux mains
             var blocks = 0;
             for (var i = 0; i < places.Length; i++) if (places[i] == -1) blocks |= 1 << i;
-            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks);
+            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks, (int)item.LevelItem.RowId, EraOf(item.LevelEquip, item.RowId));
             ById[gear.Id] = gear;
             if (weapon)
             {
@@ -98,7 +106,9 @@ public sealed class ItemBook
             }
         }
 
-        foreach (var list in BySlot.Values.Concat(ByCategory.Values)) list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+        // Le plus haut niveau d'objet d'abord ; à égalité, par nom.
+        foreach (var list in BySlot.Values.Concat(ByCategory.Values))
+            list.Sort((a, b) => a.Level != b.Level ? b.Level.CompareTo(a.Level) : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
         Dyes.AddRange(excel.GetSheet<Stain>().Where(s => s.RowId is > 0 and < 256 && s.Name.ByteLength > 0).OrderBy(s => s.Shade).ThenBy(s => s.SubOrder)
             // Couleur du jeu en rouge-vert-bleu, remise dans l'ordre d'ImGui.
             .Select(s => ((byte)s.RowId, s.Name.ExtractText(), 0xFF000000 | (s.Color & 0xFF) << 16 | s.Color & 0xFF00 | s.Color >> 16 & 0xFF)));

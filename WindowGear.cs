@@ -13,7 +13,8 @@ public sealed partial class Window
     private static readonly int[] GearOrder = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     private string search = string.Empty, dyeSearch = string.Empty, skinName = string.Empty;
     private List<Gear>? found; // contenu de la grille
-    private (string, string, bool, int, int) foundKey; // ce qui a servi à le calculer
+    private int era; // extension montrée : 0 toutes, puis dans l'ordre de sortie
+    private (string, string, bool, int, int, int) foundKey; // ce qui a servi à le calculer
     private bool favorites; // la grille ne montre que les étoiles
     private int gearSlot;
     private uint weaponKind, mainKind; // type d'arme choisi, et celui en main à la dernière image
@@ -252,12 +253,21 @@ public sealed partial class Window
         ImGui.SameLine();
         ImGui.Checkbox("Favoris", ref favorites);
 
-        var key = (id, search, favorites, (int)look.Race, (int)look.Sex);
+        string[] eras = { "Tout", "ARR", "HW", "SB", "ShB", "EW", "DT" };
+        Ui.Row("##extension");
+        Ui.Segments(ref era, eras, 0, "extension");
+        var (corner, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax()); // le dernier bouton
+        var one = end.X - corner.X + 2;
+        var over = (int)MathF.Floor((ImGui.GetIO().MousePos.X - (end.X + 2 - one * eras.Length)) / one);
+        if (over >= 1 && over < eras.Length && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new Vector2(end.X - one * eras.Length, corner.Y), end)) ImGui.SetTooltip(ItemBook.Eras[over - 1]);
+        Ui.EndRow();
+
+        var key = (id, search, favorites, (int)look.Race, (int)look.Sex, era);
         var fresh = found == null || foundKey != key;
         if (fresh)
         {
             var words = Gear.Flat(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            found = choices().Where(g => (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
+            found = choices().Where(g => (era == 0 || g.Era == era - 1) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
             foundKey = key;
         }
 
@@ -315,7 +325,7 @@ public sealed partial class Window
                 }
 
                 if (!hovered) continue;
-                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + DyeWords(gear));
+                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + $"\n{ItemBook.Eras[gear.Era]}" + DyeWords(gear));
                 if (!onStar) Try(id, gear.Id, 0, With(piece, 0, gear.Id), put);
             }
 
