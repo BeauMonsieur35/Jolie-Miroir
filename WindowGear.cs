@@ -636,6 +636,9 @@ public sealed partial class Window
         if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
+        // Contour vert : celui que montre l'aperçu, survolé ou, sans survol, pareil aux réglages en cours.
+        var current = part == Part.Both ? Saved(string.Empty) : Saved(string.Empty).Only(part);
+        var seenNow = lastPointed ?? config.Skins.Find(current.Same);
         for (var i = 0; i < config.Skins.Count; i++)
         {
             var skin = config.Skins[i];
@@ -670,11 +673,9 @@ public sealed partial class Window
             ImGui.EndGroup();
             ImGui.SetCursorScreenPos(at);
             ImGui.Dummy(new Vector2(1, side + 6 * scale));
-            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side)))
-            {
-                pointed = skin;
-                ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale); // celui que montre l'aperçu
-            }
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side))) pointed = skin;
+
+            if (skin == seenNow) ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
 
             ImGui.PopID();
         }

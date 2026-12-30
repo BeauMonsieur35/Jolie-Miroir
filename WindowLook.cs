@@ -415,7 +415,7 @@ public sealed partial class Window
         return pressed;
     }
 
-    private SavedSkin? pointed; // enregistrement survolé dans la liste
+    private SavedSkin? pointed, lastPointed; // enregistrement survolé dans la liste ; à l'image d'avant
     private (object From, Part Part, Look? Own) listedKey;
     private Skin? listed;
 
@@ -457,7 +457,7 @@ public sealed partial class Window
         else preview.Ask(tried ?? (page == SkinPage ? Listed() : Draft()), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
         if (tried == null) triedKey = default;
         tried = null;
-        pointed = null;
+        (lastPointed, pointed) = (pointed, null);
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
