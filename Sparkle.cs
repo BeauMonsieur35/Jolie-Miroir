@@ -8,9 +8,6 @@ namespace JolieMiroir;
 // Copy : une copie de la cible, à la mise comme au retour.
 public enum Change { Skin, Look, Outfit, Arm, Copy }
 
-// Son de l'explosion colorée : le nôtre (Boom), le petit son <se.1> du jeu, ou aucun.
-public enum Noise { Boom, Chat, None }
-
 // Effet de transformation : un effet visuel du jeu, joué sur son propre personnage et sur cet écran seulement.
 public sealed unsafe class Sparkle
 {
@@ -51,11 +48,10 @@ public sealed unsafe class Sparkle
     // chemin, lanceur, cible, vitesse (négative : celle du jeu), puis trois options laissées à zéro, comme le fait le jeu.
     private readonly delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint> create;
 
-    public Burst Burst { get; }
+    public Burst Burst { get; } = new();
 
-    public Sparkle(Config config)
+    public Sparkle()
     {
-        Burst = new Burst(config);
         if (Plugin.Scanner.TryScanText("40 53 55 56 57 48 81 EC ?? ?? ?? ?? 0F 29 B4 24 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 0F B6 AC 24 ?? ?? ?? ?? 0F 28 F3 49 8B F8", out var found))
             create = (delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint>)found;
         else Plugin.Log.Warning("Effet de transformation introuvable dans cette version du jeu");

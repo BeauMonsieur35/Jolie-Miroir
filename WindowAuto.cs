@@ -128,8 +128,6 @@ public sealed partial class Window
         return next;
     }
 
-    private static readonly string[] Noises = { "Explosion et clochettes", "Petit son du jeu", "Aucun" };
-
     private void DrawSparkle()
     {
         Ui.Split();
@@ -141,17 +139,6 @@ public sealed partial class Window
         EffectRow("Tenue", Change.Outfit, "Seulement les vêtements.");
         EffectRow("Arme", Change.Arm, "Seulement l'arme.");
         EffectRow("Copie", Change.Copy, "Quand tu copies ta cible, puis quand la copie se dissipe.");
-        Ui.Row("Son de l'explosion colorée", "Joué avec l'effet « Explosion colorée ». « Essayer » le fait entendre.");
-        Ui.List(Noises[(int)config.BurstNoise], () =>
-        {
-            for (var i = 0; i < Noises.Length; i++)
-                if (ImGui.Selectable(Noises[i], i == (int)config.BurstNoise)) { config.BurstNoise = (Noise)i; touched = true; }
-        });
-        Ui.EndRow();
-        ImGui.BeginDisabled(config.BurstNoise != Noise.Boom);
-        var loud = config.BurstVolume;
-        if (Ui.Number("Volume de l'explosion", ref loud, 5, 100, "Suit aussi le volume général et celui des effets sonores du jeu.", "%d %%")) { config.BurstVolume = loud; touched = true; }
-        ImGui.EndDisabled();
         ImGui.EndDisabled();
         Ui.Note("« Essayer » joue l'effet tout de suite sur ton personnage, en jeu. Avec « Appliquer », l'effet suit ce qui a changé.");
         Ui.EndCard();

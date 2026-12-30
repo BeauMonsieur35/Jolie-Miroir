@@ -148,8 +148,6 @@ public sealed class Config : IPluginConfiguration
     public string EffectOf(Change change) => Effects.GetValueOrDefault(change)
         ?? (change == Change.Copy && EffectOf(Change.Skin) is { Length: > 0 } skin ? skin // tant que rien n'est choisi : comme un skin
         : change == Change.Arm ? string.Empty : JolieMiroir.Sparkle.All[Math.Clamp(SparkleKind, 0, JolieMiroir.Sparkle.All.Length - 1)].File);
-    public Noise BurstNoise { get; set; } // son de l'explosion colorée
-    public int BurstVolume { get; set; } = 50; // en %, pour le son que nous jouons nous-mêmes
     // Bouton Surprise.
     public Blend SurpriseMix { get; set; } = Blend.All;
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance

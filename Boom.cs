@@ -46,6 +46,7 @@ public static class Boom
         var end = 0.25 * Rate;
         for (var i = 0; i < sound.Length; i++) sound[i] *= Math.Min(1, (sound.Length - i) / end);
         var peak = sound.Max(Math.Abs);
-        return Array.ConvertAll(sound, s => (short)(s / peak * 26000));
+        // Une fois et demie la force de départ ; les pointes sont arrondies au lieu de grésiller.
+        return Array.ConvertAll(sound, s => (short)(Math.Tanh(s / peak * 26000 / 32767 * 1.5) * 32000));
     }
 }

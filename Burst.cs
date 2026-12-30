@@ -8,7 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 namespace JolieMiroir;
 
 // Explosion colorée : un effet à nous, dessiné par-dessus le jeu à l'endroit du personnage. Il part aussitôt, sans rien charger.
-public sealed class Burst(Config config) : IDisposable
+public sealed class Burst : IDisposable
 {
     public const string File = "jolie_explosion";
     private const int Bubble = 0, Dot = 1, Spark = 2; // place dans l'image des éclats
@@ -44,16 +44,15 @@ public sealed class Burst(Config config) : IDisposable
         }
 
         since = DateTime.UtcNow;
-        if (config.BurstNoise == Noise.Chat) FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect(1);
-        else if (config.BurstNoise == Noise.Boom && Loudness() is > 0 and var volume) player.Play(() => boom ??= Boom.Make(), Boom.Rate, volume);
+        if (Loudness() is > 0 and var volume) player.Play(() => boom ??= Boom.Make(), Boom.Rate, volume);
     }
 
     public void Dispose() => player.Dispose();
 
-    // Le réglage, sous le volume général et celui des effets du jeu : son coupé en jeu, explosion muette.
+    // Le volume général et celui des effets du jeu : son coupé en jeu, explosion muette.
     private float Loudness()
     {
-        var volume = config.BurstVolume / 100f;
+        var volume = 1f;
         foreach (var (mute, level) in new[] { (SystemConfigOption.IsSndMaster, SystemConfigOption.SoundMaster), (SystemConfigOption.IsSndSe, SystemConfigOption.SoundSe) })
         {
             if (Plugin.GameConfig.TryGet(mute, out bool off) && off) return 0;

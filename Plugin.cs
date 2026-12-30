@@ -78,7 +78,7 @@ public sealed class Plugin : IDalamudPlugin
         disguise.Mannequin = preview;
         mixes = new Mixes(config);
         Framework.Update += Mix;
-        sparkle = new Sparkle(config);
+        sparkle = new Sparkle();
         Framework.Update += sparkle.Tick;
         // L'explosion part avec le changement, qu'elle cache ; les effets du jeu attendent que le personnage soit là.
         disguise.Changing = change => { if (config.Sparkle && config.EffectOf(change) == Burst.File) sparkle.Burst.Start(); };
