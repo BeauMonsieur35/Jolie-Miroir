@@ -33,17 +33,23 @@ public sealed partial class Window
         {
             var piece = outfit.Gear.GetValueOrDefault(slot);
             var worn = book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value);
-            if (Tile(slot, TileColumns, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], out var removed))
+            if (Tile(slot, TileColumns, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], true, out var removed))
                 gearSlot = slot;
 
-            if (removed) { outfit.Gear.Remove(slot); Keep(); }
+            // La croix enlève d'abord ton choix ; sur ta pièce de base, elle vide l'emplacement.
+            if (removed)
+            {
+                if (piece != null) outfit.Gear.Remove(slot);
+                else outfit.Gear[slot] = new Piece { Item = 0 };
+                Keep();
+            }
             else if (rightTile && Shown(book, piece, worn) is { } whole) WearAll(book, whole);
         }
 
         var real = player->DrawData.EquipmentModelIds[gearSlot].Value;
         var own = book.Worn(gearSlot, real);
         var place = gearSlot;
-        Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, true, (to, changed) => Put(to.Gear, place, changed));
+        Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed));
 
         // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
         foreach (var slot in GearOrder)
@@ -87,13 +93,13 @@ public sealed partial class Window
         for (var i = 0; i < kinds.Count; i++)
         {
             var piece = outfit.Weapons.GetValueOrDefault(kinds[i].Category);
-            if (Tile(i, TileColumns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"), out var removed)) weaponKind = kinds[i].Category;
+            if (Tile(i, TileColumns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"), false, out var removed)) weaponKind = kinds[i].Category;
             if (removed) { outfit.Weapons.Remove(kinds[i].Category); Keep(); }
         }
 
         var kind = weaponKind;
         var real = kinds.First(k => k.Category == kind).Real;
-        Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, false, (to, changed) => Put(to.Weapons, kind, changed));
+        Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, (to, changed) => Put(to.Weapons, kind, changed));
         if (real == null) Ui.Note("Arme d'un autre job : elle s'affichera quand tu le prendras, l'aperçu ne peut pas la montrer maintenant.");
         Ui.EndCard();
         Grid("arme" + kind, Draft().Look, () => book.ByCategory.GetValueOrDefault(kind) ?? [], outfit.Weapons.GetValueOrDefault(kind), real, (to, changed) => Put(to.Weapons, kind, changed));
@@ -112,8 +118,9 @@ public sealed partial class Window
     }
 
     // Case de la rangée du haut : un emplacement ou un type d'arme. Contour doré : choisi par toi ;
-    // la croix rouge du coin enlève alors ce choix, teintures comprises.
-    private static bool Tile(int index, int columns, float width, Gear? gear, bool changed, bool open, string name, out bool removed)
+    // la croix rouge du coin enlève alors ce choix, teintures comprises. strip : la croix est aussi sur la pièce de base, pour la retirer,
+    // et un emplacement vidé montre un + pour la remettre.
+    private static bool Tile(int index, int columns, float width, Gear? gear, bool changed, bool open, string name, bool strip, out bool removed)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var gap = 4 * scale;
@@ -129,19 +136,21 @@ public sealed partial class Window
         if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
         var hovered = ImGui.IsItemHovered();
         var onCross = false;
-        if (changed)
+        var emptied = strip && changed && gear == null;
+        if (changed || strip && gear != null)
         {
             var radius = MathF.Max(6 * scale, side * 0.17f);
             var middle = at + new Vector2(side - radius, radius);
             onCross = hovered && Vector2.Distance(ImGui.GetIO().MousePos, middle) <= radius + 2 * scale;
-            draw.AddCircleFilled(middle, radius, ImGui.GetColorU32(onCross ? new Vector4(1, 0.3f, 0.3f, 1) : new Vector4(0.82f, 0.13f, 0.16f, 1)));
+            draw.AddCircleFilled(middle, radius, ImGui.GetColorU32((emptied ? new Vector4(0.2f, 0.62f, 0.32f, 1) : new Vector4(0.82f, 0.13f, 0.16f, 1)) * (onCross ? 1.25f : 1)));
             draw.AddCircle(middle, radius, 0xFF000000, 0, scale);
             var arm = radius * 0.42f;
-            draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), 0xFFFFFFFF, 1.8f * scale);
-            draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), 0xFFFFFFFF, 1.8f * scale);
+            var (one, two) = emptied ? (new Vector2(arm * 1.3f, 0), new Vector2(0, arm * 1.3f)) : (new Vector2(arm), new Vector2(arm, -arm));
+            draw.AddLine(middle - one, middle + one, 0xFFFFFFFF, 1.8f * scale);
+            draw.AddLine(middle - two, middle + two, 0xFFFFFFFF, 1.8f * scale);
         }
 
-        if (hovered) ImGui.SetTooltip(onCross ? $"{name} : remettre ma vraie apparence" : $"{name} : {gear?.Name ?? "rien"}{DyeWords(gear)}");
+        if (hovered) ImGui.SetTooltip(onCross ? changed ? $"{name} : remettre ma vraie apparence" : $"{name} : retirer" : $"{name} : {gear?.Name ?? "rien"}{DyeWords(gear)}");
         removed = clicked && onCross;
         return clicked && !onCross;
     }
@@ -193,8 +202,8 @@ public sealed partial class Window
         tried = triedSkin;
     }
 
-    // Sous les images : le nom de la pièce choisie, ses teintures, et « Rien » pour un vêtement.
-    private void Selected(string id, string label, Piece? piece, Gear? real, ItemBook book, bool none, Action<Outfit, Piece> put)
+    // Sous les images : le nom de la pièce choisie, et ses teintures.
+    private void Selected(string id, string label, Piece? piece, Gear? real, ItemBook book, Action<Outfit, Piece> put)
     {
         void Change(Piece next) { put(config.DraftOutfit, next); Keep(); }
 
@@ -236,13 +245,6 @@ public sealed partial class Window
 
         ImGui.SetCursorScreenPos(at);
         ImGui.Dummy(new Vector2(width, high));
-        if (none)
-        {
-            ImGui.BeginDisabled(piece?.Item == 0);
-            if (ImGui.Button("Rien")) Change(With(piece, 0, 0));
-            ImGui.EndDisabled();
-        }
-
         ImGui.PopID();
     }
 
