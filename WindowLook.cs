@@ -236,6 +236,10 @@ public sealed partial class Window
         Flag("Inversé", B.Paint);
         Icons(string.Empty, c.Paints, (byte)(draft![B.Paint] & 0x7F), v => Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | v)), 3);
         Ui.EndCard();
+
+        Ui.Card("Maquillages cachés", "Présents dans les fichiers du jeu, mais jamais proposés. Selon le visage, certains peuvent mal tomber.");
+        Grid("caches", B.MorePaints, p => p.Value == (draft![B.Paint] & 0x7F), p => Set(B.Paint, (byte)(draft![B.Paint] & 0x80 | p.Value)), file: p => B.PaintFile(p.Value));
+        Ui.EndCard();
     }
 
     private void DrawActions()
@@ -322,6 +326,7 @@ public sealed partial class Window
         // L'image prend toute la hauteur ; ses bords vides sont coupés si la place manque en largeur.
         var picture = preview.Picture();
         var tall = area.Y;
+        DrawBackdrop(draw, at, area, picture?.Size ?? new Vector2(3, 5));
         var io = ImGui.GetIO();
         var hovered = ImGui.IsItemHovered();
         if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
@@ -349,6 +354,23 @@ public sealed partial class Window
         var corner = at + (area - size) / 2;
         draw.PushClipRect(at, at + area, true);
         draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
+        draw.PopClipRect();
+    }
+
+    // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
+    private static void DrawBackdrop(ImDrawListPtr draw, Vector2 at, Vector2 area, Vector2 shape)
+    {
+        if (Plugin.Backdrop is not { } decor) return;
+        var half = area.Y * shape.X / shape.Y / 2;
+        var (left, right) = (at.X + area.X / 2 - half, at.X + area.X / 2 + half);
+        draw.PushClipRect(at, at + area, true);
+        if (left > at.X)
+        {
+            draw.AddImage(decor.Handle, at, new Vector2(left, at.Y + area.Y), new Vector2(0.002f, 0), new Vector2(0.002f, 1));
+            draw.AddImage(decor.Handle, new Vector2(right, at.Y), at + area, new Vector2(0.998f, 0), new Vector2(0.998f, 1));
+        }
+
+        draw.AddImage(decor.Handle, new Vector2(left, at.Y), new Vector2(right, at.Y + area.Y));
         draw.PopClipRect();
     }
 
@@ -385,7 +407,7 @@ public sealed partial class Window
         Grid(label, picks, p => p.Value == value, p => pick(p.Value), columns);
     }
 
-    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick, int columns = GridColumns)
+    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick, int columns = GridColumns, Func<Pick, string>? file = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
@@ -411,7 +433,8 @@ public sealed partial class Window
             if (!ImGui.IsItemVisible()) continue; // hors de vue : son image n'est pas chargée
             var hot = ImGui.IsItemHovered();
             draw.AddRectFilled(corner, corner + new Vector2(side), ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 5 * scale);
-            var image = Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(picks[i].Icon), out var icon) ? icon.GetWrapOrDefault() : null;
+            var image = file != null ? Plugin.Textures.GetFromGame(file(picks[i])).GetWrapOrDefault()
+                : Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(picks[i].Icon), out var icon) ? icon.GetWrapOrDefault() : null;
             if (image != null)
             {
                 var size = image.Size * (side - 4 * scale) / MathF.Max(image.Size.X, image.Size.Y);

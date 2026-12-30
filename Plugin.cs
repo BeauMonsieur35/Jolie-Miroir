@@ -69,6 +69,9 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     // La fleur sur fond transparent, une fois chargée.
+    // Décor de l'aperçu ; null tant qu'il n'est pas chargé.
+    internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Backdrop => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
+
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
 
     private void Open() => window.IsOpen = true;

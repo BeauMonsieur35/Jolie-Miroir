@@ -25,6 +25,10 @@ public sealed class ChoiceBook(ExcelModule excel, Func<string, byte[]?> read)
     // Numéros d'octet de l'apparence dans les données du jeu.
     public const int Height = 3, Face = 5, Hair = 6, Skin = 8, HairColor = 10, Tattoo = 13, Eyebrow = 14, EyeColor = 15, Eye = 16, Nose = 17, Jaw = 18, Mouth = 19, Lip = 20, Muscle = 21, Tail = 22, Bust = 23, Paint = 24;
 
+    // Maquillages présents dans les fichiers du jeu, mais jamais proposés ; de 30 à 50 et 65, les fichiers sont vides.
+    public static readonly Pick[] MorePaints = Enumerable.Range(51, 19).Where(v => v != 65).Select(v => new Pick((byte)v, 0)).ToArray();
+    public static string PaintFile(byte value) => $"chara/common/texture/decal_face/_decal_{value}.tex";
+
     private readonly Dictionary<(byte, byte), Choices> known = new();
     private uint[]? palette;
 
@@ -113,7 +117,7 @@ public sealed class ChoiceBook(ExcelModule excel, Func<string, byte[]?> read)
         // Le bit le plus haut est une case à cocher : petit iris, rouge à lèvres, maquillage inversé.
         look[Eye] = (byte)(look[Eye] & 0x80 | Below((byte)(look[Eye] & 0x7F), c.Eyes));
         look[Mouth] = (byte)(look[Mouth] & 0x80 | Below((byte)(look[Mouth] & 0x7F), c.Mouths));
-        look[Paint] = (byte)(look[Paint] & 0x80 | Among(c.Paints, (byte)(look[Paint] & 0x7F)));
+        look[Paint] = (byte)(look[Paint] & 0x80 | Among(c.Paints.Concat(MorePaints), (byte)(look[Paint] & 0x7F)));
         if (c.Furs.Length > 0) look[Lip] = Among(c.Furs, look[Lip]);
         else if (TonedIndex(look[Lip]) < 0) look[Lip] = 0;
         if (TonedIndex(look[25]) < 0) look[25] = 0;

@@ -5,6 +5,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
+using Texture = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Texture;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Client.System.Memory;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
@@ -267,7 +268,11 @@ public sealed unsafe class Preview : IDisposable
                 Glide((float)framework.UpdateDelta.TotalSeconds);
             }
 
-            if (Shown) ShowWeapons();
+            if (Shown)
+            {
+                ShowWeapons();
+                PutBackdrop();
+            }
         }
         catch (Exception e)
         {
@@ -354,6 +359,42 @@ public sealed unsafe class Preview : IDisposable
     private static bool Same(CharaViewModelData a, CharaViewModelData b) =>
         new Span<byte>(&a, sizeof(CharaViewModelData)).SequenceEqual(new Span<byte>(&b, sizeof(CharaViewModelData)));
 
+    // Le jeu colle une image grise derrière ses aperçus : la nôtre prend sa place, et la sienne est rendue à la fin.
+    private Texture* backdrop, original;
+
+    private void PutBackdrop()
+    {
+        var engine = OffscreenRenderingManager.Instance();
+        if (engine == null) return;
+        if (backdrop == null)
+        {
+            if (Plugin.Backdrop is not { } picture) return;
+            backdrop = (Texture*)Plugin.Textures.ConvertToKernelTexture(picture, true);
+            if (backdrop == null) return;
+        }
+
+        ref var place = ref engine->BackgroundTextures[(int)Slot];
+        if (place.Value == backdrop) return;
+        if (original != null) original->DecRef();
+        original = place.Value; // sa référence passe de la case à nous
+        backdrop->IncRef();
+        place = backdrop;
+    }
+
+    private void GiveBackdropBack()
+    {
+        var engine = OffscreenRenderingManager.Instance();
+        if (engine != null && backdrop != null && engine->BackgroundTextures[(int)Slot].Value == backdrop)
+        {
+            engine->BackgroundTextures[(int)Slot] = original;
+            backdrop->DecRef();
+        }
+        else if (original != null) original->DecRef();
+        original = null;
+        if (backdrop != null) backdrop->DecRef();
+        backdrop = null;
+    }
+
     private void Start(CharaViewModelData data)
     {
         if (view == null) view = IMemorySpace.GetUISpace()->Create<CharaView>();
@@ -373,5 +414,6 @@ public sealed unsafe class Preview : IDisposable
         old->Release();
         old->Dtor(0);
         IMemorySpace.Free(old);
+        GiveBackdropBack();
     }
 }
