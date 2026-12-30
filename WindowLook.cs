@@ -670,7 +670,10 @@ public sealed partial class Window
     {
         if (!Look.Check(config.Draft)) return null;
         var saved = config.Draft!.ToArray();
-        book.Fix(saved);
+        // Le visage et la coiffure d'un PNJ copié n'existent pas chez les joueurs : ils restent. Seul un mélange de maquillages perdu est corrigé.
+        var usual = saved.ToArray();
+        book.Fix(usual);
+        saved[B.Paint] = usual[B.Paint];
         return saved;
     }
 

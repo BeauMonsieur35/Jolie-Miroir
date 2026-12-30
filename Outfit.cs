@@ -12,9 +12,14 @@ public sealed class Piece
     public byte? Dye2 { get; set; }
     public int Copied { get; set; } // teintures reprises du mirage (1 : la première, 2 : la seconde) ; elles ne suivent pas sur un autre objet
 
-    public bool IsEmpty() => Item == null && Dye1 == null && Dye2 == null;
-    public bool Same(Piece? other) => other != null && (Item, Dye1, Dye2) == (other.Item, other.Dye1, other.Dye2);
-    public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2, Copied = Copied };
+    // Copié d'un PNJ : son modèle exact, qui passe avant Item. Beaucoup n'existent pas chez les joueurs : Item reste alors à null.
+    // Off : la main gauche d'une arme à deux mains.
+    public ulong? Model { get; set; }
+    public ulong? Off { get; set; }
+
+    public bool IsEmpty() => Item == null && Model == null && Dye1 == null && Dye2 == null;
+    public bool Same(Piece? other) => other != null && (Item, Dye1, Dye2, Model, Off) == (other.Item, other.Dye1, other.Dye2, other.Model, other.Off);
+    public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2, Copied = Copied, Model = Model, Off = Off };
 }
 
 // Tenue choisie. Gear : par emplacement du jeu (0 tête … 9 anneau gauche). Weapons : par type d'arme,
@@ -264,6 +269,17 @@ public sealed class ItemBook
 
     public IReadOnlyList<Gear> ForSlot(int slot) => BySlot.GetValueOrDefault(Shelf(slot)) ?? [];
     public Gear? Worn(int slot, ulong model) => worn.GetValueOrDefault((Shelf(slot), model & EquipMask))?[0];
+
+    // Montrée dans les réglages à la place d'une pièce qui n'existe pas chez les joueurs.
+    public static readonly Gear Foreign = new(uint.MaxValue, "Pièce de PNJ", 0, -1, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    // Type d'une arme inconnue : ses voisines, numérotées dans la même centaine. null : arme de PNJ sans équivalent.
+    public uint? KindOf(ulong model)
+    {
+        var hundred = (model & 0xFFFF) / 100;
+        return hundred == 0 ? null : armed.Values.Where(g => (g.Main & 0xFFFF) / 100 == hundred).GroupBy(g => g.Category).MaxBy(g => g.Count())?.Key;
+    }
+
     public Gear? Weapon(ulong model) => armed.GetValueOrDefault(model & WeaponMask);
 
     // race : 1 à 8, dans l'ordre du jeu.
@@ -291,9 +307,11 @@ public sealed class ItemBook
         }
 
         foreach (var (at, other) in outfit.Gear)
-            if (at != slot && other.Item is { } id && ById.TryGetValue(id, out var wide) && (wide.Blocks & 1 << slot) != 0 && Wearable(at, wide, race, sex)) return 0;
+            if (at != slot && other.Model == null && other.Item is { } id && ById.TryGetValue(id, out var wide) && (wide.Blocks & 1 << slot) != 0 && Wearable(at, wide, race, sex)) return 0;
 
         var piece = outfit.Gear.GetValueOrDefault(slot);
+        // Pièce d'un PNJ : telle qu'il la porte, sans règle de race ni de genre.
+        if (piece?.Model is { } exact) return (exact & EquipMask) == 0 ? 0 : exact & EquipMask | (ulong)(piece.Dye1 ?? 0) << 24 | (ulong)(piece.Dye2 ?? 0) << 32;
         if (piece?.Item == 0) return 0;
         Gear? shown = null;
         var model = real & EquipMask;
@@ -325,7 +343,7 @@ public sealed class ItemBook
         Weapon(main) is { } real && outfit.Weapons.TryGetValue(real.Category, out var piece) && piece.Item is { } id && ById.TryGetValue(id, out var gear) && gear.Category == real.Category ? (gear, piece) : null;
 
     // Vraie arme-gant cachée par une arme normale : ses gants doivent disparaître aussi.
-    public bool HidesGloves(ulong main, Outfit outfit) => Weapon(main) is { IsGloves: true } && Chosen(main, outfit) is { Gear.IsGloves: false };
+    public bool HidesGloves(ulong main, Outfit outfit) => Weapon(main) is { IsGloves: true } real && (outfit.Weapons.GetValueOrDefault(real.Category)?.Model != null || Chosen(main, outfit) is { Gear.IsGloves: false });
 
     private bool Wearable(int slot, Gear gear, int race, int sex) => worn.GetValueOrDefault((Shelf(slot), gear.Main & EquipMask))?.Any(g => Allows(g, race, sex)) ?? true;
 
@@ -341,6 +359,12 @@ public sealed class ItemBook
         if (hand == 1 && own is { TwoHands: true }) own = null;
         var kind = own ?? (hand == 1 && Weapon(main) is { TwoHands: true } both ? both : null);
         if (kind == null || !outfit.Weapons.TryGetValue(kind.Category, out var piece)) return real;
+
+        if (piece.Model is { } exact)
+        {
+            var held = (own != null ? exact : piece.Off ?? 0) & WeaponMask;
+            return held == 0 ? 0 : held | (ulong)(piece.Dye1 ?? 0) << 48 | (ulong)(piece.Dye2 ?? 0) << 56;
+        }
 
         var model = real & WeaponMask;
         Gear? shown = null;

@@ -46,7 +46,7 @@ public sealed partial class Window
                 else outfit.Gear[slot] = new Piece { Item = 0 };
                 Keep();
             }
-            else if (rightTile && Shown(book, piece, worn) is { } whole) WearAll(book, whole);
+            else if (rightTile && Shown(book, piece, worn) is { } whole && whole != ItemBook.Foreign) WearAll(book, whole);
         }
 
         const int face = ItemBook.Face;
@@ -67,7 +67,7 @@ public sealed partial class Window
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
         if (ImGui.Button("Vêtements actuels"))
         {
-            CopyGear(book, ref player->DrawData, outfit); // objet inconnu : la vraie pièce telle quelle
+            CopyGear(book, ref player->DrawData, outfit, false);
 
             Keep();
         }
@@ -129,7 +129,7 @@ public sealed partial class Window
     }
 
     // Objet montré pour un choix ; null : rien.
-    private static Gear? Shown(ItemBook book, Piece? piece, Gear? real) => piece?.Item is { } id ? book.ById.GetValueOrDefault(id) : real;
+    private static Gear? Shown(ItemBook book, Piece? piece, Gear? real) => piece?.Item is { } id ? book.ById.GetValueOrDefault(id) : piece?.Model != null ? ItemBook.Foreign : real;
 
     internal static Piece With(Piece? piece, int kind, uint? value)
     {
@@ -144,7 +144,7 @@ public sealed partial class Window
                 next.Copied = 0;
             }
 
-            next.Item = value;
+            (next.Item, next.Model, next.Off) = (value, null, null);
         }
         else if (kind == 1) (next.Dye1, next.Copied) = ((byte?)value, next.Copied & ~1);
         else (next.Dye2, next.Copied) = ((byte?)value, next.Copied & ~2);
@@ -165,7 +165,12 @@ public sealed partial class Window
         rightTile = ImGui.IsItemClicked(ImGuiMouseButton.Right);
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(open || ImGui.IsItemHovered() ? 0.28f : 0.12f)), 5 * scale);
-        if (gear != null) { Picture(draw, gear.Icon, at, side); Drops(draw, gear, at, side); }
+        if (gear == ItemBook.Foreign)
+        {
+            const string npc = "PNJ"; // pas d'icône d'objet pour elle
+            draw.AddText(at + (new Vector2(side) - ImGui.CalcTextSize(npc)) / 2, ImGui.GetColorU32(Ui.Cream), npc);
+        }
+        else if (gear != null) { Picture(draw, gear.Icon, at, side); Drops(draw, gear, at, side); }
         else if (strip && index == ItemBook.Face) { if (Plugin.Flower("lunettes") is { } empty) draw.AddImage(empty, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, 0x99FFFFFF); }
         else if (strip) Picture(draw, ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
@@ -263,7 +268,7 @@ public sealed partial class Window
         if (dyes > 0) draw.AddText(wordsAt, ImGui.GetColorU32(Ui.Cream), words);
         draw.PushClipRect(at, new Vector2(wordsAt.X - 6 * scale, at.Y + high), true);
         draw.AddText(at, ImGui.GetColorU32(Ui.Muted), label);
-        draw.AddText(at + new Vector2(0, line), ImGui.GetColorU32(piece?.Item != null ? Ui.Gold : Ui.Cream), gear?.Name ?? "Rien");
+        draw.AddText(at + new Vector2(0, line), ImGui.GetColorU32(piece?.Item != null || piece?.Model != null ? Ui.Gold : Ui.Cream), gear?.Name ?? "Rien");
         draw.PopClipRect();
 
         // Teintures : seulement si la pièce en accepte.
@@ -441,7 +446,7 @@ public sealed partial class Window
             var first = Math.Max(0, (int)(ImGui.GetScrollY() / step));
             var last = Math.Min(list.Count, (first + (int)(size.Y / step) + 2) * columns);
             var draw = ImGui.GetWindowDrawList();
-            var current = piece?.Item ?? real?.Id;
+            var current = piece?.Item ?? (piece?.Model != null ? null : real?.Id);
             var shape = sorted && current is { } worn ? items()?.ById.GetValueOrDefault(worn)?.Shape : null; // l'objet porté peut être le double de celui de la liste
             for (var i = first * columns; i < last; i++)
             {

@@ -71,7 +71,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
     }
 
-    private (SavedSkin Look, Part Part, DateTime At, string Note)? copied; // dernière copie, tant qu'elle est portée
+    private (SavedSkin Look, Part Part, DateTime At)? copied; // dernière copie, tant qu'elle est portée
     private static readonly string[] Copies = { "Skin", "Personnage", "Tenue" }; // dans l'ordre de Part
 
     // Sous les cases : prendre l'apparence du joueur ou du PNJ ciblé. La copie se met tout de suite ; elle n'est rangée dans les listes que sur demande.
@@ -141,7 +141,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     private void Take(nint address, string name, Part part)
     {
-        if (window.Copy(address, name, part, disguise.Wanted?.Outfit, out var note) is not { } copy) return;
+        if (window.Copy(address, name, disguise.Wanted?.Outfit) is not { } copy) return;
         if (disguise.Blocked(part == Part.Outfit ? disguise.Wanted?.Look : new Look(copy.Look)) is { } blocked)
         {
             copied = null;
@@ -150,7 +150,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
 
         refusedCopy = null;
-        copied = (copy, part, DateTime.UtcNow, note);
+        copied = (copy, part, DateTime.UtcNow);
         var next = After(copy, part);
         window.Follow(next);
         var change = part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin };
@@ -160,7 +160,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     private (string Why, DateTime At)? refusedCopy; // pourquoi la dernière copie n'a pas pu se mettre
 
-    // Après une copie : de quoi l'enregistrer, et ce qui n'a pas pu être pris.
+    // Après une copie : le temps qui reste, et de quoi l'enregistrer.
     private void DrawCopied(float right)
     {
         if (refusedCopy is { } no)
@@ -182,7 +182,6 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (copied is not { } last) return;
         // Une autre apparence a été mise depuis : plus rien à enregistrer.
         if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
-        if (last.Note.Length > 0) Wrapped(last.Note);
         var called = last.Look.Name;
         if (!Ui.GoldButton($"Enregistrer « {(called.Length > 16 ? called[..15].Trim() + "…" : called)} »###enregistrercopie")) return;
         var kept = window.Store(last.Look, last.Part);

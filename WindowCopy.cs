@@ -1,6 +1,6 @@
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using B = JolieMiroir.ChoiceBook;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace JolieMiroir;
 
@@ -17,63 +17,52 @@ public sealed partial class Window
         return who->ModelContainer.ModelCharaId != 0 || !new Look(who->DrawData.CustomizeData).Valid ? "Seules les races jouables peuvent être copiées." : null;
     }
 
-    // Ce que montre ce personnage. worn : ce qu'on porte, gardé là où sa pièce est inconnue. note : ce qui n'a pas pu être copié.
-    public unsafe SavedSkin? Copy(nint address, string name, Part part, Outfit? worn, out string note)
+    // Tout ce que montre ce personnage, à l'identique. worn : ce qu'on porte, dont les armes des autres jobs sont gardées.
+    public unsafe SavedSkin? Copy(nint address, string name, Outfit? worn)
     {
-        note = string.Empty;
         if (Uncopiable(address) != null || items() is not { } all) return null;
         var who = (Character*)address;
-
-        var look = new Look(who->DrawData.CustomizeData).Bytes;
-        var real = look.ToArray();
-        book.Fix(look); // visages et coiffures réservés aux PNJ : le premier choix valable
-        var swapped = new List<string>();
-        if (real[2] != 1) swapped.Add("carrure");
-        if (real[B.Face] != look[B.Face]) swapped.Add("visage");
-        if (real[B.Hair] != look[B.Hair]) swapped.Add("coiffure");
-
+        var npc = who->GetObjectKind() != ObjectKind.Pc;
+        var look = new Look(who->DrawData.CustomizeData).Bytes; // sans correction : les PNJ ont des visages et des coiffures à eux
         var outfit = new Outfit { Weapons = worn?.Copy().Weapons ?? new() };
-        var unknown = CopyGear(all, ref who->DrawData, outfit);
-        foreach (var slot in unknown)
-            if (worn?.Gear.GetValueOrDefault(slot) is { } mine) outfit.Gear[slot] = mine.Copy();
-        CopyArms(all, ref who->DrawData, outfit);
-
-        var notes = new List<string>();
-        if (part != Part.Outfit && swapped.Count > 0) notes.Add($"Remplacé, réservé aux PNJ : {string.Join(", ", swapped)}.");
-        if (part != Part.Look && unknown.Count > 0) notes.Add($"Pas copié, objet inconnu : {string.Join(", ", unknown.Select(s => ItemBook.SlotNames[s].ToLower()))}.");
-        note = string.Join("\n", notes);
-
-        var voice = (byte)Math.Min((int)who->Vfx.VoiceId, 255);
-        if (!book.Get(look[4], look[1]).Voices.Contains(voice)) voice = 0;
-        return new SavedSkin { Name = name, Look = look, Outfit = outfit, Voice = voice };
+        CopyGear(all, ref who->DrawData, outfit, npc);
+        CopyArms(all, ref who->DrawData, outfit, npc);
+        var voice = who->Vfx.VoiceId;
+        return new SavedSkin { Name = name, Look = look, Outfit = outfit, Voice = voice is >= 1 and <= 168 ? (byte)voice : (byte)0 };
     }
 
-    // Vêtements, lunettes, chapeau et visière. Rend les emplacements dont l'objet est inconnu : rien n'y est mis.
-    private static List<int> CopyGear(ItemBook all, ref DrawDataContainer from, Outfit to)
+    // Vêtements, lunettes, chapeau et visière. exact : le modèle tel quel, même quand un objet de joueur lui ressemble (il pourrait cacher d'autres pièces).
+    private static void CopyGear(ItemBook all, ref DrawDataContainer from, Outfit to, bool exact)
     {
-        var unknown = new List<int>();
         for (var slot = 0; slot < ItemBook.Face; slot++)
         {
             var model = from.EquipmentModelIds[slot].Value;
+            var known = all.Worn(slot, model);
             if ((model & 0xFFFFFF) == 0) to.Gear[slot] = new Piece { Item = 0 };
-            else if (all.Worn(slot, model) is { } on) to.Gear[slot] = new Piece { Item = on.Id, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32), Copied = 3 };
-            else { to.Gear.Remove(slot); unknown.Add(slot); }
+            else if (known == null && slot == ItemBook.Hands && (model & 0xFFFF) is >= 8800 and < 8900) to.Gear.Remove(slot); // armes de moine portées en gants
+            else to.Gear[slot] = new Piece { Item = known?.Id, Model = exact || known == null ? model & 0xFFFFFF : null, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32), Copied = 3 };
         }
 
         to.Gear[ItemBook.Face] = new Piece { Item = ItemBook.FaceId(from.GlassesIds[0]) };
         (to.HatHidden, to.VisorUp) = (from.IsHatHidden, from.IsVisorToggled);
-        return unknown;
     }
 
     // Rangées par type d'arme : elles ne se montrent qu'avec un job qui sait les tenir.
-    private static void CopyArms(ItemBook all, ref DrawDataContainer from, Outfit to)
+    private static void CopyArms(ItemBook all, ref DrawDataContainer from, Outfit to, bool exact)
     {
+        const ulong mask = 0xFFFFFFFFFFFF;
         var main = all.Weapon(from.WeaponData[0].ModelId.Value);
+        var mainKind = main?.Category ?? all.KindOf(from.WeaponData[0].ModelId.Value);
         for (var hand = 0; hand < 2; hand++)
         {
             var model = from.WeaponData[hand].ModelId.Value;
-            if (all.Weapon(model) is not { } arm || hand == 1 && (arm.TwoHands || arm.Category == main?.Category)) continue;
-            to.Weapons[arm.Category] = new Piece { Item = arm.Id, Dye1 = (byte)(model >> 48), Dye2 = (byte)(model >> 56), Copied = 3 };
+            var arm = all.Weapon(model);
+            if ((model & mask) == 0 || (arm?.Category ?? all.KindOf(model)) is not { } kind) continue;
+            if (hand == 1 && (kind == mainKind || arm is { TwoHands: true })) continue; // seconde moitié d'une arme à deux mains
+            var piece = new Piece { Item = arm?.Id, Dye1 = (byte)(model >> 48), Dye2 = (byte)(model >> 56), Copied = 3 };
+            // Les armes de moine passent toujours par l'objet : leurs gants en dépendent.
+            if (arm == null || exact && !arm.IsGloves) (piece.Model, piece.Off) = (model & mask, hand == 0 ? from.WeaponData[1].ModelId.Value & mask : null);
+            to.Weapons[kind] = piece;
         }
     }
 
