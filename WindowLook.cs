@@ -339,6 +339,7 @@ public sealed partial class Window
         // L'image prend toute la hauteur ; ses bords vides sont coupés si la place manque en largeur.
         var picture = preview.Picture();
         var tall = area.Y;
+        preview.Decor.Draw();
         DrawBackdrop(draw, at, area, picture?.Size ?? new Vector2(3, 5));
         var io = ImGui.GetIO();
         var hovered = ImGui.IsItemHovered();
@@ -371,9 +372,9 @@ public sealed partial class Window
     }
 
     // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
-    private static void DrawBackdrop(ImDrawListPtr draw, Vector2 at, Vector2 area, Vector2 shape)
+    private void DrawBackdrop(ImDrawListPtr draw, Vector2 at, Vector2 area, Vector2 shape)
     {
-        if (Plugin.Backdrop is not { } decor) return;
+        if (preview.Decor.Picture is not { } decor) return;
         var half = area.Y * shape.X / shape.Y / 2;
         var (left, right) = (at.X + area.X / 2 - half, at.X + area.X / 2 + half);
         draw.PushClipRect(at, at + area, true);

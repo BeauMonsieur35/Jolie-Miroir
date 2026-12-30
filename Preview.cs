@@ -76,6 +76,7 @@ public sealed unsafe class Preview : IDisposable
     {
         Plugin.Framework.Update -= Tick;
         Stop();
+        Decor.Dispose();
     }
 
     // Demandé à chaque image tant que la page est ouverte ; sans demande, l'aperçu s'arrête.
@@ -360,6 +361,7 @@ public sealed unsafe class Preview : IDisposable
         new Span<byte>(&a, sizeof(CharaViewModelData)).SequenceEqual(new Span<byte>(&b, sizeof(CharaViewModelData)));
 
     // Le jeu colle une image grise derrière ses aperçus : la nôtre prend sa place, et la sienne est rendue à la fin.
+    public Backdrop Decor { get; } = new();
     private Texture* backdrop, original;
 
     private void PutBackdrop()
@@ -368,7 +370,7 @@ public sealed unsafe class Preview : IDisposable
         if (engine == null) return;
         if (backdrop == null)
         {
-            if (Plugin.Backdrop is not { } picture) return;
+            if (Decor.Picture is not { } picture) return;
             backdrop = (Texture*)Plugin.Textures.ConvertToKernelTexture(picture, true);
             if (backdrop == null) return;
         }

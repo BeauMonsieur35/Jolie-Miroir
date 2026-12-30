@@ -74,8 +74,9 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     // La fleur sur fond transparent, une fois chargée.
-    // Décor de l'aperçu ; null tant qu'il n'est pas chargé.
-    internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Backdrop => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
+    // Ciel et éclats du décor de l'aperçu ; null tant qu'ils ne sont pas chargés.
+    internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sky => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
+    internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sparkles => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.eclats.png").GetWrapOrDefault();
 
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
 
