@@ -37,12 +37,37 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             Ui.Strip();
             Ui.PanelTitle("Skins", Plugin.Flower("fleur_grand"));
+            ImGui.BeginGroup();
             DrawTiles();
+            ImGui.EndGroup();
+            if (config.ShowSurpriseButton) DrawSurprise(ImGui.GetItemRectMax().X);
         }
 
         ImGui.End();
         Ui.PopStyle();
         if (!open) Toggle();
+    }
+
+    private string? refused; // pourquoi la dernière surprise n'a pas pu se mettre
+
+    // Le cadeau, en bas à droite : clic, un look au hasard mis tout de suite ; clic droit, ce qui est mélangé.
+    private void DrawSurprise(float right)
+    {
+        if (Plugin.Flower("cadeau") is not { } gift) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        var size = new Vector2(MathF.Round(46 * scale));
+        var at = new Vector2(right - size.X, ImGui.GetCursorScreenPos().Y);
+        ImGui.SetCursorScreenPos(at);
+        var pressed = ImGui.InvisibleButton("##surprise", size);
+        var hot = ImGui.IsItemHovered();
+        var nothing = config.SurpriseMix == Blend.None;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
+        draw.AddImage(gift, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : hot ? 1f : 0.9f)));
+        if (!hot) { refused = null; return; }
+        ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Surprise ! Un look au hasard, mis tout de suite")) + "\nClic droit : choisir ce qui est mélangé");
+        if (pressed && !nothing) refused = window.SurpriseNow();
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
     }
 
     private void DrawTiles()

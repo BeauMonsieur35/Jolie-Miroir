@@ -246,7 +246,7 @@ public sealed partial class Window : IDisposable
         Ui.EndRow();
         Ui.EndCard();
         var gift = config.ShowSurpriseButton;
-        if (Ui.Card("Bouton Surprise", ref gift, "Le cadeau : un look au hasard, mis d'un clic. Il suit le bouton des skins, du même côté.")) { config.ShowSurpriseButton = gift; touched = true; }
+        if (Ui.Card("Bouton Surprise", ref gift, "Le cadeau, en bas à droite de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
         Ui.Join();
     }

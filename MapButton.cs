@@ -31,11 +31,10 @@ internal static unsafe class MapButton
         catch (Exception e) { Plugin.Log.Warning(e, "Place des boutons de Jolie-Auras illisible"); }
     }
 
-    // Clics sur les trois boutons : la fenêtre, le panneau des skins, et la surprise (clic gauche, clic droit).
-    // surpriseTip : info-bulle du cadeau.
-    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool OverSurprise) Draw(Config config, string surpriseTip)
+    // Clics sur les deux boutons : la fenêtre, et le panneau des skins.
+    public static (bool Window, bool Panel) Draw(Config config)
     {
-        if (!config.ShowButton && !config.ShowSkinButton && !config.ShowSurpriseButton) return default;
+        if (!config.ShowButton && !config.ShowSkinButton) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return default;
@@ -48,16 +47,12 @@ internal static unsafe class MapButton
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
-            window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower)).Left;
+            window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower));
         if (config.ShowButton) at += along;
 
         if (config.ShowSkinButton && Plugin.Flower("cadeau_ferme") is { } box)
-            panel = MapSquare("##joliemiroirskins", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(box)).Left;
-        if (config.ShowSkinButton) at += along;
-
-        if (!config.ShowSurpriseButton || Plugin.Flower("cadeau") is not { } gift) return (window, panel, false, false, false);
-        var (left, right, over) = MapSquare("##joliemiroirsurprise", at, size, scale, covers, surpriseTip, Picture(gift));
-        return (window, panel, left, right, over);
+            panel = MapSquare("##joliemiroirskins", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(box));
+        return (window, panel);
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
             (draw, min, max, tint) => draw.AddImage(image, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint);
@@ -87,11 +82,11 @@ internal static unsafe class MapButton
         return result;
     }
 
-    // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Renvoie les clics gauche et droit, et s'il est survolé.
-    private static (bool Left, bool Right, bool Over) MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, List<(Vector2 Min, Vector2 Max)> covers, string tip,
+    // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Vrai au clic.
+    private static bool MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, List<(Vector2 Min, Vector2 Max)> covers, string tip,
         Action<ImDrawListPtr, Vector2, Vector2, uint> paint)
     {
-        var result = (Left: false, Right: false, Over: false);
+        var result = false;
         rectMin = new Vector2(MathF.Round(rectMin.X), MathF.Round(rectMin.Y));
         var rectMax = rectMin + size;
 
@@ -106,9 +101,8 @@ internal static unsafe class MapButton
         if (ImGui.Begin(id, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
             var pos = ImGui.GetCursorScreenPos();
-            result.Left = ImGui.InvisibleButton("##jabtn", size);
-            result.Right = ImGui.IsItemClicked(ImGuiMouseButton.Right);
-            var hovered = result.Over = ImGui.IsItemHovered();
+            result = ImGui.InvisibleButton("##jabtn", size);
+            var hovered = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
             var rounding = Math.Max(2f, size.X * 0.1f);
             var line = Math.Max(1f, scale);
