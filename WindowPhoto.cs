@@ -2,6 +2,8 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using PlayerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState;
 
 namespace JolieMiroir;
 
@@ -22,8 +24,8 @@ public sealed partial class Window
     // Le skin à montrer pour sa photo ; null : rien à photographier.
     private Skin? Pose()
     {
-        if (posing != null && (page != SkinPage || !config.Skins.Contains(posing))) StopPose();
-        if (posing == null && page == SkinPage && framed == page && config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look)) is { } next)
+        if (posing != null && (page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
+        if (posing == null && page == SkinPage && framed == page && (Myself() ?? config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look))) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
             pose = new Skin(new Look(next.Look.ToArray()), next.Outfit.Copy(), next.Voice);
@@ -31,6 +33,26 @@ public sealed partial class Window
         }
 
         return posing == null ? null : pose;
+    }
+
+    private string triedSelf = string.Empty; // dernier état photographié ou essayé : pas de nouvel essai
+
+    // « Moi » : la photo enregistrée du personnage en cours ; null : pas encore prise.
+    public SavedSkin? Me => config.Selves.GetValueOrDefault(OwnId());
+
+    // Le vrai personnage, avec son propre mirage, s'il a changé depuis sa dernière photo ; null sinon.
+    private unsafe SavedSkin? Myself()
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null || PlayerState.Instance()->ContentId == 0) return null;
+        ref var worn = ref player->DrawData;
+        var look = worn.CustomizeData.Data.ToArray();
+        if (!Look.Check(look)) return null;
+        // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut.
+        var now = $"{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
+        if (now == triedSelf || Me is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
+        triedSelf = now;
+        return new SavedSkin { Name = "Moi", Look = look, Of = now };
     }
 
     private void StopPose()
@@ -72,6 +94,7 @@ public sealed partial class Window
 
             var name = Guid.NewGuid().ToString("N") + ".png";
             Directory.CreateDirectory(Path.GetDirectoryName(PhotoPath(name))!);
+            var owner = OwnId();
             _ = Write();
 
             async Task Write()
@@ -90,13 +113,22 @@ public sealed partial class Window
                     list.Destroy();
                     if (!fine) return;
                     skin.Photo = name;
-                    if (config.Skins.Contains(skin)) Plugin.PluginInterface.SavePluginConfig(config);
+                    if (skin.Of.Length > 0)
+                    {
+                        // La nouvelle photo de « Moi » remplace l'ancienne.
+                        if (config.Selves.GetValueOrDefault(owner) is { } old) DropPhoto(old);
+                        config.Selves[owner] = skin;
+                        Plugin.PluginInterface.SavePluginConfig(config);
+                    }
+                    else if (config.Skins.Contains(skin)) Plugin.PluginInterface.SavePluginConfig(config);
                     else DropPhoto(skin); // supprimé ou remplacé entre-temps
                 });
             }
         }
         catch (Exception e) { Plugin.Log.Error(e, "Photo du skin impossible"); }
     }
+
+    private static unsafe ulong OwnId() => PlayerState.Instance()->ContentId;
 
     private static void DropPhoto(SavedSkin skin)
     {

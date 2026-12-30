@@ -18,6 +18,7 @@ public sealed class Config : IPluginConfiguration
     public Dictionary<byte, byte[]> Mixes { get; set; } = new(); // maquillages réunis, par numéro donné au jeu
     public HashSet<uint> Favorites { get; set; } = new(); // objets marqués d'une étoile
     public List<SavedSkin> Skins { get; set; } = new();
+    public Dictionary<ulong, SavedSkin> Selves { get; set; } = new(); // photo de la vraie tête de chaque personnage, pour « Moi »
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
     public bool SkinPanel { get; set; }
     public bool ShowSkinButton { get; set; } = true;
@@ -33,4 +34,5 @@ public sealed class SavedSkin
     public Outfit Outfit { get; set; } = new();
     public byte Voice { get; set; } // 0 : la vraie
     public string Photo { get; set; } = string.Empty; // fichier de sa vignette ; vide : à prendre
+    public string Of { get; set; } = string.Empty; // « Moi » seulement : ce que portait le personnage sur la photo
 }

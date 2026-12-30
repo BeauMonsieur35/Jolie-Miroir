@@ -65,12 +65,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var to = from + new Vector2(side);
             var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f));
             draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
-            if (skin == null) { if (Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint); }
-            else if (window.Thumb(skin) is { } face)
+            // « Moi » : la photo de ta vraie tête ; la fleur tant qu'elle n'est pas prise.
+            if ((skin ?? window.Me) is not { } shown) { if (Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint); }
+            else if (window.Thumb(shown) is { } face)
                 draw.AddImageRounded(face, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, tint, 5 * scale);
             if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
 
-            var name = skin?.Name ?? "Vrai moi";
+            var name = skin?.Name ?? "Moi";
             var wide = ImGui.CalcTextSize(name).X;
             draw.PushClipRect(at, at + cell, true);
             draw.AddText(new Vector2(at.X + MathF.Max(0, MathF.Round((cell.X - wide) / 2)), to.Y + 4 * scale), ImGui.GetColorU32(on ? Ui.Gold : Ui.Cream), name);
