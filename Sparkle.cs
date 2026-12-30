@@ -5,7 +5,8 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 namespace JolieMiroir;
 
 // Ce qui vient de changer : chacun a son effet.
-public enum Change { Skin, Look, Outfit, Arm }
+// Copy : une copie de la cible, à la mise comme au retour.
+public enum Change { Skin, Look, Outfit, Arm, Copy }
 
 // Effet de transformation : un effet visuel du jeu, joué sur son propre personnage et sur cet écran seulement.
 public sealed unsafe class Sparkle

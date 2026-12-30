@@ -10,10 +10,10 @@ public sealed partial class Disguise
     public Action<Skin?, Skin?>? Returned { get; set; } // la copie, et ce qui l'a remplacée
 
     // Pas retenue pour la reconnexion : c'est le skin d'avant qui se remettrait.
-    public void Lend(Skin? skin, Change change, int minutes)
+    public void Lend(Skin? skin, int minutes)
     {
         var back = Loan is { } running ? running.Back : Wanted; // une copie après l'autre : toujours le skin d'origine
-        Set(skin, change, auto: true);
+        Set(skin, Change.Copy, auto: true);
         if (skin != null && ReferenceEquals(Wanted, skin)) Loan = (back, DateTime.UtcNow.AddMinutes(minutes));
     }
 
@@ -21,7 +21,7 @@ public sealed partial class Disguise
     {
         if (Loan is not { } loan || Blocked(loan.Back?.Look) != null) return;
         var copy = Wanted;
-        Set(loan.Back, auto: true); // met aussi fin au délai
+        Set(loan.Back, Change.Copy, auto: true); // met aussi fin au délai
         Returned?.Invoke(copy, loan.Back);
     }
 

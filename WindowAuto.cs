@@ -138,6 +138,7 @@ public sealed partial class Window
         EffectRow("Personnage", Change.Look, "Seulement le personnage ou la voix.");
         EffectRow("Tenue", Change.Outfit, "Seulement les vêtements.");
         EffectRow("Arme", Change.Arm, "Seulement l'arme.");
+        EffectRow("Copie", Change.Copy, "Quand tu copies ta cible, puis quand la copie se dissipe.");
         ImGui.EndDisabled();
         Ui.Note("« Essayer » joue l'effet tout de suite sur ton personnage, en jeu. Avec « Appliquer », l'effet suit ce qui a changé.");
         Ui.EndCard();

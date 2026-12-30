@@ -135,7 +135,8 @@ public sealed class Config : IPluginConfiguration
     public int SparkleKind { get; set; } // le seul choix d'avant la 0.1.18 : sert tant que rien n'est choisi ci-dessous
     public Dictionary<Change, string> Effects { get; set; } = new(); // fichier de l'effet de chaque changement ; vide : aucun
     public string EffectOf(Change change) => Effects.GetValueOrDefault(change)
-        ?? (change == Change.Arm ? string.Empty : JolieMiroir.Sparkle.All[Math.Clamp(SparkleKind, 0, JolieMiroir.Sparkle.All.Length - 1)].File);
+        ?? (change == Change.Copy && EffectOf(Change.Skin) is { Length: > 0 } skin ? skin // tant que rien n'est choisi : comme un skin
+        : change == Change.Arm ? string.Empty : JolieMiroir.Sparkle.All[Math.Clamp(SparkleKind, 0, JolieMiroir.Sparkle.All.Length - 1)].File);
     // Bouton Surprise.
     public Blend SurpriseMix { get; set; } = Blend.All;
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
