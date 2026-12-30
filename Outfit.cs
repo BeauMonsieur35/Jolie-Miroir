@@ -10,10 +10,11 @@ public sealed class Piece
     public uint? Item { get; set; }
     public byte? Dye1 { get; set; }
     public byte? Dye2 { get; set; }
+    public int Copied { get; set; } // teintures reprises du mirage (1 : la première, 2 : la seconde) ; elles ne suivent pas sur un autre objet
 
     public bool IsEmpty() => Item == null && Dye1 == null && Dye2 == null;
     public bool Same(Piece? other) => other != null && (Item, Dye1, Dye2) == (other.Item, other.Dye1, other.Dye2);
-    public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2 };
+    public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2, Copied = Copied };
 }
 
 // Tenue choisie. Gear : par emplacement du jeu (0 tête … 9 anneau gauche). Weapons : par type d'arme,
@@ -281,8 +282,8 @@ public sealed class ItemBook
         // Arme de moine portée comme des gants : ses gants passent avant tout le reste.
         if (slot == Hands && Chosen(main, outfit) is { Gear: { IsGloves: true } fists, Piece: var with })
         {
-            var one = fists.Dyes < 1 ? (byte)0 : with.Dye1 ?? (byte)(real >> 24);
-            var two = fists.Dyes < 2 ? (byte)0 : with.Dye2 ?? (byte)(real >> 32);
+            var one = fists.Dyes < 1 ? (byte)0 : with.Dye1 ?? 0;
+            var two = fists.Dyes < 2 ? (byte)0 : with.Dye2 ?? 0;
             return fists.Sub & EquipMask | (ulong)one << 24 | (ulong)two << 32;
         }
 
@@ -294,6 +295,7 @@ public sealed class ItemBook
         Gear? shown = null;
         var model = real & EquipMask;
         if (piece?.Item is { } wanted && ById.TryGetValue(wanted, out shown)) model = shown.Main & EquipMask;
+        var plain = shown != null; // objet choisi : sans teinture, sauf celles choisies avec lui ; la vraie pièce garde les siennes
         if (model == 0) return 0;
 
         // Un même modèle existe parfois en version homme et en version femme : une seule autorisée suffit.
@@ -306,8 +308,8 @@ public sealed class ItemBook
             model = instead.Main & EquipMask;
         }
 
-        var dye1 = piece?.Dye1 ?? (byte)(real >> 24);
-        var dye2 = piece?.Dye2 ?? (byte)(real >> 32);
+        var dye1 = piece?.Dye1 ?? (plain ? (byte)0 : (byte)(real >> 24));
+        var dye2 = piece?.Dye2 ?? (plain ? (byte)0 : (byte)(real >> 32));
         if (shown is { Dyes: < 1 }) dye1 = 0;
         if (shown is { Dyes: < 2 }) dye2 = 0;
         return model | (ulong)dye1 << 24 | (ulong)dye2 << 32;
@@ -342,8 +344,8 @@ public sealed class ItemBook
         if (piece.Item is { } id && ById.TryGetValue(id, out shown) && shown.Category == kind.Category) model = (own != null ? shown.Main : shown.OffHand) & WeaponMask;
         else shown = null;
         if (model == 0) return 0;
-        var dye1 = piece.Dye1 ?? (byte)(real >> 48);
-        var dye2 = piece.Dye2 ?? (byte)(real >> 56);
+        var dye1 = piece.Dye1 ?? (shown != null ? (byte)0 : (byte)(real >> 48));
+        var dye2 = piece.Dye2 ?? (shown != null ? (byte)0 : (byte)(real >> 56));
         if (shown is { Dyes: < 1 }) dye1 = 0;
         if (shown is { Dyes: < 2 }) dye2 = 0;
         return model | (ulong)dye1 << 48 | (ulong)dye2 << 56;

@@ -71,7 +71,7 @@ public sealed partial class Window
             {
                 var model = player->DrawData.EquipmentModelIds[slot].Value;
                 if ((model & 0xFFFFFF) == 0) outfit.Gear[slot] = new Piece { Item = 0 };
-                else if (book.Worn(slot, model) is { } on) outfit.Gear[slot] = new Piece { Item = on.Id, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32) };
+                else if (book.Worn(slot, model) is { } on) outfit.Gear[slot] = new Piece { Item = on.Id, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32), Copied = 3 };
                 else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
             }
 
@@ -143,9 +143,20 @@ public sealed partial class Window
     private static Piece With(Piece? piece, int kind, uint? value)
     {
         var next = piece?.Copy() ?? new Piece();
-        if (kind == 0) next.Item = value;
-        else if (kind == 1) next.Dye1 = (byte?)value;
-        else next.Dye2 = (byte?)value;
+        if (kind == 0)
+        {
+            // Autre objet : les teintures copiées du mirage restent avec l'ancien, celles choisies à la main suivent.
+            if (value != next.Item)
+            {
+                if ((next.Copied & 1) != 0) next.Dye1 = null;
+                if ((next.Copied & 2) != 0) next.Dye2 = null;
+                next.Copied = 0;
+            }
+
+            next.Item = value;
+        }
+        else if (kind == 1) (next.Dye1, next.Copied) = ((byte?)value, next.Copied & ~1);
+        else (next.Dye2, next.Copied) = ((byte?)value, next.Copied & ~2);
         return next;
     }
 
@@ -274,7 +285,7 @@ public sealed partial class Window
             var colour = value is { } v ? book.Dyes.FirstOrDefault(d => d.Id == v) : default;
             if (colour.Name != null) draw.AddRectFilled(corner, corner + new Vector2(dye), colour.Color, 4 * scale);
             draw.AddRect(corner, corner + new Vector2(dye), ImGui.GetColorU32(value != null ? Ui.Gold : Ui.Muted), 4 * scale, ImDrawFlags.None, 1.5f * scale);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Teinture {i + 1} : {(value == null ? "inchangée" : colour.Name ?? "aucune")}");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Teinture {i + 1} : {(value == null ? piece?.Item != null ? "aucune" : "inchangée" : colour.Name ?? "aucune")}");
             if (open) { dyeSearch = string.Empty; ImGui.OpenPopup("teintures" + i); }
             var kind = i + 1;
             DyeList(i, book, value, picked => Change(With(piece, kind, picked)), over => Try(id, over, kind, With(piece, kind, over), put));
@@ -302,7 +313,8 @@ public sealed partial class Window
         var source = gear.GetValueOrDefault(from);
         var count = Shown(book, source, book.Worn(from, model))?.Dyes ?? 0;
         if (count < 1) return;
-        var (one, two) = (source?.Dye1 ?? (byte)(model >> 24), source?.Dye2 ?? (byte)(model >> 32));
+        var worn = source?.Item == null ? model : 0; // un objet choisi n'a pas les teintures du mirage
+        var (one, two) = (source?.Dye1 ?? (byte)(worn >> 24), source?.Dye2 ?? (byte)(worn >> 32));
         foreach (var slot in GearOrder)
         {
             var piece = gear.GetValueOrDefault(slot);
