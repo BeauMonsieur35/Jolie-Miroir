@@ -22,6 +22,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly Warmup warmup = new(); // en premier : prépare le code pendant que le reste se charge
@@ -77,7 +78,7 @@ public sealed class Plugin : IDalamudPlugin
         disguise.Mannequin = preview;
         mixes = new Mixes(config);
         Framework.Update += Mix;
-        sparkle = new Sparkle();
+        sparkle = new Sparkle(config);
         Framework.Update += sparkle.Tick;
         // L'explosion part avec le changement, qu'elle cache ; les effets du jeu attendent que le personnage soit là.
         disguise.Changing = change => { if (config.Sparkle && config.EffectOf(change) == Burst.File) sparkle.Burst.Start(); };
@@ -111,6 +112,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update -= keep.Tick;
         Framework.Update -= sparkle.Tick;
         Framework.RunOnFrameworkThread(sparkle.Settle).Wait(2000);
+        sparkle.Burst.Dispose();
         Framework.RunOnFrameworkThread(preview.Dispose).Wait(2000);
         disguise.Dispose();
         Framework.RunOnFrameworkThread(mixes.Dispose).Wait(2000);

@@ -1,0 +1,51 @@
+namespace JolieMiroir;
+
+// Son de l'explosion colorée, calculé par nous : un « pouf » doux, un souffle, puis une pluie de clochettes.
+public static class Boom
+{
+    public const int Rate = 44100;
+    private const double Lasts = 1.7;
+
+    public static short[] Make()
+    {
+        var sound = new double[(int)(Rate * Lasts)];
+        var dice = new Random(7); // toujours le même son
+
+        double phase = 0, soft = 0, softer = 0;
+        for (var i = 0; i < sound.Length; i++)
+        {
+            var t = (double)i / Rate;
+            var rise = Math.Min(1, t / 0.004);
+            // Le coup : une note grave qui tombe.
+            phase += Math.Tau * (62 + 150 * Math.Exp(-t * 26)) / Rate;
+            sound[i] += 0.8 * rise * Math.Exp(-t * 11) * Math.Sin(phase);
+            // Le souffle : un bruit de plus en plus sourd.
+            var open = 0.02 + 0.4 * Math.Exp(-t * 13);
+            soft += open * (dice.NextDouble() * 2 - 1 - soft);
+            softer += open * (soft - softer);
+            sound[i] += 1.1 * rise * Math.Exp(-t * 7) * softer;
+        }
+
+        // Les clochettes : gamme de cinq notes, serrées au début puis plus rares, comme les confettis.
+        double[] notes = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093, 2349.3, 2637, 3136];
+        const int bells = 16;
+        for (var b = 0; b < bells; b++)
+        {
+            var at = 0.05 + 0.85 * Math.Pow((double)b / bells, 1.5) + dice.NextDouble() * 0.02;
+            var note = notes[Math.Min(notes.Length - 1, b * notes.Length / bells + dice.Next(-1, 2) is var n && n < 0 ? 0 : n)];
+            var force = 0.17 * (1 - 0.6 * b / bells);
+            for (var i = (int)(at * Rate); i < sound.Length; i++)
+            {
+                var t = (double)i / Rate - at;
+                if (t < 0) continue;
+                sound[i] += force * Math.Min(1, t / 0.002) * (Math.Exp(-t * 7) * Math.Sin(Math.Tau * note * t) + 0.35 * Math.Exp(-t * 14) * Math.Sin(Math.Tau * note * 2.76 * t));
+            }
+        }
+
+        // Fin en douceur, force réglée une fois pour toutes.
+        var end = 0.25 * Rate;
+        for (var i = 0; i < sound.Length; i++) sound[i] *= Math.Min(1, (sound.Length - i) / end);
+        var peak = sound.Max(Math.Abs);
+        return Array.ConvertAll(sound, s => (short)(s / peak * 26000));
+    }
+}

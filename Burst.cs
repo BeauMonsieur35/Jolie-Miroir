@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Config;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -7,7 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 namespace JolieMiroir;
 
 // Explosion colorée : un effet à nous, dessiné par-dessus le jeu à l'endroit du personnage. Il part aussitôt, sans rien charger.
-public sealed class Burst
+public sealed class Burst(Config config) : IDisposable
 {
     public const string File = "jolie_explosion";
     private const int Bubble = 0, Dot = 1, Spark = 2; // place dans l'image des éclats
@@ -21,6 +22,8 @@ public sealed class Burst
     private readonly List<Piece> pieces = new();
     private readonly List<Piece> rays = new();
     private DateTime? since;
+    private readonly VoicePlayer player = new();
+    private short[]? boom; // calculé à la première explosion
 
     public void Start()
     {
@@ -41,6 +44,23 @@ public sealed class Burst
         }
 
         since = DateTime.UtcNow;
+        if (config.BurstNoise == Noise.Chat) FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect(1);
+        else if (config.BurstNoise == Noise.Boom && Loudness() is > 0 and var volume) player.Play(() => boom ??= Boom.Make(), Boom.Rate, volume);
+    }
+
+    public void Dispose() => player.Dispose();
+
+    // Le réglage, sous le volume général et celui des effets du jeu : son coupé en jeu, explosion muette.
+    private float Loudness()
+    {
+        var volume = config.BurstVolume / 100f;
+        foreach (var (mute, level) in new[] { (SystemConfigOption.IsSndMaster, SystemConfigOption.SoundMaster), (SystemConfigOption.IsSndSe, SystemConfigOption.SoundSe) })
+        {
+            if (Plugin.GameConfig.TryGet(mute, out bool off) && off) return 0;
+            if (Plugin.GameConfig.TryGet(level, out uint at)) volume *= Math.Min(at, 100) / 100f;
+        }
+
+        return volume;
     }
 
     private static float Roll(float from, float to) => from + Random.Shared.NextSingle() * (to - from);
@@ -50,12 +70,12 @@ public sealed class Burst
     {
         if (since is not { } start) return;
         var time = (float)(DateTime.UtcNow - start).TotalSeconds;
-        var player = Control.GetLocalPlayer();
-        if (time >= Lasts || player == null) { since = null; return; }
+        var self = Control.GetLocalPlayer();
+        if (time >= Lasts || self == null) { since = null; return; }
         if (Plugin.Sparkles is not { } sprites) return;
 
         // Taille d'un mètre à l'écran, à la distance du personnage : la plus grande des trois directions, pour ne pas dépendre de l'angle de vue.
-        var place = new Vector3(player->Position.X, player->Position.Y + Middle, player->Position.Z);
+        var place = new Vector3(self->Position.X, self->Position.Y + Middle, self->Position.Z);
         if (!Plugin.GameGui.WorldToScreen(place, out var at)) return;
         var metre = 0f;
         foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })

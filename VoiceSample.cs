@@ -133,6 +133,17 @@ public sealed unsafe class VoicePlayer : IDisposable
         }, TaskScheduler.Default);
     }
 
+    // Un son déjà prêt.
+    public void Play(Func<short[]> make, int rate, float volume)
+    {
+        var mine = Interlocked.Increment(ref turn);
+        work = work.ContinueWith(_ =>
+        {
+            try { if (mine == Volatile.Read(ref turn)) Send(Array.ConvertAll(make(), s => (short)(s * volume)), rate, mine); }
+            catch (Exception e) { Plugin.Log.Error(e, "Son non joué"); }
+        }, TaskScheduler.Default);
+    }
+
     public void Dispose()
     {
         Interlocked.Increment(ref turn);
