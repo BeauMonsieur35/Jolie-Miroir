@@ -110,7 +110,10 @@ public sealed class Config : IPluginConfiguration
     public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part == Part.Both && s.Group == choice && JolieMiroir.Look.Check(s.Look));
     // Effet joué sur le personnage quand son apparence change.
     public bool Sparkle { get; set; } = true;
-    public int SparkleKind { get; set; }
+    public int SparkleKind { get; set; } // le seul choix d'avant la 0.1.18 : sert tant que rien n'est choisi ci-dessous
+    public Dictionary<Change, string> Effects { get; set; } = new(); // fichier de l'effet de chaque changement ; vide : aucun
+    public string EffectOf(Change change) => Effects.GetValueOrDefault(change)
+        ?? (change == Change.Arm ? string.Empty : JolieMiroir.Sparkle.All[Math.Clamp(SparkleKind, 0, JolieMiroir.Sparkle.All.Length - 1)].File);
     // Bouton Surprise.
     public Blend SurpriseMix { get; set; } = Blend.All;
     public bool SurpriseLoose { get; set; } // pièces dépareillées

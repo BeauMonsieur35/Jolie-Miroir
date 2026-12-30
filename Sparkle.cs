@@ -3,6 +3,9 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 
 namespace JolieMiroir;
 
+// Ce qui vient de changer : chacun a son effet.
+public enum Change { Skin, Look, Outfit, Arm }
+
 // Effet de transformation : un effet visuel du jeu, joué sur son propre personnage et sur cet écran seulement.
 public sealed unsafe class Sparkle
 {
@@ -26,11 +29,13 @@ public sealed unsafe class Sparkle
     }
 
     // À appeler sur le fil du jeu, une fois le personnage dessiné.
-    public void Play(int index)
+    // file : un des noms de All ; vide ou inconnu : aucun effet.
+    public void Play(string file)
     {
+        if (!All.Any(e => e.File == file)) return;
         var player = Control.GetLocalPlayer();
         if (create == null || player == null || player->DrawObject == null) return;
-        var path = $"vfx/common/eff/{All[Math.Clamp(index, 0, All.Length - 1)].File}.avfx";
+        var path = $"vfx/common/eff/{file}.avfx";
         if (!Plugin.DataManager.FileExists(path)) { Plugin.Log.Warning($"Effet absent du jeu : {path}"); return; }
         fixed (byte* text = Encoding.ASCII.GetBytes(path + "\0")) create(text, (nint)player, (nint)player, -1, 0, 0, 0);
     }

@@ -21,14 +21,14 @@ public sealed unsafe class Disguise : IDisposable
     private DateTime hiddenAt;
     private nint hidden; // personnage caché le temps d'être redessiné
     private bool drawn;
-    private bool festive;
+    private Change kind;
     private DateTime? changedAt, readyAt; // nouvelle apparence en place, puis entièrement chargée
     private bool glovesLater;
     private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
     public Skin? Wanted { get; private set; }
-    public Action? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
+    public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
     public string Status { get; private set; } = "Vraie apparence.";
 
     public Disguise(Func<ItemBook?> items)
@@ -105,15 +105,24 @@ public sealed unsafe class Disguise : IDisposable
         return next.Race != now.Race || next.Sex != now.Sex || next.BodyType != now.BodyType || next.Tribe != now.Tribe || next.Face != now.Face;
     }
 
+    // Une seule chose différente : c'est elle ; plusieurs, ou aucune : tout le skin.
+    private Change Between(Skin? before, Skin? after)
+    {
+        var (a, b) = (before?.Outfit ?? new Outfit(), after?.Outfit ?? new Outfit());
+        var look = (before?.Voice ?? 0) != (after?.Voice ?? 0) || !Equals(before?.Look ?? OwnLook, after?.Look ?? OwnLook);
+        var gear = !a.Same(b, false);
+        var arms = !a.Same(b) && !gear;
+        return (look, gear, arms) switch { (true, false, false) => Change.Look, (false, true, _) => Change.Outfit, (false, false, true) => Change.Arm, _ => Change.Skin };
+    }
+
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
-    // festive faux : sans l'effet de transformation (simple changement d'arme).
-    public void Set(Skin? skin, bool festive = true)
+    // change : ce qu'on a demandé de changer, pour l'effet ; null : ce qui est différent de ce qui est porté.
+    public void Set(Skin? skin, Change? change = null)
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
-        (Wanted, this.festive) = (skin, festive);
-        if (skin != null) FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect(1); // celui de <se.1>
+        (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
@@ -128,7 +137,7 @@ public sealed unsafe class Disguise : IDisposable
         {
             Refresh(player);
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            if (festive) (changedAt, readyAt) = (DateTime.UtcNow, null);
+            (changedAt, readyAt) = (DateTime.UtcNow, null);
             return;
         }
 
@@ -308,7 +317,7 @@ public sealed unsafe class Disguise : IDisposable
         if ((now - readyAt.Value).TotalMilliseconds < 150) return;
         changedAt = null;
         Plugin.Log.Information($"Nouvelle apparence prête en {(now - since).TotalMilliseconds:0} ms");
-        Changed?.Invoke();
+        Changed?.Invoke(kind);
     }
 
     private void Tick(IFramework framework)
@@ -342,7 +351,7 @@ public sealed unsafe class Disguise : IDisposable
             hidden = 0;
             if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            if (festive) (changedAt, readyAt) = (DateTime.UtcNow, null);
+            (changedAt, readyAt) = (DateTime.UtcNow, null);
         }
         else if (since.TotalSeconds > 5)
         {

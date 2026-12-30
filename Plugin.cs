@@ -70,7 +70,7 @@ public sealed class Plugin : IDalamudPlugin
         mixes = new Mixes(config);
         Framework.Update += Mix;
         var sparkle = new Sparkle();
-        disguise.Changed = () => { if (config.Sparkle) sparkle.Play(config.SparkleKind); };
+        disguise.Changed = change => { if (config.Sparkle) sparkle.Play(config.EffectOf(change)); };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
         auto = new Auto(config, disguise, window);
         Framework.Update += auto.Tick;

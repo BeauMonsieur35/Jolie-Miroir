@@ -108,24 +108,33 @@ public sealed partial class Window
     {
         Ui.Split();
         var on = config.Sparkle;
-        if (Ui.Card("Effet de transformation", ref on, "Joué sur ton personnage à chaque changement de skin. Toi seule le vois.")) { config.Sparkle = on; touched = true; }
-        ImGui.BeginDisabled(!sparkle.Ready);
-        Ui.Row("Effet");
-        var now = Math.Clamp(config.SparkleKind, 0, Sparkle.All.Length - 1);
-        Ui.List(Sparkle.All[now].Name, () =>
-        {
-            for (var i = 0; i < Sparkle.All.Length; i++)
-                if (ImGui.Selectable(Sparkle.All[i].Name, i == now)) { config.SparkleKind = i; touched = true; }
-        });
-        Ui.EndRow();
-        Ui.Row("##essayer");
-        Ui.FromLeft = true;
-        if (Ui.PlaceButton("Essayer")) Plugin.Framework.RunOnFrameworkThread(() => sparkle.Play(config.SparkleKind));
-        Ui.EndRow();
+        if (Ui.Card("Effet de transformation", ref on, "Joué sur ton personnage quand son apparence change. Toi seule le vois.")) { config.Sparkle = on; touched = true; }
+        ImGui.BeginDisabled(!on || !sparkle.Ready);
+        EffectRow("Skin", Change.Skin, "Un skin entier, avec son personnage et sa tenue.");
+        EffectRow("Personnage", Change.Look, "Seulement le personnage ou la voix.");
+        EffectRow("Tenue", Change.Outfit, "Seulement les vêtements.");
+        EffectRow("Arme", Change.Arm, "Seulement l'arme.");
         ImGui.EndDisabled();
-        Ui.Note(sparkle.Ready ? "« Essayer » joue l'effet tout de suite sur ton personnage, en jeu." : "Cet effet n'est pas disponible avec cette version du jeu.");
+        Ui.Note(sparkle.Ready ? "« Essayer » joue l'effet tout de suite sur ton personnage, en jeu. Avec « Appliquer », l'effet suit ce qui a changé." : "Cet effet n'est pas disponible avec cette version du jeu.");
         Ui.EndCard();
         Ui.Join();
+    }
+
+    private void EffectRow(string name, Change change, string help)
+    {
+        var now = config.EffectOf(change);
+        var known = Array.Find(Sparkle.All, e => e.File == now);
+        Ui.Row(name, help);
+        ImGui.BeginDisabled(known.File == null);
+        if (Ui.PlaceButton("Essayer")) Plugin.Framework.RunOnFrameworkThread(() => sparkle.Play(now));
+        ImGui.EndDisabled();
+        Ui.List(known.Name ?? "Aucun", () =>
+        {
+            if (ImGui.Selectable("Aucun", known.File == null)) { config.Effects[change] = string.Empty; touched = true; }
+            foreach (var (title, file) in Sparkle.All)
+                if (ImGui.Selectable(title, file == now)) { config.Effects[change] = file; touched = true; }
+        });
+        Ui.EndRow();
     }
 
     // Mis automatiquement : les réglages suivent, sauf si on est en train de les modifier.

@@ -129,7 +129,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var next = new Skin(look, outfit, now?.Voice ?? 0);
             if (next.Voice == 0 && outfit.IsEmpty() && look.Equals(disguise.OwnLook)) next = null;
             window.FollowAuto(now, next);
-            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, false));
+            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, Change.Arm));
         }
 
         ImGui.PopID();
@@ -217,7 +217,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
                 foreach (var half in new[] { Part.Look, Part.Outfit }) clicked[half] = saved == null ? null : config.Skins.Find(s => s.Part == half && s.With(saved));
             var next = After(saved, part);
             window.Follow(next);
-            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next));
+            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin }));
         }
 
         ImGui.PopID();
