@@ -12,6 +12,7 @@ public sealed partial class Window
 {
     private readonly ChoiceBook book = new(Plugin.DataManager.Excel, path => Plugin.DataManager.GetFile(path)?.Data);
     private byte[]? draft; // apparence en préparation, au format du jeu
+    private Skin? ready;
 
     private void DrawLook()
     {
@@ -34,7 +35,10 @@ public sealed partial class Window
                 case 1: DrawFace(c); break;
                 case 2: DrawEyes(c); break;
                 case 3: DrawHair(c); break;
-                default: DrawMakeup(c); break;
+                case 4: DrawMakeup(c); break;
+                case GearPage: DrawGear(); break;
+                case WeaponPage: DrawWeapons(); break;
+                default: DrawSkins(); break;
             }
         }
 
@@ -169,19 +173,19 @@ public sealed partial class Window
 
     private void DrawActions()
     {
-        var look = new Look(draft!);
+        var skin = Draft();
         var blocked = disguise.Blocked();
         Ui.Card("Mon personnage");
         Ui.Row("##actions");
         Ui.FromLeft = true;
         ImGui.BeginDisabled(blocked != null);
-        if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(look));
+        if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         if (Ui.PlaceButton("Vraie apparence")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
         ImGui.EndDisabled();
         Ui.EndRow();
         Ui.Row("##depart");
         Ui.FromLeft = true;
-        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; Keep(); }
+        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; config.DraftOutfit = new Outfit(); Keep(); }
         Ui.EndRow();
         Ui.Note(blocked ?? disguise.Status);
         if (Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded))
@@ -191,7 +195,7 @@ public sealed partial class Window
 
     private void DrawPreview()
     {
-        preview.Ask(new Look(draft!));
+        preview.Ask(Draft(), page == WeaponPage);
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
@@ -336,8 +340,12 @@ public sealed partial class Window
     private void Keep()
     {
         config.Draft = draft!.ToArray();
+        ready = null;
         touched = true;
     }
+
+    // Copie figée des réglages en cours, refaite seulement quand ils changent.
+    private Skin Draft() => ready ??= new Skin(new Look(draft!), config.DraftOutfit.Copy());
 
     private byte[]? Restore()
     {

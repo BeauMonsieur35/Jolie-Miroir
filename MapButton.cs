@@ -21,6 +21,7 @@ internal static unsafe class MapButton
             var root = json.RootElement;
             int Number(string name, int other) => root.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : other;
             bool Yes(string name) => !root.TryGetProperty(name, out var v) || v.ValueKind != System.Text.Json.JsonValueKind.False;
+            config.SkinButtonSide = Math.Clamp(Number("JobButtonSide", 0), 0, 3); // la colonne ou la ligne continue
             config.ButtonSize = Number("MapButtonSize", 28);
             var steps = (Yes("ShowButton") ? 1 : 0) + (Yes("ShowJobButton") ? 1 : 0);
             var step = steps * (Math.Clamp(config.ButtonSize, 16, 64) + 2);
@@ -30,19 +31,31 @@ internal static unsafe class MapButton
         catch (Exception e) { Plugin.Log.Warning(e, "Place des boutons de Jolie-Auras illisible"); }
     }
 
-    // true : clic sur le bouton.
-    public static bool Draw(Config config)
+    // Clics sur les deux boutons : la fenêtre, et le panneau des skins. face : image du second.
+    public static (bool Window, bool Panel) Draw(Config config, uint face)
     {
-        if (!config.ShowButton || Plugin.Flower("fleur") is not { } flower) return false;
-        // Le bouton suit la mini-carte (place et taille) ; carte cachée, bouton caché.
+        if (!config.ShowButton && !config.ShowSkinButton) return default;
+        // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
-        if (map == null || map->RootNode == null || !map->IsVisible) return false;
+        if (map == null || map->RootNode == null || !map->IsVisible) return default;
         var scale = map->Scale;
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        return MapSquare("##joliemiroirbouton", at, size, scale, GameWindows(), "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre",
-            (draw, min, max, tint) => draw.AddImage(flower, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint)).Left;
+        var covers = GameWindows();
+        var (window, panel) = (false, false);
+        if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
+            window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre",
+                (draw, min, max, tint) => draw.AddImage(flower, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint)).Left;
+
+        if (!config.ShowSkinButton || face == 0) return (window, false);
+        var step = config.ShowButton ? size.X + 2 * scale : 0;
+        var beside = at + config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
+        panel = MapSquare("##joliemiroirskins", beside, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", (draw, min, max, tint) =>
+        {
+            if (Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(face), out var icon) && icon.GetWrapOrDefault() is { } image) draw.AddImage(image.Handle, min, max, Vector2.Zero, Vector2.One, tint);
+        }).Left;
+        return (window, panel);
     }
 
     public static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;

@@ -1,0 +1,176 @@
+using Lumina.Excel;
+using Lumina.Excel.Sheets;
+
+namespace JolieMiroir;
+
+// Une pièce changée. Item : null = la vraie pièce, 0 = rien. Teintures : null = celles de la vraie pièce.
+[Serializable]
+public sealed class Piece
+{
+    public uint? Item { get; set; }
+    public byte? Dye1 { get; set; }
+    public byte? Dye2 { get; set; }
+
+    public bool IsEmpty() => Item == null && Dye1 == null && Dye2 == null;
+    public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2 };
+}
+
+// Tenue choisie. Gear : par emplacement du jeu (0 tête … 9 anneau gauche). Weapons : par type d'arme,
+// pour qu'une arme ne s'affiche qu'avec le job qui sait la tenir.
+[Serializable]
+public sealed class Outfit
+{
+    public Dictionary<int, Piece> Gear { get; set; } = new();
+    public Dictionary<uint, Piece> Weapons { get; set; } = new();
+
+    public Outfit Copy() => new() { Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
+}
+
+// Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
+public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks);
+
+// Objets du jeu qui se portent, et règles pour les afficher.
+public sealed class ItemBook
+{
+    public static readonly string[] SlotNames = { "Tête", "Torse", "Mains", "Jambes", "Pieds", "Oreilles", "Cou", "Poignets", "Anneau droit", "Anneau gauche" };
+    private const ulong EquipMask = 0xFFFFFF, WeaponMask = 0xFFFFFFFFFFFF;
+
+    public readonly Dictionary<uint, Gear> ById = new();
+    public readonly Dictionary<int, List<Gear>> BySlot = new();
+    public readonly Dictionary<uint, List<Gear>> ByCategory = new();
+    public readonly Dictionary<uint, string> CategoryNames = new();
+    public readonly List<(byte Id, string Name, uint Color)> Dyes = new();
+
+    private readonly Dictionary<(int, ulong), List<Gear>> worn = new();
+    private readonly Dictionary<ulong, Gear> armed = new();
+    private readonly Dictionary<uint, EquipRaceCategory> rules = new();
+    private readonly Dictionary<uint, int> starter = new(); // tenue de départ : objet → sorte de pièce
+    private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
+
+    public ItemBook(ExcelModule excel)
+    {
+        foreach (var rule in excel.GetSheet<EquipRaceCategory>()) rules[rule.RowId] = rule;
+        foreach (var race in excel.GetSheet<Race>().Where(r => r.RowId is >= 1 and <= 8))
+        {
+            var ids = new[] { race.RSEMBody.RowId, race.RSEFBody.RowId, race.RSEMHands.RowId, race.RSEFHands.RowId, race.RSEMLegs.RowId, race.RSEFLegs.RowId, race.RSEMFeet.RowId, race.RSEFFeet.RowId };
+            for (var i = 0; i < ids.Length; i++)
+            {
+                starters[((int)race.RowId, i % 2, i / 2)] = ids[i];
+                starter[ids[i]] = i / 2;
+            }
+        }
+
+        foreach (var item in excel.GetSheet<Item>())
+        {
+            if (item.EquipSlotCategory.RowId == 0 || item.ModelMain == 0 || item.EquipSlotCategory.ValueNullable is not { } where) continue;
+            var name = item.Name.ExtractText();
+            if (name.Length == 0) continue;
+            var places = new int[] { where.Head, where.Body, where.Gloves, where.Legs, where.Feet, where.Ears, where.Neck, where.Wrists, where.FingerR, where.FingerL };
+            var weapon = where.MainHand == 1 || where.OffHand == 1;
+            var slot = weapon ? -1 : Array.IndexOf(places, 1);
+            if (!weapon && slot < 0) continue;
+            if (slot == 9) slot = 8; // les anneaux vont aux deux mains
+            var blocks = 0;
+            for (var i = 0; i < places.Length; i++) if (places[i] == -1) blocks |= 1 << i;
+            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks);
+            ById[gear.Id] = gear;
+            if (weapon)
+            {
+                armed.TryAdd(gear.Main & WeaponMask, gear);
+                CategoryNames.TryAdd(gear.Category, item.ItemUICategory.ValueNullable?.Name.ExtractText() ?? string.Empty);
+                // Les ceps d'armes portés comme des gants changent aussi les mains : non proposés.
+                if ((gear.Main & 0xFFFF) is < 1600 or >= 1700) Add(ByCategory, gear.Category, gear);
+            }
+            else
+            {
+                Add(BySlot, slot, gear);
+                Add(worn, (slot, gear.Main & EquipMask), gear);
+            }
+        }
+
+        foreach (var list in BySlot.Values.Concat(ByCategory.Values)) list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+        Dyes.AddRange(excel.GetSheet<Stain>().Where(s => s.RowId is > 0 and < 256 && s.Name.ByteLength > 0).OrderBy(s => s.Shade).ThenBy(s => s.SubOrder)
+            // Couleur du jeu en rouge-vert-bleu, remise dans l'ordre d'ImGui.
+            .Select(s => ((byte)s.RowId, s.Name.ExtractText(), 0xFF000000 | (s.Color & 0xFF) << 16 | s.Color & 0xFF00 | s.Color >> 16 & 0xFF)));
+
+        static void Add<T>(Dictionary<T, List<Gear>> to, T key, Gear gear) where T : notnull
+        {
+            if (!to.TryGetValue(key, out var list)) to[key] = list = new();
+            list.Add(gear);
+        }
+    }
+
+    private static int Shelf(int slot) => slot == 9 ? 8 : slot;
+    public IReadOnlyList<Gear> ForSlot(int slot) => BySlot.GetValueOrDefault(Shelf(slot)) ?? [];
+    public Gear? Worn(int slot, ulong model) => worn.GetValueOrDefault((Shelf(slot), model & EquipMask))?[0];
+    public Gear? Weapon(ulong model) => armed.GetValueOrDefault(model & WeaponMask);
+
+    // race : 1 à 8, dans l'ordre du jeu.
+    public bool Allows(Gear gear, int race, int sex)
+    {
+        if (!rules.TryGetValue(gear.Restriction, out var r)) return true;
+        var kind = race switch { 1 => r.Hyur, 2 => r.Elezen, 3 => r.Lalafell, 4 => r.Miqote, 5 => r.Roegadyn, 6 => r.AuRa, 7 => r.Hrothgar, 8 => r.Viera, _ => true };
+        return kind && (sex == 0 ? r.Male : r.Female);
+    }
+
+    // Pièce affichée à un emplacement. real : la vraie, au format du jeu. Refaire le calcul sur son résultat ne change rien.
+    public ulong Dress(int slot, ulong real, Outfit outfit, int race, int sex) => Dress(slot, real, outfit, race, sex, out _, out _);
+
+    // refused : la pièce que cette race ou ce genre ne peut pas porter ; instead : son équivalent, s'il existe.
+    public ulong Dress(int slot, ulong real, Outfit outfit, int race, int sex, out Gear? refused, out Gear? instead)
+    {
+        refused = instead = null;
+        foreach (var (at, other) in outfit.Gear)
+            if (at != slot && other.Item is { } id && ById.TryGetValue(id, out var wide) && (wide.Blocks & 1 << slot) != 0 && Wearable(at, wide, race, sex)) return 0;
+
+        var piece = outfit.Gear.GetValueOrDefault(slot);
+        if (piece?.Item == 0) return 0;
+        Gear? shown = null;
+        var model = real & EquipMask;
+        if (piece?.Item is { } wanted && ById.TryGetValue(wanted, out shown)) model = shown.Main & EquipMask;
+        if (model == 0) return 0;
+
+        // Un même modèle existe parfois en version homme et en version femme : une seule autorisée suffit.
+        if (worn.TryGetValue((Shelf(slot), model), out var same) && !same.Any(g => Allows(g, race, sex)))
+        {
+            refused = shown ?? same[0];
+            instead = same.Select(g => Equivalent(g, race, sex)).FirstOrDefault(g => g != null);
+            if (instead == null) return 0;
+            shown = instead;
+            model = instead.Main & EquipMask;
+        }
+
+        var dye1 = piece?.Dye1 ?? (byte)(real >> 24);
+        var dye2 = piece?.Dye2 ?? (byte)(real >> 32);
+        if (shown is { Dyes: < 1 }) dye1 = 0;
+        if (shown is { Dyes: < 2 }) dye2 = 0;
+        return model | (ulong)dye1 << 24 | (ulong)dye2 << 32;
+    }
+
+    private bool Wearable(int slot, Gear gear, int race, int sex) => worn.GetValueOrDefault((Shelf(slot), gear.Main & EquipMask))?.Any(g => Allows(g, race, sex)) ?? true;
+
+    // Seules les tenues de départ ont un équivalent connu du jeu pour chaque race et chaque genre.
+    private Gear? Equivalent(Gear gear, int race, int sex) =>
+        starter.TryGetValue(gear.Id, out var kind) && starters.TryGetValue((race, sex, kind), out var id) ? ById.GetValueOrDefault(id) : null;
+
+    // Arme affichée. hand : 0 main droite, 1 main gauche. main : la vraie arme principale, qui dit le type d'arme en cours.
+    public ulong Arm(int hand, ulong real, ulong main, Outfit outfit)
+    {
+        if ((real & WeaponMask) == 0) return real;
+        var own = Weapon(real); // arme principale, bouclier ou outil secondaire
+        if (hand == 1 && own is { TwoHands: true }) own = null;
+        var kind = own ?? (hand == 1 && Weapon(main) is { TwoHands: true } both ? both : null);
+        if (kind == null || !outfit.Weapons.TryGetValue(kind.Category, out var piece)) return real;
+
+        var model = real & WeaponMask;
+        Gear? shown = null;
+        if (piece.Item is { } id && ById.TryGetValue(id, out shown) && shown.Category == kind.Category) model = (own != null ? shown.Main : shown.Sub) & WeaponMask;
+        else shown = null;
+        if (model == 0) return 0;
+        var dye1 = piece.Dye1 ?? (byte)(real >> 48);
+        var dye2 = piece.Dye2 ?? (byte)(real >> 56);
+        if (shown is { Dyes: < 1 }) dye1 = 0;
+        if (shown is { Dyes: < 2 }) dye2 = 0;
+        return model | (ulong)dye1 << 48 | (ulong)dye2 << 56;
+    }
+}

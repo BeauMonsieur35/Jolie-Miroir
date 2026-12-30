@@ -22,9 +22,14 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly Config config;
-    private readonly Disguise disguise = new();
-    private readonly Preview preview = new();
+    private readonly Disguise disguise;
+    private readonly Preview preview;
     private readonly Window window;
+    private readonly SkinPanel panel;
+    private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
+
+    // null tant que la liste des objets se prépare.
+    private ItemBook? Items() => items.IsCompletedSuccessfully ? items.Result : null;
 
     public Plugin()
     {
@@ -36,8 +41,15 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.SavePluginConfig(config);
         }
 
-        window = new Window(config, disguise, preview);
-        Commands.AddHandler(Command, new CommandInfo((_, _) => window.IsOpen = !window.IsOpen) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir." });
+        disguise = new Disguise(Items);
+        preview = new Preview(Items);
+        window = new Window(config, disguise, preview, Items);
+        panel = new SkinPanel(config, disguise, window);
+        Commands.AddHandler(Command, new CommandInfo((_, words) =>
+        {
+            if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();
+            else window.IsOpen = !window.IsOpen;
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » ouvre le panneau des skins." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -52,6 +64,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.RunOnFrameworkThread(preview.Dispose).Wait(2000);
         disguise.Dispose();
         window.Dispose();
+        panel.Dispose();
     }
 
     // La fleur sur fond transparent, une fois chargée.
@@ -61,7 +74,10 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
-        if (MapButton.Draw(config)) window.IsOpen = !window.IsOpen;
+        var (opened, skins) = MapButton.Draw(config, window.CurrentFace());
+        if (opened) window.IsOpen = !window.IsOpen;
+        if (skins) panel.Toggle();
         window.Draw();
+        panel.Draw();
     }
 }

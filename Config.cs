@@ -13,4 +13,19 @@ public sealed class Config : IPluginConfiguration
     public int ButtonY { get; set; }
     // Apparence en préparation dans la fenêtre (26 octets) ; jamais appliquée toute seule.
     public byte[]? Draft { get; set; }
+    public Outfit DraftOutfit { get; set; } = new();
+    public List<SavedSkin> Skins { get; set; } = new();
+    // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
+    public bool SkinPanel { get; set; }
+    public bool ShowSkinButton { get; set; } = true;
+    public int SkinButtonSide { get; set; }
+}
+
+// Skin enregistré : l'apparence (26 octets) et la tenue.
+[Serializable]
+public sealed class SavedSkin
+{
+    public string Name { get; set; } = string.Empty;
+    public byte[] Look { get; set; } = [];
+    public Outfit Outfit { get; set; } = new();
 }

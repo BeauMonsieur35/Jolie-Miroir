@@ -13,6 +13,8 @@ public sealed class Look : IEquatable<Look>
 
     public byte Tribe => bytes[4];
     public byte Sex => bytes[1];
+    public int Race => (Tribe + 1) / 2;
+    public byte[] Bytes => bytes.ToArray();
     public bool Valid => Check(bytes);
 
     public static bool Check(byte[]? look) => look is { Length: Size } && look[4] is >= 1 and <= 16 && look[1] <= 1;
@@ -31,3 +33,6 @@ public sealed class Look : IEquatable<Look>
     public override bool Equals(object? other) => Equals(other as Look);
     public override int GetHashCode() => HashCode.Combine(bytes[4], bytes[5], bytes[6]);
 }
+
+// Ce que le personnage montre : apparence et tenue. Ne change plus une fois créé.
+public sealed record Skin(Look Look, Outfit Outfit);

@@ -19,13 +19,19 @@ public sealed unsafe class Preview : IDisposable
 
     private CharaView* view;
     private CharaViewModelData shown;
-    private Look? asked;
+    private readonly Func<ItemBook?> items;
+    private Skin? asked;
+    private bool armed;
     private DateTime askedAt, changedAt, comparedAt;
     private bool broken, placed;
     private float yaw, zoom;
     private Vector2 pan;
 
-    public Preview() => Plugin.Framework.Update += Tick;
+    public Preview(Func<ItemBook?> items)
+    {
+        this.items = items;
+        Plugin.Framework.Update += Tick;
+    }
 
     // À appeler sur le fil du jeu.
     public void Dispose()
@@ -35,12 +41,12 @@ public sealed unsafe class Preview : IDisposable
     }
 
     // Demandé à chaque image tant que la page est ouverte ; sans demande, l'aperçu s'arrête.
-    public void Ask(Look look)
+    // withWeapon : montre aussi les armes.
+    public void Ask(Skin skin, bool withWeapon)
     {
         var now = DateTime.UtcNow;
-        if (!look.Equals(asked)) changedAt = now;
-        asked = look;
-        askedAt = now;
+        if (!ReferenceEquals(skin, asked) || armed != withWeapon) changedAt = now;
+        (asked, armed, askedAt) = (skin, withWeapon, now);
     }
 
     // Image et taille ; null tant qu'elle n'est pas prête.
@@ -83,7 +89,7 @@ public sealed unsafe class Preview : IDisposable
         {
             var now = DateTime.UtcNow;
             var player = Control.GetLocalPlayer();
-            if (asked is not { Valid: true } look || (now - askedAt).TotalSeconds > 0.5 || player == null || player->DrawObject == null || !Safe()) { Stop(); return; }
+            if (asked is not { Look.Valid: true } skin || (now - askedAt).TotalSeconds > 0.5 || player == null || player->DrawObject == null || !Safe()) { Stop(); return; }
 
             // Nouvelle race : tout de suite après le dernier choix. Nouvelle tenue : vérifiée une fois par seconde.
             if (view == null || changedAt > comparedAt && (now - changedAt).TotalMilliseconds > 150 || (now - comparedAt).TotalSeconds > 1)
@@ -91,10 +97,19 @@ public sealed unsafe class Preview : IDisposable
                 comparedAt = now;
                 var data = new CharaViewModelData();
                 data.CopyFromCharacter((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)player);
-                data.CustomizeData = look.Data;
+                data.CustomizeData = skin.Look.Data;
                 // Une nuance invisible : sans elle, l'aperçu de sa vraie race passerait pour le vrai personnage et prendrait l'apparence choisie.
                 data.CustomizeData.BustSize = (byte)(data.CustomizeData.BustSize > 0 ? data.CustomizeData.BustSize - 1 : 1);
-                data.WeaponHidden = true;
+                data.WeaponHidden = !armed;
+                if (items() is { } book)
+                {
+                    var worn = player->DrawData.EquipmentModelIds;
+                    if (skin.Outfit.Gear.GetValueOrDefault(0)?.Item is > 0) data.HeadgearHidden = false; // une coiffe choisie se montre
+                    for (var i = 0; i < worn.Length; i++) data.EquipmentModelIds[i].Value = book.Dress(i, worn[i].Value, skin.Outfit, skin.Look.Race, skin.Look.Sex);
+                    var main = data.WeaponModelIds[0].Value;
+                    for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
+                }
+
                 if (view == null || !Same(data, shown)) Start(data);
             }
 

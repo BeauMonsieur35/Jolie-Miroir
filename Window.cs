@@ -12,9 +12,13 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Interface", "Bouton de la carte"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Mes skins"),
+        ("Interface", "Boutons de la carte"),
     };
 
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, ButtonPage = 8;
+
+    private readonly Func<ItemBook?> items;
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
@@ -24,10 +28,11 @@ public sealed partial class Window : IDisposable
 
     public bool IsOpen;
 
-    public Window(Config config, Disguise disguise, Preview preview) => (this.config, this.disguise, this.preview) = (config, disguise, preview);
+    public Window(Config config, Disguise disguise, Preview preview, Func<ItemBook?> items) => (this.config, this.disguise, this.preview, this.items) = (config, disguise, preview, items);
 
     public void Dispose()
     {
+        Save();
         textFont?.Dispose();
         titleFont?.Dispose();
         Ui.HeadFont?.Dispose();
@@ -36,7 +41,7 @@ public sealed partial class Window : IDisposable
 
     public void Draw()
     {
-        if (!IsOpen) return;
+        if (!IsOpen) { Save(); return; }
         textFont ??= Fonts.Make(TextSize);
         titleFont ??= Fonts.Make(TitleSize, true);
         Ui.HeadFont ??= Fonts.Make(Ui.HeadSize, true);
@@ -75,7 +80,7 @@ public sealed partial class Window : IDisposable
                 var (none, tab) = (false, 0);
                 Ui.Head(Pages[page].Name, Fonts.Push(titleFont, TitleSize * scale), ref none, false, Array.Empty<string>(), ref tab);
                 ImGui.PushID(page);
-                if (page < 5) DrawLook();
+                if (page < ButtonPage) DrawLook();
                 else DrawButtonPage();
                 ImGui.PopID();
             }
@@ -88,7 +93,12 @@ public sealed partial class Window : IDisposable
         ImGui.PopStyleVar();
         Ui.PopFields();
         Ui.PopStyle();
-        if (!touched || ImGui.IsAnyItemActive()) return; // enregistré une fois la souris relâchée
+        if (!ImGui.IsAnyItemActive()) Save(); // une fois la souris relâchée
+    }
+
+    private void Save()
+    {
+        if (!touched) return;
         touched = false;
         Plugin.PluginInterface.SavePluginConfig(config);
     }
@@ -177,6 +187,13 @@ public sealed partial class Window : IDisposable
         if (Ui.Number("Taille", ref size, 16, 64)) { config.ButtonSize = size; touched = true; }
         if (Ui.Number("Décalage X", ref x, -400, 400)) { config.ButtonX = x; touched = true; }
         if (Ui.Number("Décalage Y", ref y, -400, 400)) { config.ButtonY = -y; touched = true; }
+        Ui.EndCard();
+        var skins = config.ShowSkinButton;
+        if (Ui.Card("Bouton des skins", ref skins, "Ouvre le panneau des skins. Même taille que la fleur, qu'il suit partout.")) { config.ShowSkinButton = skins; touched = true; }
+        var side = config.SkinButtonSide;
+        Ui.Row("Place");
+        if (Ui.Segments(ref side, new[] { "Gauche", "Droite", "Dessus", "Dessous" })) { config.SkinButtonSide = side; touched = true; }
+        Ui.EndRow();
         Ui.EndCard();
         Ui.Join();
     }

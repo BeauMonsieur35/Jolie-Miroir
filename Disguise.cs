@@ -5,6 +5,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
+using Slot = FFXIVClientStructs.FFXIV.Client.Game.Character.DrawDataContainer.WeaponSlot;
 
 namespace JolieMiroir;
 
@@ -14,19 +15,26 @@ public sealed unsafe class Disguise : IDisposable
 {
     private readonly Hook<CharacterBase.Delegates.Create> create;
     private readonly Hook<Human.Delegates.UpdateDrawData> update;
+    private readonly Hook<DrawDataContainer.Delegates.LoadWeapon> arm;
+    private Hook<CharacterBase.Delegates.SetEquipmentSlotModel>? dress; // posé au premier changement : son adresse se lit sur un personnage dessiné
+    private readonly Func<ItemBook?> items;
     private DateTime hiddenAt;
     private nint hidden; // personnage caché le temps d'être redessiné
     private bool drawn;
+    private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
-    public Look? Wanted { get; private set; }
+    public Skin? Wanted { get; private set; }
     public string Status { get; private set; } = "Vraie apparence.";
 
-    public Disguise()
+    public Disguise(Func<ItemBook?> items)
     {
+        this.items = items;
         create = Plugin.GameInterop.HookFromAddress<CharacterBase.Delegates.Create>((nint)CharacterBase.MemberFunctionPointers.Create, OnCreate);
         update = Plugin.GameInterop.HookFromAddress<Human.Delegates.UpdateDrawData>((nint)Human.MemberFunctionPointers.UpdateDrawData, OnUpdate);
+        arm = Plugin.GameInterop.HookFromAddress<DrawDataContainer.Delegates.LoadWeapon>((nint)DrawDataContainer.MemberFunctionPointers.LoadWeapon, OnWeapon);
         create.Enable();
+        arm.Enable();
         update.Enable();
         Plugin.Framework.Update += Tick;
     }
@@ -38,9 +46,12 @@ public sealed unsafe class Disguise : IDisposable
         Plugin.Framework.RunOnFrameworkThread(() =>
         {
             Show();
+            dress?.Dispose();
+            arm.Dispose();
             update.Dispose();
             create.Dispose();
             // Nos fonctions sont retirées : un redessin rend la vraie apparence. Sans Penumbra, elle revient à la prochaine zone.
+            if (armsChanged) Rearm();
             if (Wanted != null && Control.GetLocalPlayer() != null) AskPenumbra();
         }).Wait(2000);
     }
@@ -64,12 +75,20 @@ public sealed unsafe class Disguise : IDisposable
     }
 
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
-    public void Set(Look? look)
+    public void Set(Skin? skin)
     {
+        var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked() is { } reason) { Status = reason; return; }
-        Wanted = look;
+        Wanted = skin;
         var player = Control.GetLocalPlayer();
+        var body = (CharacterBase*)player->DrawObject;
+        if (dress == null && body->GetModelType() == CharacterBase.ModelType.Human)
+        {
+            dress = Plugin.GameInterop.HookFromAddress<CharacterBase.Delegates.SetEquipmentSlotModel>((nint)body->VirtualTable->SetEquipmentSlotModel, OnDress);
+            dress.Enable();
+        }
+
         Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}");
         drawn = false;
         hidden = (nint)player;
@@ -96,6 +115,7 @@ public sealed unsafe class Disguise : IDisposable
         if (player->DrawObject != null && drawn)
         {
             hidden = 0;
+            if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
         }
         else if (since.TotalSeconds > 5)
@@ -129,41 +149,104 @@ public sealed unsafe class Disguise : IDisposable
         hidden = 0;
     }
 
-    private CharacterBase* OnCreate(uint model, CustomizeData* customize, EquipmentModelId* equipment, byte unknown)
+    private const int Slots = 10;
+
+    // Recharge le dessin des deux armes à partir des vraies ; OnWeapon y remet celles du skin s'il est encore actif.
+    private void Rearm()
     {
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->DrawObject == null) return;
+        armsChanged = false;
+        foreach (var slot in new[] { Slot.MainHand, Slot.OffHand })
+        {
+            var real = player->DrawData.Weapon(slot).ModelId;
+            if (real.Value != 0) player->DrawData.LoadWeapon(slot, real, 1, 0, 1, 0, false);
+        }
+    }
+
+    // Remplace la tenue sur place ; before garde la vraie, à remettre après.
+    private void Dress(EquipmentModelId* equipment, ulong* before, Skin skin)
+    {
+        for (var i = 0; i < Slots; i++) before[i] = equipment[i].Value;
         try
         {
-            // Le vrai personnage se reconnaît à ses données : ses copies (cinématiques, mode pose, fiche) suivent donc aussi.
-            if (model == 0 && customize != null && IsMine(customize))
-            {
-                drawn = true;
-                if (Wanted is { } look && !Plugin.Condition[ConditionFlag.CreatingCharacter])
-                {
-                    // Copie : le jeu garde ses propres données intactes.
-                    var changed = look.Data;
-                    return create.Original(model, &changed, equipment, unknown);
-                }
-            }
+            if (items() is not { } book) return;
+            for (var i = 0; i < Slots; i++) equipment[i].Value = book.Dress(i, before[i], skin.Outfit, skin.Look.Race, skin.Look.Sex);
         }
-        catch (Exception e) { Plugin.Log.Error(e, "Remplacement de l'apparence"); }
-        return create.Original(model, customize, equipment, unknown);
+        catch (Exception e)
+        {
+            // Jamais d'erreur jusque dans le jeu : la vraie tenue s'affiche.
+            Undress(equipment, before);
+            Plugin.Log.Error(e, "Tenue non remplacée");
+        }
+    }
+
+    private static void Undress(EquipmentModelId* equipment, ulong* before)
+    {
+        for (var i = 0; i < Slots; i++) equipment[i].Value = before[i];
+    }
+
+    private CharacterBase* OnCreate(uint model, CustomizeData* customize, EquipmentModelId* equipment, byte unknown)
+    {
+        if (model != 0 || customize == null || !IsMine(customize)) return create.Original(model, customize, equipment, unknown);
+        drawn = true;
+        if (Wanted is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
+
+        // Copie : le jeu garde ses propres données intactes.
+        var changed = skin.Look.Data;
+        if (equipment == null) return create.Original(model, &changed, equipment, unknown);
+        var before = stackalloc ulong[Slots];
+        Dress(equipment, before, skin);
+        try { return create.Original(model, &changed, equipment, unknown); }
+        finally { Undress(equipment, before); }
     }
 
     // Changement de tenue : le jeu redonne la vraie race au dessin ; sans remplacement, il le referait à chaque fois.
     private bool OnUpdate(Human* human, Human.DrawData* data, bool skipEquipment)
     {
-        try
+        if (Wanted is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex || !IsMine((CustomizeData*)data))
+            return update.Original(human, data, skipEquipment);
+
+        var real = *(CustomizeData*)data;
+        var equipment = (EquipmentModelId*)((byte*)data + 0x20); // après l'apparence, dans Human.DrawData
+        var before = stackalloc ulong[Slots];
+        Dress(equipment, before, skin);
+        *(CustomizeData*)data = skin.Look.Data;
+        try { return update.Original(human, data, skipEquipment); }
+        finally
         {
-            if (Wanted is { } look && human != null && data != null && human->Customize.Tribe == look.Tribe && human->Customize.Sex == look.Sex && IsMine((CustomizeData*)data))
-            {
-                var real = *(CustomizeData*)data;
-                *(CustomizeData*)data = look.Data;
-                try { return update.Original(human, data, skipEquipment); }
-                finally { *(CustomizeData*)data = real; }
-            }
+            *(CustomizeData*)data = real;
+            Undress(equipment, before);
         }
-        catch (Exception e) { Plugin.Log.Error(e, "Mise à jour de l'apparence"); }
-        return update.Original(human, data, skipEquipment);
+    }
+
+    // Une seule pièce change (équipement mis ou retiré).
+    private bool OnDress(CharacterBase* body, uint slot, EquipmentModelId* model)
+    {
+        var player = Control.GetLocalPlayer();
+        if (Wanted is not { } skin || model == null || slot >= Slots || player == null || body == null || (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
+            return dress!.Original(body, slot, model);
+        var shown = *model;
+        try { shown.Value = book.Dress((int)slot, model->Value, skin.Outfit, skin.Look.Race, skin.Look.Sex); }
+        catch (Exception e) { Plugin.Log.Error(e, "Pièce non remplacée"); }
+        return dress!.Original(body, slot, &shown);
+    }
+
+    // Armes : le jeu charge d'abord la vraie, puis on ne remplace que le dessin (skipGameObject à 1).
+    private void OnWeapon(DrawDataContainer* container, Slot slot, WeaponModelId weapon, byte redraw, byte a5, byte skipGameObject, byte a7, bool a8)
+    {
+        arm.Original(container, slot, weapon, redraw, a5, skipGameObject, a7, a8);
+        var player = Control.GetLocalPlayer();
+        if (Wanted is not { } skin || player == null || container != &player->DrawData || weapon.Value == 0 || items() is not { } book) return;
+        var main = slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
+        // Troisième place : le jeu y remet parfois l'arme principale (Sage).
+        if (slot == Slot.System && weapon.Value != main) return;
+        var shown = weapon;
+        try { shown.Value = book.Arm(slot == Slot.OffHand ? 1 : 0, weapon.Value, main, skin.Outfit); }
+        catch (Exception e) { Plugin.Log.Error(e, "Arme non remplacée"); }
+        if (shown.Value == weapon.Value) return;
+        armsChanged = true;
+        arm.Original(container, slot, shown, 1, a5, 1, a7, a8);
     }
 
     private static bool IsMine(CustomizeData* customize)
