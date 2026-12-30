@@ -53,6 +53,29 @@ public sealed partial class Window
         }
     }
 
+    // Depuis le panneau : un look au hasard à partir de ce qui est porté, mis tout de suite. Rend la raison si c'est impossible.
+    public string? SurpriseNow()
+    {
+        var worn = disguise.Wanted;
+        if (items() == null) return "Liste des objets en préparation…";
+        if ((disguise.Blocked(worn?.Look) ?? (disguise.OwnLook is { Valid: true } ? null : "Personnage pas encore chargé.")) is { } reason) return reason;
+        var before = draft == null ? null : Saved(string.Empty);
+        Follow(worn);
+        Surprise();
+        var skin = Draft();
+        if (disguise.Blocked(skin.Look) is { } refused)
+        {
+            looks.RemoveAt(looks.Count - 1);
+            if (before != null) Load(before); else Follow(worn);
+            return refused;
+        }
+
+        Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        return null;
+    }
+
+    public void OpenSurprise() => (IsOpen, page) = (true, SurprisePage);
+
     private void Surprise()
     {
         looks.Add(Saved(string.Empty));
