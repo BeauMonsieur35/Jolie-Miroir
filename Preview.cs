@@ -196,10 +196,50 @@ public sealed unsafe class Preview : IDisposable
     {
         if (goal is not { } to) return;
         var close = MathF.Abs(to.Height - height) < 0.004f && Vector2.Distance(to.Pan, pan) < 0.002f;
-        var part = close ? 1 : 1 - MathF.Exp(-seconds * 9);
+        var part = close || posing ? 1 : 1 - MathF.Exp(-seconds * 9);
         SetScale(Start0 / (height + (to.Height - height) * part), Vector2.Zero);
         Shift((to.Pan - pan) * part);
-        if (close) goal = null;
+        if (close || posing) goal = null;
+    }
+
+    // Pose pour une photo : tête de face, sans les réglages de chapeau de l'aperçu. La vue d'avant est rendue ensuite.
+    private bool posing;
+    private (float Height, Vector2 Pan, float Yaw, Focus Focus, bool Follow, (float, Vector2)? Goal) before;
+
+    public void StartPose()
+    {
+        if (posing) return;
+        before = (height, pan, yaw, focus, follow, goal);
+        posing = pending = true;
+        Turn(-yaw);
+        Look(new Focus("j_kao", 4.2f, 0.06f));
+    }
+
+    public void EndPose()
+    {
+        if (!posing) return;
+        posing = false;
+        pending = true;
+        Turn(before.Yaw - yaw);
+        goal = null;
+        SetScale(Start0 / before.Height, Vector2.Zero);
+        Shift(before.Pan - pan);
+        (focus, follow, aim, goal) = (before.Focus, before.Follow, false, before.Goal);
+    }
+
+    // Hauteur montrée par l'image entière.
+    public float Span => height * crop;
+
+    // Tout est chargé et la caméra ne bouge plus.
+    public bool Settled
+    {
+        get
+        {
+            if (!Loaded || pending || aim || goal != null) return false;
+            var body = view->GetCharacter();
+            var human = body == null ? null : (CharacterBase*)body->DrawObject;
+            return human != null && human->HasModelInSlotLoaded == 0 && human->HasModelFilesInSlotLoaded == 0;
+        }
     }
 
     public void ResetView()
@@ -247,8 +287,8 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
-                data.HeadgearHidden = !hatTried && (hatHidden ?? data.HeadgearHidden);
-                data.VisorClosed = visorUp ?? data.VisorClosed;
+                data.HeadgearHidden = !hatTried && ((posing ? null : hatHidden) ?? data.HeadgearHidden);
+                data.VisorClosed = (posing ? null : visorUp) ?? data.VisorClosed;
                 if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
                 // Il charge encore : la nouvelle pièce attend, plutôt que de tout reprendre.
                 else if (view != null && !Loaded && Light(data) && (now - startedAt).TotalSeconds < 4) pending = true;

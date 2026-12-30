@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
-using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 
 namespace JolieMiroir;
@@ -44,8 +43,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private void DrawTiles()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var side = MathF.Round(56 * scale);
-        var cell = new Vector2(MathF.Round(84 * scale), side + 4 * scale + ImGui.GetTextLineHeight());
+        var side = MathF.Round(76 * scale);
+        var cell = new Vector2(MathF.Round(92 * scale), side + 4 * scale + ImGui.GetTextLineHeight());
         var gap = MathF.Round(8 * scale);
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
@@ -67,8 +66,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f));
             draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
             if (skin == null) { if (Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint); }
-            else if (window.FaceIcon(skin.Look) is var icon and not 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture) && texture.GetWrapOrDefault() is { } image)
-                draw.AddImage(image.Handle, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, tint);
+            else if (window.Thumb(skin) is { } face)
+                draw.AddImageRounded(face, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, tint, 5 * scale);
             if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
 
             var name = skin?.Name ?? "Vrai moi";

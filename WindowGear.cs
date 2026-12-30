@@ -412,8 +412,8 @@ public sealed partial class Window
             var skin = config.Skins[i];
             ImGui.PushID(i);
             var at = ImGui.GetCursorScreenPos();
-            var side = ImGui.GetFrameHeight() * 2 + 4 * scale;
-            Picture(ImGui.GetWindowDrawList(), FaceIcon(skin.Look), at, side);
+            var side = MathF.Round(MathF.Max(84 * scale, ImGui.GetFrameHeight() * 2 + 4 * scale));
+            if (Thumb(skin) is { } face) ImGui.GetWindowDrawList().AddImageRounded(face, at, at + new Vector2(side), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
             ImGui.SetCursorScreenPos(at + new Vector2(side + 8 * scale, 0));
             ImGui.BeginGroup();
             ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
@@ -422,7 +422,7 @@ public sealed partial class Window
             if (ImGui.Button("Charger")) Load(skin);
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remet ce skin dans les réglages, pour le modifier.");
             ImGui.SameLine();
-            if (ImGui.Button("Remplacer")) { config.Skins[i] = Saved(skin.Name); touched = true; }
+            if (ImGui.Button("Remplacer")) { DropPhoto(skin); config.Skins[i] = Saved(skin.Name); touched = true; }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remplace ce skin par les réglages en cours.");
             ImGui.SameLine();
             ImGui.BeginDisabled(i == 0);
@@ -437,13 +437,14 @@ public sealed partial class Window
             else if (sure == i && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsItemHovered()) sure = -1;
 
             ImGui.EndGroup();
-            ImGui.Dummy(new Vector2(1, 6 * scale));
+            ImGui.SetCursorScreenPos(at);
+            ImGui.Dummy(new Vector2(1, side + 6 * scale));
             ImGui.PopID();
         }
 
         Ui.EndCard();
         if (move is { } m) { (config.Skins[m.From], config.Skins[m.To]) = (config.Skins[m.To], config.Skins[m.From]); touched = true; }
-        if (gone >= 0) { config.Skins.RemoveAt(gone); sure = -1; touched = true; }
+        if (gone >= 0) { DropPhoto(config.Skins[gone]); config.Skins.RemoveAt(gone); sure = -1; touched = true; }
     }
 
     private SavedSkin Saved(string name) => new() { Name = name, Look = draft!.ToArray(), Outfit = config.DraftOutfit.Copy(), Voice = config.DraftVoice };

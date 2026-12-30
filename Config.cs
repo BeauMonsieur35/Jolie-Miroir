@@ -32,4 +32,5 @@ public sealed class SavedSkin
     public byte[] Look { get; set; } = [];
     public Outfit Outfit { get; set; } = new();
     public byte Voice { get; set; } // 0 : la vraie
+    public string Photo { get; set; } = string.Empty; // fichier de sa vignette ; vide : à prendre
 }

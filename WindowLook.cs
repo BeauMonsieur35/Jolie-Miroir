@@ -350,6 +350,7 @@ public sealed partial class Window
 
     private void DrawPreview()
     {
+        var photo = Pose();
         // Page ouverte : la vue va sur ce qu'on y règle. Vêtements et armes : vue d'ensemble, gardée telle quelle en passant de l'un à l'autre.
         if (page != framed)
         {
@@ -362,7 +363,8 @@ public sealed partial class Window
         }
 
         // Objet survolé dans une liste : montré sans être choisi.
-        preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
+        if (photo != null) preview.Ask(photo, false, false);
+        else preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
         if (tried == null) triedKey = default;
         tried = null;
         var scale = ImGuiHelpers.GlobalScale;
@@ -385,7 +387,8 @@ public sealed partial class Window
         DrawBackdrop(draw, at, area, shape * (tall * crop / shape.Y));
         var io = ImGui.GetIO();
         var hovered = ImGui.IsItemHovered();
-        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
+        if (photo != null) hovered = false; // on ne bouge plus
+        else if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
         else if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
         {
             if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) preview.Move(new Vector2(io.MouseDelta.X, -io.MouseDelta.Y), tall);
@@ -399,6 +402,8 @@ public sealed partial class Window
             preview.ZoomTo(preview.Scale * MathF.Pow(1.12f, io.MouseWheel), new Vector2(from.X, -from.Y));
         }
 
+        var name = posing?.Name;
+        TakePhoto(picture);
         if (picture is not { } image)
         {
             const string wait = "Chargement…";
@@ -411,6 +416,12 @@ public sealed partial class Window
         draw.PushClipRect(at, at + area, true);
         draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
         draw.PopClipRect();
+        if (name == null) return;
+        var words = $"Photo de « {name} »…";
+        var box = ImGui.CalcTextSize(words);
+        var from2 = at + new Vector2((area.X - box.X) / 2, 14 * scale);
+        draw.AddRectFilled(from2 - new Vector2(10, 5) * scale, from2 + box + new Vector2(10, 5) * scale, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)), 6 * scale);
+        draw.AddText(from2, ImGui.GetColorU32(Ui.Cream), words);
     }
 
     // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
