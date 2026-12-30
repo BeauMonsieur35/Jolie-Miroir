@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.GameFonts;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -12,15 +13,25 @@ namespace JolieMiroir;
 internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDisposable
 {
     private const string Words = "Métamorphosé !";
-    private const float Size = 14;
-    private readonly IFontHandle font = Fonts.Make(Size, true);
+    private const float Size = 16;
+    // La police des fenêtres du jeu, à la taille exacte de l'écran : étirée, elle serait floue.
+    private IFontHandle? font;
+    private float made;
 
-    public void Dispose() => font.Dispose();
+    public void Dispose() => font?.Dispose();
+
+    private IFontHandle Font(float size)
+    {
+        if (font != null && made == size) return font;
+        font?.Dispose();
+        made = size;
+        return font = Plugin.PluginInterface.UiBuilder.FontAtlas.NewGameFontHandle(new GameFontStyle(GameFontFamily.Axis, size));
+    }
 
     public void Draw()
     {
         disguise.SheetReal = config.SheetLabel && !config.SheetSkin; // sans le texte, on ne pourrait plus revenir au skin
-        if (!config.SheetLabel || disguise.Wanted == null || !Fonts.Ready(font)) return;
+        if (!config.SheetLabel || disguise.Wanted == null) return;
         var sheet = (AddonCharacter*)MapButton.Find("Character");
         if (sheet == null || !sheet->IsVisible || sheet->RootNode == null || sheet->Scale <= 0) return;
         var preview = sheet->PreviewController.Component;
@@ -29,8 +40,10 @@ internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDis
         var node = (AtkResNode*)preview->OwnerNode;
         var scale = sheet->Scale;
         var at = new Vector2(node->ScreenX, node->ScreenY) + new Vector2(7, 5) * scale;
-        using var pushed = Fonts.Push(font, Size * ImGuiHelpers.GlobalScale);
-        var high = Size * scale;
+        var high = MathF.Max(1, MathF.Round(Size * scale));
+        var letters = Font(high);
+        if (!Fonts.Ready(letters)) return;
+        using var pushed = Fonts.Push(letters, high);
         var size = ImGui.CalcTextSize(Words) * (high / ImGui.GetFontSize());
         if (Covered((AtkUnitBase*)sheet, at, at + size)) return;
 
@@ -50,12 +63,12 @@ internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDis
             pressed = ImGui.InvisibleButton("##echanger", size + room * 2);
             over = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
-            var edge = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
-            var thick = MathF.Max(1, MathF.Round(scale));
+            // Contour du jeu : fin et adouci, plus léger dans les coins.
             for (var x = -1; x <= 1; x++)
                 for (var y = -1; y <= 1; y++)
-                    if (x != 0 || y != 0) draw.AddText(ImGui.GetFont(), high, at + new Vector2(x, y) * thick, edge, Words);
-            draw.AddText(ImGui.GetFont(), high, at, ImGui.GetColorU32(over ? Vector4.One : config.SheetSkin ? Ui.Gold : Ui.Muted), Words);
+                    if (x != 0 || y != 0) draw.AddText(ImGui.GetFont(), high, at + new Vector2(x, y), ImGui.GetColorU32(new Vector4(0, 0, 0, x == 0 || y == 0 ? 0.8f : 0.45f)), Words);
+            // Blanc du jeu ; gris quand la fenêtre montre le vrai personnage.
+            draw.AddText(ImGui.GetFont(), high, at, ImGui.GetColorU32(over ? Vector4.One : config.SheetSkin ? new Vector4(0.93f, 0.93f, 0.93f, 1) : new Vector4(0.62f, 0.62f, 0.62f, 1)), Words);
         }
 
         ImGui.End();
