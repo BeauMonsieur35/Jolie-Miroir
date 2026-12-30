@@ -94,21 +94,23 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         ImGui.TextColored(refusal == null ? Ui.Cream : Ui.Muted, refusal == null ? name : target == null ? "Aucune cible" : "Cible impossible à copier");
         ImGui.PopClipRect();
 
+        var npc = refusal == null && Window.IsNpc(target!.Address);
         var reason = refusal ?? (window.Book == null ? "Liste des objets en préparation…" : disguise.Blocked(disguise.Wanted?.Look));
         for (var i = 0; i < Copies.Length; i++)
         {
             if (i > 0) ImGui.SameLine();
             var part = (Part)i;
-            ImGui.BeginDisabled(reason != null);
+            var no = reason ?? (npc && part != Part.Both ? "Un PNJ se copie en entier : choisis « Skin »." : null);
+            ImGui.BeginDisabled(no != null);
             var pressed = ImGui.Button(Copies[i] + "##copier");
             ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(reason ?? part switch
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(no ?? part switch
             {
                 Part.Look => "Prend sa race, son visage, sa coiffure et sa voix. Ta tenue reste.",
                 Part.Outfit => "Prend ses vêtements et son arme, si ton job peut la tenir. Ton personnage reste.",
                 _ => "Prend tout : son personnage et sa tenue.",
             } + "\nToi seule le vois.");
-            if (pressed && reason == null && target != null) Take(target.Address, name, part);
+            if (pressed && no == null && target != null) Take(target.Address, name, npc ? Part.Npc : part);
         }
 
         // Le délai se choisit avant de copier.
@@ -222,6 +224,15 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             Plugin.PluginInterface.SavePluginConfig(config);
         }
 
+        // Les PNJ enregistrés ont leur liste, après les armes.
+        ImGui.SameLine();
+        var npcs = !config.PanelArms && config.PanelList == Part.Npc;
+        if ((npcs ? Ui.GoldButton("PNJ") : ImGui.Button("PNJ")) && !npcs)
+        {
+            (config.PanelList, config.PanelArms) = (Part.Npc, false);
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+
         if (config.PanelArms) DrawArms();
         else DrawList(config.PanelList);
     }
@@ -300,9 +311,10 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     // Ce que donnerait un clic dans une liste. saved null : la première case, son propre personnage.
     private Skin? After(SavedSkin? saved, Part part)
     {
-        if (saved == null && part == Part.Both) return null;
-        if (part != Part.Both && disguise.OwnLook == null) return null;
-        var now = disguise.Wanted ?? (part == Part.Both ? null : new Skin(disguise.OwnLook!, new Outfit(), 0));
+        var whole = part is Part.Both or Part.Npc;
+        if (saved == null && whole) return null;
+        if (!whole && disguise.OwnLook == null) return null;
+        var now = disguise.Wanted ?? (whole ? null : new Skin(disguise.OwnLook!, new Outfit(), 0));
         var next = part switch
         {
             Part.Look => now! with { Look = saved == null ? disguise.OwnLook! : new Look(saved.Look), Voice = saved?.Voice ?? 0 },
@@ -380,7 +392,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         ImGui.PopID();
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(Math.Min(tiles.Count, Columns) * (cell.X + gap) - gap, (tiles.Count + Columns - 1) / Columns * (cell.Y + gap) - gap));
-        if (tiles.Count == 1) ImGui.TextDisabled("Enregistre-les dans « Skins et tenues ».");
+        if (tiles.Count == 1) ImGui.TextDisabled(part == Part.Npc ? "Cible un PNJ, copie-le avec « Skin », puis enregistre-le." : "Enregistre-les dans « Skins et tenues ».");
     }
 
     private static ImTextureID? Icon(uint icon) => Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;

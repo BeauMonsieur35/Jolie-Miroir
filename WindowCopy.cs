@@ -17,18 +17,21 @@ public sealed partial class Window
         return who->ModelContainer.ModelCharaId != 0 || !new Look(who->DrawData.CustomizeData).Valid ? "Seules les races jouables peuvent être copiées." : null;
     }
 
+    // Un PNJ se copie toujours en entier, et va dans sa propre liste.
+    public static unsafe bool IsNpc(nint address) => address != 0 && ((Character*)address)->GetObjectKind() != ObjectKind.Pc;
+
     // Tout ce que montre ce personnage, à l'identique. worn : ce qu'on porte, dont les armes des autres jobs sont gardées.
     public unsafe SavedSkin? Copy(nint address, string name, Outfit? worn)
     {
         if (Uncopiable(address) != null || items() is not { } all) return null;
         var who = (Character*)address;
-        var npc = who->GetObjectKind() != ObjectKind.Pc;
+        var npc = IsNpc(address);
         var look = new Look(who->DrawData.CustomizeData).Bytes; // sans correction : les PNJ ont des visages et des coiffures à eux
         var outfit = new Outfit { Weapons = worn?.Copy().Weapons ?? new() };
         CopyGear(all, ref who->DrawData, outfit, npc);
         CopyArms(all, ref who->DrawData, outfit, npc);
         var voice = who->Vfx.VoiceId;
-        return new SavedSkin { Name = name, Look = look, Outfit = outfit, Voice = voice is >= 1 and <= 168 ? (byte)voice : (byte)0 };
+        return new SavedSkin { Name = name, Part = npc ? Part.Npc : Part.Both, Look = look, Outfit = outfit, Voice = voice is >= 1 and <= 168 ? (byte)voice : (byte)0 };
     }
 
     // Vêtements, lunettes, chapeau et visière. exact : le modèle tel quel, même quand un objet de joueur lui ressemble (il pourrait cacher d'autres pièces).
@@ -69,7 +72,7 @@ public sealed partial class Window
     // Range une copie dans les listes, sous un nom libre. Rend ce qui est enregistré, ou ce qui l'était déjà.
     public SavedSkin Store(SavedSkin copy, Part part)
     {
-        var made = part == Part.Both ? copy : copy.Only(part);
+        var made = part == copy.Part ? copy : copy.Only(part);
         if (config.Skins.Find(made.Same) is { } twin) return twin;
         var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
         made.Name = name;

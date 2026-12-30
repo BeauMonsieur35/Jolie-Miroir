@@ -23,7 +23,7 @@ public sealed partial class Window
             var on = config.AutoSkins;
             if (Ui.Card("Skins automatiques", ref on, "Le skin choisi se met tout seul, dès que possible et jamais en plein combat.")) { config.AutoSkins = on; touched = true; }
             Ui.Note("Un skin mis à la main reste jusqu'au prochain changement de job, de lieu ou de moment.");
-            if (!config.Skins.Exists(s => s.Part == Part.Both)) Ui.Note("Enregistre d'abord un skin dans « Skins et tenues ».");
+            if (!config.Skins.Exists(s => s.Part is Part.Both or Part.Npc)) Ui.Note("Enregistre d'abord un skin dans « Skins et tenues ».");
             Ui.EndCard();
 
             ImGui.BeginDisabled(!on);
@@ -114,7 +114,7 @@ public sealed partial class Window
             Line(string.Empty, "Ne rien changer", null, saved == null && now != Auto.Mine);
             Line(Auto.Mine, "Moi", Me is { } me ? Thumb(me) : null, now == Auto.Mine);
             foreach (var skin in config.Skins)
-                if (skin.Part == Part.Both && skin.Group.Length > 0) Line(skin.Group, skin.Name, Thumb(skin), skin == saved);
+                if (skin.Part is Part.Both or Part.Npc && skin.Group.Length > 0) Line(skin.Group, skin.Name, Thumb(skin), skin == saved);
 
             void Line(string value, string name, ImTextureID? photo, bool on)
             {

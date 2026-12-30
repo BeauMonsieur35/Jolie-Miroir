@@ -64,7 +64,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         else
         {
-            config = new Config();
+            config = new Config { Version = Config.Latest }; // rien d'ancien à convertir au prochain démarrage
             MapButton.Place(config);
             PluginInterface.SavePluginConfig(config);
         }

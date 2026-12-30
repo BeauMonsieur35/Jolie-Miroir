@@ -5,19 +5,32 @@ namespace JolieMiroir;
 [Serializable]
 public sealed class Config : IPluginConfiguration
 {
+    public const int Latest = 8;
     public int Version { get; set; } = 1;
 
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
     public bool Upgrade()
     {
-        if (Version >= 7) return false;
+        if (Version >= Latest) return false;
         if (Version < 2) foreach (var skin in Skins.Where(s => s.Part == Part.Both).ToList()) Skins.AddRange([skin.Only(Part.Look), skin.Only(Part.Outfit)]);
         // Version 3 : la case des ombrelles et des ailes devient celle des lunettes ; ce qu'elle contenait ne veut plus rien dire.
         if (Version < 3) foreach (var outfit in Skins.Select(s => s.Outfit).Append(DraftOutfit)) outfit.Gear.Remove(ItemBook.Face);
         if (Version < 4) LinkOld();
         if (Version < 6) SurpriseMix |= Blend.Arm; // version 6 : l'arme se mélange aussi. Versions 5 et 7 : seulement des photos à refaire (voir Plugin)
-        Version = 7;
+        if (Version < 8) SortNpcs();
+        Version = Latest;
         return true;
+    }
+
+    // Version 8 : les PNJ déjà copiés passent dans leur liste ; leur personnage et leur tenue restent où ils sont, à part.
+    // Un objet connu, gardé avec son modèle exact, ne vient que d'un PNJ.
+    private void SortNpcs()
+    {
+        foreach (var skin in Skins.Where(s => s.Part == Part.Both && s.Outfit.Gear.Values.Concat(s.Outfit.Weapons.Values).Any(p => p is { Model: not null, Item: not null })).ToList())
+        {
+            foreach (var half in Skins.Where(s => s != skin && s.With(skin))) half.Group = string.Empty;
+            skin.Part = Part.Npc;
+        }
     }
 
     // Version 4 : chaque skin est relié à son personnage et à sa tenue. On les retrouve par leur nom, sinon par leur contenu.
@@ -50,8 +63,8 @@ public sealed class Config : IPluginConfiguration
     public void Add(SavedSkin made)
     {
         Skins.Add(made);
+        if (made.Part is Part.Both or Part.Npc) made.Group = Guid.NewGuid().ToString("N");
         if (made.Part != Part.Both) return;
-        made.Group = Guid.NewGuid().ToString("N");
         Skins.AddRange([made.Only(Part.Look), made.Only(Part.Outfit)]);
     }
 
@@ -114,7 +127,7 @@ public sealed class Config : IPluginConfiguration
     public Dictionary<uint, string> JobSkins { get; set; } = new();
     public Dictionary<ulong, Dictionary<string, string>> SetSkins { get; set; } = new(); // par personnage, puis par ensemble d'équipement (voir Gearsets)
     public Dictionary<Moment, string> MomentSkins { get; set; } = new();
-    public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part == Part.Both && s.Group == choice && JolieMiroir.Look.Check(s.Look));
+    public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part is Part.Both or Part.Npc && s.Group == choice && JolieMiroir.Look.Check(s.Look));
     // Effet joué sur le personnage quand son apparence change.
     public bool Sparkle { get; set; } = true;
     public int SparkleKind { get; set; } // le seul choix d'avant la 0.1.18 : sert tant que rien n'est choisi ci-dessous
@@ -129,7 +142,8 @@ public sealed class Config : IPluginConfiguration
 
 // Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.
 // C'est aussi le numéro de sa liste.
-public enum Part { Both, Look, Outfit }
+// Npc : un PNJ copié en entier, dans sa propre liste, sans personnage ni tenue à part.
+public enum Part { Both, Look, Outfit, Npc }
 
 // Skin enregistré : l'apparence (26 octets) et la tenue. Ce que Part laisse de côté ne sert qu'à sa photo.
 [Serializable]

@@ -594,7 +594,7 @@ public sealed partial class Window
 
     // --- Skins enregistrés.
 
-    private static readonly string[] Lists = { "Skins", "Personnages", "Tenues" }; // dans l'ordre de Part
+    private static readonly string[] Lists = { "Skins", "Personnages", "Tenues", "PNJ" }; // dans l'ordre de Part
     private int list; // liste ouverte
     private string already = string.Empty; // pourquoi le dernier « Enregistrer » n'a rien ajouté
 
@@ -695,7 +695,7 @@ public sealed partial class Window
     private void DrawSaved(Part part)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        Ui.Card("Enregistrés", "Les trois listes sont aussi dans le panneau, à côté de la mini-carte. Mettre un personnage garde la tenue ; mettre une tenue garde le personnage.");
+        Ui.Card("Enregistrés", "Ces listes sont aussi dans le panneau, à côté de la mini-carte. Mettre un personnage garde la tenue ; mettre une tenue garde le personnage.");
         Ui.Row("##listes");
         Ui.Segments(ref list, Lists, 0, "listes");
         Ui.EndRow();
@@ -705,7 +705,7 @@ public sealed partial class Window
             Part.Outfit => "L'aperçu montre la tenue sur ton vrai personnage. Survole une ligne pour la voir.",
             _ => "L'aperçu montre le personnage et sa tenue. Survole une ligne pour la voir.",
         });
-        if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
+        if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", Part.Npc => "Aucun PNJ pour l'instant : cible-en un, copie-le depuis le panneau, puis enregistre-le.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
         // Contour vert : celui que montre l'aperçu, survolé ou, sans survol, pareil aux réglages en cours.
@@ -728,7 +728,7 @@ public sealed partial class Window
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", _ => "Remet ce skin dans les réglages, pour le modifier." });
             ImGui.SameLine();
             if (ImGui.Button("Remplacer")) { config.Replace(skin, Saved(skin.Name)).ForEach(DropPhoto); touched = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(skin.Group.Length == 0 ? "Le remplace par les réglages en cours." : part switch { Part.Look => "Le remplace par les réglages en cours, dans son skin aussi.", Part.Outfit => "La remplace par les réglages en cours, dans son skin aussi.", _ => "Le remplace par les réglages en cours, avec son personnage et sa tenue." });
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(skin.Group.Length == 0 ? "Le remplace par les réglages en cours." : part switch { Part.Look => "Le remplace par les réglages en cours, dans son skin aussi.", Part.Outfit => "La remplace par les réglages en cours, dans son skin aussi.", Part.Npc => "Le remplace par les réglages en cours.", _ => "Le remplace par les réglages en cours, avec son personnage et sa tenue." });
             ImGui.SameLine();
             var above = i == 0 ? -1 : config.Skins.FindLastIndex(i - 1, s => s.Part == part);
             ImGui.BeginDisabled(above < 0);
