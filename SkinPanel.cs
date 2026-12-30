@@ -41,15 +41,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             DrawTiles();
             ImGui.EndGroup();
             var right = ImGui.GetItemRectMax().X;
-            var below = ImGui.GetCursorScreenPos();
-            if (config.ShowSurpriseButton)
-            {
-                ImGui.SetCursorScreenPos(below + new Vector2(0, 6 * ImGuiHelpers.GlobalScale)); // à la hauteur du cadre
-                DrawSurprise(right);
-            }
-
-            ImGui.SetCursorScreenPos(below);
             DrawCopy(right);
+            if (config.ShowSurpriseButton) DrawSurprise(right, ImGui.GetItemRectMax().Y);
         }
 
         ImGui.End();
@@ -60,12 +53,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private string? refused; // pourquoi la dernière surprise n'a pas pu se mettre
 
     // Le dé magique, en bas à droite : clic, un look au hasard mis tout de suite ; clic droit, ce qui est mélangé.
-    private void DrawSurprise(float right)
+    private void DrawSurprise(float right, float bottom)
     {
         if (Plugin.Flower("de") is not { } die) return;
         var scale = ImGuiHelpers.GlobalScale;
         var size = new Vector2(MathF.Round(46 * scale));
-        var at = new Vector2(right - size.X, ImGui.GetCursorScreenPos().Y);
+        var at = new Vector2(right, bottom) - size; // à côté du cadre de copie, toujours tout en bas
         ImGui.SetCursorScreenPos(at);
         var pressed = ImGui.InvisibleButton("##surprise", size);
         var hot = ImGui.IsItemHovered();
