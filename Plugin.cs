@@ -23,6 +23,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
+    private readonly Warmup warmup = new(); // en premier : prépare le code pendant que le reste se charge
+    private bool shown;
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
@@ -30,6 +32,11 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Window window;
     private readonly SkinPanel panel;
     private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
+
+    // Lus d'avance eux aussi : les choix de l'esthéticien et les images de la fenêtre, gardées en mémoire.
+    private readonly Task choices = Task.Run(() => new ChoiceBook(DataManager.Excel, _ => null).Get(1, 0));
+    private readonly Task<Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap>[] pictures = new[] { "fond.jpg", "eclats.png", "fleur_grand.png", "lunettes.png" }
+        .Select(n => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images." + n).RentAsync()).ToArray();
 
     // null tant que la liste des objets se prépare.
     private ItemBook? Items() => items.IsCompletedSuccessfully ? items.Result : null;
@@ -83,6 +90,8 @@ public sealed class Plugin : IDalamudPlugin
         Framework.RunOnFrameworkThread(mixes.Dispose).Wait(2000);
         window.Dispose();
         panel.Dispose();
+        warmup.Dispose();
+        foreach (var picture in pictures) picture.ContinueWith(p => { if (p.IsCompletedSuccessfully) p.Result.Dispose(); else _ = p.Exception; });
     }
 
     // La fleur sur fond transparent, une fois chargée.
@@ -98,10 +107,15 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        if (!warmup.Ready) return;
+        var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         var (opened, skins) = MapButton.Draw(config);
         if (opened) window.IsOpen = !window.IsOpen;
         if (skins) panel.Toggle();
         window.Draw();
         panel.Draw();
+        if (clock == null) return;
+        shown = true;
+        Log.Information($"Préparé en {warmup.Took} ms, première image en {clock.ElapsedMilliseconds} ms");
     }
 }
