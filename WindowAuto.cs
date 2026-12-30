@@ -14,6 +14,7 @@ public sealed partial class Window
     private void DrawAuto()
     {
         if (items() is not { } book) { Ui.Note("Liste des jobs en préparation…"); return; }
+        Develop();
         var jobs = Roster(book);
         if (ImGui.BeginChild("auto", ImGui.GetContentRegionAvail(), false, ImGuiWindowFlags.NoScrollWithMouse))
         {

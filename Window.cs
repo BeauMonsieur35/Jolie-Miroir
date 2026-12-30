@@ -66,6 +66,7 @@ public sealed partial class Window : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("Jolie-Miroir###joliemiroirgrand", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
+        Escape.Watch("###joliemiroirgrand", () => IsOpen = false);
         StayAhead();
         if (shown)
         {

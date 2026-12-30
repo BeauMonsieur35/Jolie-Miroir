@@ -9,8 +9,8 @@ public sealed unsafe class Sparkle
     // Tous s'arrêtent d'eux-mêmes (durées relevées dans les fichiers du jeu).
     public static readonly (string Name, string File)[] All =
     {
-        ("Transformation de Mog", "mog_transform0f"), ("Changement de classe", "classchng_sp1t"), ("Apparition", "chr_pop1t"), ("Passage de niveau", "levelup1f"),
-        ("Paillettes", "itm_kira_01f"), ("Étoiles", "itm_star_g0f"), ("Cœurs", "heart_1t0h"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
+        ("Transformation de Mog", "mog_transform0f"), ("Changement de classe", "classchng_sp1t"), ("Passage de niveau", "levelup1f"),
+        ("Paillettes", "itm_kira_01f"), ("Étoiles", "itm_star_g0f"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
     };
 
     // chemin, lanceur, cible, durée (négative : celle du jeu), puis trois options laissées à zéro, comme le fait le jeu.

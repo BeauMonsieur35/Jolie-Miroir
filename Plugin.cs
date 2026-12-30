@@ -122,6 +122,7 @@ public sealed class Plugin : IDalamudPlugin
         if (skins) panel.Toggle();
         window.Draw();
         panel.Draw();
+        Escape.Draw();
         if (clock == null) return;
         shown = true;
         Log.Information($"Préparé en {warmup.Took} ms, première image en {clock.ElapsedMilliseconds} ms");

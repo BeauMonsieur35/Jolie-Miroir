@@ -22,12 +22,13 @@ public sealed unsafe class Disguise : IDisposable
     private nint hidden; // personnage caché le temps d'être redessiné
     private bool drawn;
     private bool festive;
+    private DateTime? changedAt, readyAt; // nouvelle apparence en place, puis entièrement chargée
     private bool glovesLater;
     private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
     public Skin? Wanted { get; private set; }
-    public Action? Changed { get; set; } // la nouvelle apparence vient d'être dessinée
+    public Action? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
     public string Status { get; private set; } = "Vraie apparence.";
 
     public Disguise(Func<ItemBook?> items)
@@ -127,11 +128,12 @@ public sealed unsafe class Disguise : IDisposable
         {
             Refresh(player);
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            if (festive) Changed?.Invoke();
+            if (festive) (changedAt, readyAt) = (DateTime.UtcNow, null);
             return;
         }
 
         drawn = false;
+        changedAt = null;
         hidden = (nint)player;
         hiddenAt = DateTime.UtcNow;
         Status = "Changement en cours…";
@@ -292,8 +294,26 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
+    // Le nouveau corps finit de charger un peu après avoir été créé : un effet lancé trop tôt ne se verrait pas.
+    private void Announce()
+    {
+        if (changedAt is not { } since || hidden != 0) return;
+        var now = DateTime.UtcNow;
+        var player = Control.GetLocalPlayer();
+        var body = player == null ? null : (CharacterBase*)player->DrawObject;
+        var late = (now - since).TotalSeconds > 3; // il part quand même
+        var ready = body != null && (late || (player->RenderFlags & VisibilityFlags.Model) == 0 && body->IsVisible && body->HasModelInSlotLoaded == 0 && body->HasModelFilesInSlotLoaded == 0);
+        if (!ready) { readyAt = null; return; }
+        readyAt ??= now;
+        if ((now - readyAt.Value).TotalMilliseconds < 150) return;
+        changedAt = null;
+        Plugin.Log.Information($"Nouvelle apparence prête en {(now - since).TotalMilliseconds:0} ms");
+        Changed?.Invoke();
+    }
+
     private void Tick(IFramework framework)
     {
+        Announce();
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
@@ -322,7 +342,7 @@ public sealed unsafe class Disguise : IDisposable
             hidden = 0;
             if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            if (festive) Changed?.Invoke();
+            if (festive) (changedAt, readyAt) = (DateTime.UtcNow, null);
         }
         else if (since.TotalSeconds > 5)
         {

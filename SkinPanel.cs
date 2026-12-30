@@ -16,9 +16,11 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     public void Toggle()
     {
-        config.SkinPanel = !config.SkinPanel;
+        bringUp = config.SkinPanel = !config.SkinPanel;
         Plugin.PluginInterface.SavePluginConfig(config);
     }
+
+    private bool bringUp; // ouvert d'un clic : la fenêtre devient active, et Échap la referme
 
     public void Draw()
     {
@@ -27,6 +29,9 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         using var pushed = Fonts.Push(font, 20 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
+        window.Develop(); // les photos qui manquent se font aussi d'ici
+        if (bringUp) { ImGui.SetNextWindowFocus(); bringUp = false; }
+        Escape.Watch("###joliemiroirskins", Toggle);
         var open = true;
         if (ImGui.Begin("###joliemiroirskins", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -22,11 +23,33 @@ public sealed partial class Window
 
     private static string PhotoPath(string name) => Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), "photos", name);
 
+    private bool alone; // photo prise sans l'aperçu à l'écran
+    private int developedAt;
+
+    // Fait les photos qui manquent sans ouvrir la page des skins, là où les vignettes se voient aussi.
+    public void Develop()
+    {
+        if (IsOpen && page < AutoPage) return; // l'aperçu est à l'écran : c'est lui qui s'en occupe
+        if (developedAt == ImGui.GetFrameCount() || items() == null || Plugin.Condition[ConditionFlag.InCombat]) return;
+        if (posing == null && !config.Skins.Exists(Waiting)) return;
+        developedAt = ImGui.GetFrameCount();
+        alone = true;
+        if (Pose() is { } photo)
+        {
+            preview.Ask(photo, false, false);
+            preview.Fill(1);
+            preview.Decor.Draw(1);
+            TakePhoto(preview.Picture());
+        }
+
+        alone = false;
+    }
+
     // Le skin à montrer pour sa photo ; null : rien à photographier.
     private Skin? Pose()
     {
-        if (posing != null && (page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
-        if (posing == null && page == SkinPage && framed == page && (Myself(false) ?? Myself(true) ?? config.Skins.Find(Waiting)) is { } next)
+        if (posing != null && (!alone && page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
+        if (posing == null && (alone ? config.Skins.Find(Waiting) : page == SkinPage && framed == page ? Myself(false) ?? Myself(true) ?? config.Skins.Find(Waiting) : null) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
             // Une tenue est photographiée sur le vrai personnage, comme dans l'aperçu.
