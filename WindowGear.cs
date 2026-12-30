@@ -51,6 +51,22 @@ public sealed partial class Window
         var place = gearSlot;
         Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed));
 
+        // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
+        if (ImGui.Button("Vêtements actuels"))
+        {
+            foreach (var slot in GearOrder)
+            {
+                var model = player->DrawData.EquipmentModelIds[slot].Value;
+                if ((model & 0xFFFFFF) == 0) outfit.Gear[slot] = new Piece { Item = 0 };
+                else if (book.Worn(slot, model) is { } on) outfit.Gear[slot] = new Piece { Item = on.Id, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32) };
+                else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
+            }
+
+            Keep();
+        }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copie la tenue que tu portes en ce moment, mirages et teintures compris.");
+
         // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
         foreach (var slot in GearOrder)
         {
