@@ -250,7 +250,7 @@ public sealed partial class Window
         if (ImGui.BeginChild("grille", size, false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             if (fresh) ImGui.SetScrollY(0);
-            const int columns = GridColumns;
+            const int columns = 6;
             var space = MathF.Round(6 * scale);
             // La largeur de la barre de défilement est toujours réservée : la taille ne saute pas pendant une recherche.
             var side = MathF.Max(16 * scale, MathF.Floor((size.X - ImGui.GetStyle().ScrollbarSize - space * columns) / columns));

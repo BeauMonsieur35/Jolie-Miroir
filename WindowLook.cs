@@ -372,7 +372,7 @@ public sealed partial class Window
         if (Ui.Toggle(label, ref on)) Set(index, (byte)(draft[index] ^ 0x80));
     }
 
-    // Images par rangée, partout : agrandir la fenêtre agrandit les images, sans en changer le nombre.
+    // Images par rangée, sauf coiffures (3), vêtements et armes (6) : agrandir la fenêtre agrandit les images, sans en changer le nombre.
     private const int GridColumns = 9;
 
     private void Icons(string label, Pick[] picks, byte value, Action<byte> pick, int columns = GridColumns)
