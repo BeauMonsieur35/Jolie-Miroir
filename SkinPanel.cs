@@ -27,9 +27,10 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
         var open = true;
-        if (ImGui.Begin("Skins###joliemiroirskins", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
+        if (ImGui.Begin("###joliemiroirskins", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {
             Ui.Strip();
+            Ui.PanelTitle("Skins", Plugin.Flower("fleur_grand"));
             DrawTiles();
         }
 

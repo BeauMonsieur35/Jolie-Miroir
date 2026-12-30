@@ -79,6 +79,9 @@ public sealed class ItemBook
     private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
 
     private readonly Dictionary<uint, List<Ensemble>> ensembles = new();
+
+    // Jobs qui ont une armure d'artefact, dans l'ordre du jeu. Categories : « ce job seulement », dans les données des objets.
+    public readonly List<(uint Id, string Name, uint Icon, HashSet<uint> Categories)> Jobs = new();
     // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements. Les lunettes n'en ont pas : images/lunettes.png.
     public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561 };
     public static readonly string[] Eras = { "Mog Station", "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
@@ -152,6 +155,18 @@ public sealed class ItemBook
             Add(BySlot, Face, gear);
         }
 
+        // Armure d'artefact, versions améliorées et répliques comprises : la seule que le jeu réserve à un seul job.
+        // Abréviations en anglais : en français, celles du botaniste ne sont pas les mêmes dans les deux tables.
+        const Lumina.Data.Language english = Lumina.Data.Language.English;
+        var alone = excel.GetSheet<ClassJobCategory>(english).Where(c => c.Name.ByteLength > 0).ToLookup(c => c.Name.ExtractText(), c => c.RowId);
+        var used = BySlot.Where(p => p.Key <= 4).SelectMany(p => p.Value).Select(g => g.Jobs).ToHashSet();
+        foreach (var job in excel.GetSheet<ClassJob>().Where(j => j.RowId > 0 && (j.JobIndex > 0 || j.RowId is >= 8 and <= 18)).OrderBy(j => j.UIPriority))
+        {
+            var categories = alone[excel.GetSheet<ClassJob>(english).GetRow(job.RowId).Abbreviation.ExtractText()].Where(used.Contains).ToHashSet();
+            var name = job.Name.ExtractText();
+            if (categories.Count > 0 && name.Length > 0) Jobs.Add((job.RowId, char.ToUpper(name[0]) + name[1..], 62000 + job.RowId, categories));
+        }
+
         // Tenues complètes connues du jeu.
         foreach (var row in excel.GetSheet<MirageStoreSetItem>())
         {
@@ -182,8 +197,30 @@ public sealed class ItemBook
     public IReadOnlyList<Ensemble> Ensembles(Gear gear)
     {
         if (gear.Slot is < 0 or Face) return [];
-        if (!ensembles.TryGetValue(gear.Id, out var list)) ensembles[gear.Id] = list = Around(gear) is { } guess ? [guess] : [];
+        if (!ensembles.TryGetValue(gear.Id, out var list)) ensembles[gear.Id] = list = Best(gear) is { } guess ? [guess] : [];
         return list;
+    }
+
+    private Ensemble? Best(Gear gear)
+    {
+        var (near, relic) = (Around(gear), Artefact(gear));
+        return relic != null && relic.Pieces.Count > (near?.Pieces.Count ?? 0) ? relic : near;
+    }
+
+    // Armure d'artefact : les pièces du même job, juste à côté ; sinon, pour les plus anciennes, celles du même modèle (le torse a 5 niveaux de plus).
+    private Ensemble? Artefact(Gear gear)
+    {
+        if (gear.Slot > 4 || !Jobs.Exists(j => j.Categories.Contains(gear.Jobs))) return null;
+        var same = Enumerable.Range(0, 5).SelectMany(ForSlot).Where(g => g.Slot != gear.Slot && g.Jobs == gear.Jobs).OrderBy(g => Math.Abs((long)g.Id - gear.Id)).ToList();
+        return Made(same.Where(g => g.Level == gear.Level && g.Need == gear.Need && Math.Abs((long)g.Id - gear.Id) <= 4))
+            ?? Made(same.Where(g => (g.Main & 0xFFFF) == (gear.Main & 0xFFFF) && Math.Abs(g.Need - gear.Need) <= 5));
+
+        Ensemble? Made(IEnumerable<Gear> others)
+        {
+            var pieces = new Dictionary<int, uint> { [gear.Slot] = gear.Id };
+            foreach (var other in others) pieces.TryAdd(other.Slot, other.Id);
+            return pieces.Count == 5 ? new Ensemble(string.Empty, pieces) : null;
+        }
     }
 
     // Une pièce au nom ou au modèle un peu à part ne trouve pas toujours sa tenue : celle d'une voisine qui la contient compte aussi.

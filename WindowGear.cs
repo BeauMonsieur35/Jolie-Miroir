@@ -15,7 +15,9 @@ public sealed partial class Window
     private string search = string.Empty, dyeSearch = string.Empty, skinName = string.Empty;
     private List<Gear>? found; // contenu de la grille
     private int era; // extension montrée : 0 toutes, puis dans l'ordre de sortie
-    private (string, string, bool, int, int, int) foundKey; // ce qui a servi à le calculer
+    private uint artefact; // job dont on montre les armures ; 0 : celui du personnage
+    private const int JobTab = 2; // place de « JOB » dans la rangée des extensions
+    private (string, string, bool, int, int, int, uint) foundKey; // ce qui a servi à le calculer
     private bool favorites; // la grille ne montre que les étoiles
     private int gearSlot;
     private uint weaponKind, mainKind; // type d'arme choisi, et celui en main à la dernière image
@@ -340,6 +342,33 @@ public sealed partial class Window
             draw.AddImage(image.Handle, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, tint);
     }
 
+    // Menu déroulant des jobs ; au départ, celui du personnage.
+    private unsafe void JobList(ItemBook book)
+    {
+        if (book.Jobs.Count == 0) return;
+        if (book.Jobs.All(j => j.Id != artefact))
+        {
+            var player = Control.GetLocalPlayer();
+            var mine = player == null ? 0u : player->ClassJob;
+            artefact = book.Jobs.Exists(j => j.Id == mine) ? mine : book.Jobs[0].Id;
+        }
+
+        Ui.Row("Armures de");
+        Ui.List(book.Jobs.Find(j => j.Id == artefact).Name, () =>
+        {
+            var side = ImGui.GetTextLineHeight();
+            foreach (var job in book.Jobs)
+            {
+                var at = ImGui.GetCursorScreenPos();
+                if (ImGui.Selectable("##job" + job.Id, job.Id == artefact)) artefact = job.Id;
+                if (ImGui.IsWindowAppearing() && job.Id == artefact) ImGui.SetScrollHereY();
+                Picture(ImGui.GetWindowDrawList(), job.Icon, at, side);
+                ImGui.GetWindowDrawList().AddText(at + new Vector2(side * 1.4f, 0), ImGui.GetColorU32(job.Id == artefact ? Ui.Gold : Ui.Cream), job.Name);
+            }
+        }, 0, "jobs");
+        Ui.EndRow();
+    }
+
     // Grille d'images. Seules les rangées visibles sont dessinées : il y a plus de 3000 pièces par emplacement.
     private void Grid(string id, Look look, Func<IEnumerable<Gear>> choices, Piece? piece, Gear? real, Action<Outfit, Piece> put)
     {
@@ -352,22 +381,34 @@ public sealed partial class Window
         var sorted = id != "piece" + ItemBook.Face; // un accessoire n'a pas d'extension connue
         if (sorted)
         {
-            string[] eras = { "Tout", "Mog", "ARR", "HW", "SB", "ShB", "EW", "DT" };
+            // Les armes sont déjà rangées par job : pas de « JOB » pour elles.
+            var gears = id.StartsWith("piece", StringComparison.Ordinal);
+            string[] eras = gears ? ["Tout", "MOG", "JOB", "ARR", "HW", "SB", "ShB", "EW", "DT"] : ["Tout", "MOG", "ARR", "HW", "SB", "ShB", "EW", "DT"];
+            if (!gears && era == JobTab) era = 0;
+            var at = !gears && era > JobTab ? era - 1 : era;
             Ui.Row("##extension");
-            Ui.Segments(ref era, eras, 0, "extension");
+            if (Ui.Segments(ref at, eras, 0, "extension")) era = !gears && at >= JobTab ? at + 1 : at;
             var (corner, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax()); // le dernier bouton
             var one = end.X - corner.X + 2;
             var over = (int)MathF.Floor((ImGui.GetIO().MousePos.X - (end.X + 2 - one * eras.Length)) / one);
-            if (over >= 1 && over < eras.Length && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new Vector2(end.X - one * eras.Length, corner.Y), end)) ImGui.SetTooltip(ItemBook.Eras[over - 1]);
+            if (over >= 1 && over < eras.Length && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new Vector2(end.X - one * eras.Length, corner.Y), end))
+            {
+                var place = !gears && over >= JobTab ? over + 1 : over;
+                ImGui.SetTooltip(place == JobTab ? "Armures d'artefact du job choisi" : ItemBook.Eras[place < JobTab ? place - 1 : place - 2]);
+            }
+
             Ui.EndRow();
+            if (era == JobTab && items() is { } jobs) JobList(jobs);
         }
 
-        var key = (id, search, favorites, (int)look.Race, (int)look.Sex, era);
+        var only = sorted && era == JobTab ? items()?.Jobs.Find(j => j.Id == artefact).Categories : null;
+        var wantedEra = !sorted || era is 0 or JobTab ? -1 : era < JobTab ? era - 1 : era - 2;
+        var key = (id, search, favorites, (int)look.Race, (int)look.Sex, era, artefact);
         var fresh = found == null || foundKey != key;
         if (fresh)
         {
             var words = Gear.Flat(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            found = choices().Where(g => (era == 0 || !sorted || g.Era == era - 1) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
+            found = choices().Where(g => (wantedEra < 0 || g.Era == wantedEra) && (only == null || only.Contains(g.Jobs)) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
             foundKey = key;
         }
 
@@ -432,7 +473,7 @@ public sealed partial class Window
             }
 
             ImGui.SetCursorPos(top);
-            if (list.Count == 0) ImGui.TextDisabled(favorites ? "Aucun favori ici : clique sur l'étoile d'une image." : "Aucun résultat");
+            if (list.Count == 0) ImGui.TextDisabled(favorites ? "Aucun favori ici : clique sur l'étoile d'une image." : only != null && gearSlot > 4 ? "Les armures d'artefact n'ont pas de bijoux." : "Aucun résultat");
             else ImGui.Dummy(new Vector2(1, rows * step));
 
             // Images des rangées voisines demandées d'avance : elles sont prêtes en défilant.
