@@ -1,6 +1,6 @@
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 
-namespace JolieFrimousse;
+namespace JolieMirroir;
 
 // Apparence voulue : la race se déduit du clan (deux clans par race, dans l'ordre du jeu).
 public readonly record struct Look(byte Tribe, byte Sex)

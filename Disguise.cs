@@ -6,7 +6,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 
-namespace JolieFrimousse;
+namespace JolieMirroir;
 
 // Remplace l'apparence au moment où le jeu dessine le personnage (principe repris de Glamourer).
 // Les vraies données du personnage ne sont jamais modifiées : seul le dessin change.

@@ -6,6 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="images\mog_grand.png" LogicalName="JolieMirroir.mog.png" />
+    <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Licences\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

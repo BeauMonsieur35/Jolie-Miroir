@@ -5,15 +5,16 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 
-namespace JolieFrimousse;
+namespace JolieMirroir;
 
 public sealed class Plugin : IDalamudPlugin
 {
-    private const string Command = "/frimousse";
+    private const string Command = "/miroir";
 
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider Textures { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
@@ -26,7 +27,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        Commands.AddHandler(Command, new CommandInfo((_, _) => open = !open) { HelpMessage = "Ouvre la fenêtre de JolieFrimousse." });
+        Commands.AddHandler(Command, new CommandInfo((_, _) => open = !open) { HelpMessage = "Ouvre la fenêtre de JolieMirroir." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -46,8 +47,19 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         if (!open) return;
-        if (ImGui.Begin("JolieFrimousse##frimousse", ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("JolieMirroir##miroir", ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
+            // Le mog, puis le nom à côté, centré en hauteur.
+            if (Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMirroir.mog.png").GetWrapOrDefault() is { } mog)
+            {
+                var side = ImGui.GetFontSize() * 3;
+                ImGui.Image(mog.Handle, new System.Numerics.Vector2(side * mog.Width / mog.Height, side));
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (side - ImGui.GetTextLineHeight()) / 2);
+                ImGui.TextUnformatted("JolieMirroir");
+                ImGui.Separator();
+            }
+
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 18);
             if (ImGui.BeginCombo("Race", Name(tribe)))
             {
