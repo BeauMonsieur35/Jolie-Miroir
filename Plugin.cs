@@ -72,7 +72,7 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.SavePluginConfig(config);
         }
 
-        disguise = new Disguise(Items);
+        disguise = new Disguise(Items) { FrameScenes = config.FrameScenes };
         if (upgraded) Framework.RunOnFrameworkThread(Disguise.PutAway);
         preview = new Preview(Items);
         disguise.Mannequin = preview;

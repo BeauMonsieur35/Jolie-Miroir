@@ -254,6 +254,9 @@ public sealed partial class Window : IDisposable
         var label = config.SheetLabel;
         if (Ui.Card("Fenêtre Personnage", ref label, "« Métamorphosé ! » dans la fenêtre Personnage du jeu : un clic y montre ton vrai personnage ou le skin. En jeu, rien ne change.")) { config.SheetLabel = label; touched = true; }
         Ui.EndCard();
+        var frame = config.FrameScenes;
+        if (Ui.Card("Cadrage des cinématiques (essai)", ref frame, "Donne la race et la taille du skin à la copie de ton personnage que le jeu montre en cinématique, pour qu'il la cadre comme telle. Ton vrai personnage n'est pas touché. À couper si une scène s'affiche mal.")) { config.FrameScenes = disguise.FrameScenes = frame; touched = true; }
+        Ui.EndCard();
         Ui.Join();
     }
 }

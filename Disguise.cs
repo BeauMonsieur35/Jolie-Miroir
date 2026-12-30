@@ -59,6 +59,7 @@ public sealed unsafe partial class Disguise : IDisposable
             KeepVisor(null);
             KeepFace(null);
             KeepSize(1);
+            Unframe();
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -175,6 +176,7 @@ public sealed unsafe partial class Disguise : IDisposable
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
         Loan = null;
         sized = 1;
+        framed.Clear();
         (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
         Status = "Vraie apparence.";
     }
@@ -369,6 +371,8 @@ public sealed unsafe partial class Disguise : IDisposable
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
+        try { KeepFraming(); }
+        catch (Exception e) { FrameScenes = false; Plugin.Log.Error(e, "Cadrage des cinématiques arrêté"); }
         KeepSize(Wanted?.Outfit.Size ?? 1);
         KeepSheet();
         try { ArmCopies(); }
@@ -471,7 +475,7 @@ public sealed unsafe partial class Disguise : IDisposable
     private CharacterBase* OnCreate(uint model, CustomizeData* customize, EquipmentModelId* equipment, byte unknown)
     {
         if (model != 0 || customize == null) return create.Original(model, customize, equipment, unknown);
-        var mine = IsMine(customize);
+        var mine = IsMine(customize) || AwaitsDraw(customize);
         var sheet = SheetBody() is var other && other != null && other->DrawObject == null && IsSheet(customize, other);
         if (!mine && !sheet)
             return Mannequin?.Altered(customize, out var exact) == true ? create.Original(model, &exact, equipment, unknown) : create.Original(model, customize, equipment, unknown);
@@ -496,7 +500,7 @@ public sealed unsafe partial class Disguise : IDisposable
         var sheet = human != null && SheetBody() is var body && body != null && (nint)body->DrawObject == (nint)human;
         if ((sheet ? SheetSkin : Wanted) is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
             return update.Original(human, data, skipEquipment);
-        if (sheet ? !IsSheet((CustomizeData*)data, SheetBody()) : !IsMine((CustomizeData*)data))
+        if (sheet ? !IsSheet((CustomizeData*)data, SheetBody()) : !IsMine((CustomizeData*)data) && !IsFramed(human))
             return update.Original(human, data, skipEquipment);
 
         var real = *(CustomizeData*)data;
@@ -554,11 +558,11 @@ public sealed unsafe partial class Disguise : IDisposable
     private const int CopyStart = 200, CopyEnd = 440;
     private readonly Dictionary<(nint, Slot), int> tries = new();
 
-    private static bool IsCopy(DrawDataContainer* container, BattleChara* player)
+    private bool IsCopy(DrawDataContainer* container, BattleChara* player)
     {
         var owner = container->OwnerObject;
         if (owner == null || owner->ObjectIndex is < CopyStart or >= CopyEnd) return false;
-        return new Span<byte>(&container->CustomizeData, sizeof(CustomizeData)).SequenceEqual(player->DrawData.CustomizeData.Data);
+        return SameLook(container, player) || IsFramed(container);
     }
 
     // La copie peut recevoir son arme avant son apparence : on vérifie donc aussi ce qu'elle a vraiment en main.
