@@ -349,9 +349,20 @@ public sealed partial class Window
         Shape(radius, ImGui.GetColorU32(color));
     }
 
+    // Le prochain petit menu s'ouvre sous le bouton qu'on vient de dessiner et s'étend vers la gauche : l'aperçu reste visible.
+    // high : sa hauteur, pour qu'il ne sorte pas de l'écran.
+    private static void PlaceMenu(float high)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var screen = ImGui.GetMainViewport();
+        var low = screen.Pos.Y + screen.Size.Y - high - 24 * scale;
+        ImGui.SetNextWindowPos(new Vector2(Ui.Right, MathF.Max(screen.Pos.Y, MathF.Min(ImGui.GetItemRectMax().Y + 4 * scale, low))), ImGuiCond.Always, new Vector2(1, 0));
+    }
+
     private void DyeList(int index, ItemBook book, byte? value, Action<byte?> pick, Action<byte?> over)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        PlaceMenu(340 * scale + ImGui.GetFrameHeight() + ImGui.GetTextLineHeightWithSpacing() * 3);
         if (!ImGui.BeginPopup("teintures" + index)) return;
         ImGui.SetNextItemWidth(300 * scale);
         ImGui.InputTextWithHint("##teinture", "Rechercher…", ref dyeSearch, 40);

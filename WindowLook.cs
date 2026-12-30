@@ -528,6 +528,7 @@ public sealed partial class Window
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, now >= 0 && now < colours.Length ? colours[now] : 0xFF000000);
         if (Ui.PlaceSwatch("##couleur", ImGui.GetFontSize() * 4)) ImGui.OpenPopup("palette");
         ImGui.PopStyleColor(3);
+        PlaceMenu((colours.Length + 15) / 16 * MathF.Round(22 * scale) + 8 * scale);
         if (ImGui.BeginPopup("palette"))
         {
             var at = ImGui.GetCursorScreenPos();
