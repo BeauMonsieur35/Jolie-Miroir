@@ -57,6 +57,7 @@ public sealed unsafe partial class Disguise : IDisposable
             Show();
             KeepVoice(0);
             KeepVisor(null);
+            KeepArmHidden(null);
             KeepFace(null);
             KeepSize(1);
             Unframe();
@@ -144,11 +145,7 @@ public sealed unsafe partial class Disguise : IDisposable
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
-        if (dress == null && body->GetModelType() == CharacterBase.ModelType.Human)
-        {
-            dress = Plugin.GameInterop.HookFromAddress<CharacterBase.Delegates.SetEquipmentSlotModel>((nint)body->VirtualTable->SetEquipmentSlotModel, OnDress);
-            dress.Enable();
-        }
+        FindDress(body);
 
         Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}, {(redraw ? "redessin" : "sur place")}");
         if (!redraw && dress != null)
@@ -170,6 +167,26 @@ public sealed unsafe partial class Disguise : IDisposable
         player->RenderFlags |= VisibilityFlags.Model;
     }
 
+    private void FindDress(CharacterBase* body)
+    {
+        if (dress != null || body->GetModelType() != CharacterBase.ModelType.Human) return;
+        dress = Plugin.GameInterop.HookFromAddress<CharacterBase.Delegates.SetEquipmentSlotModel>((nint)body->VirtualTable->SetEquipmentSlotModel, OnDress);
+        dress.Enable();
+    }
+
+    // Chapeau, visière ou arme masqués : la même apparence, sans effet, sans redessin, et le délai en cours continue.
+    public void Adjust(Skin? skin)
+    {
+        if (Blocked(skin?.Look) != null) return;
+        Wanted = skin;
+        sheetOld = true;
+        if (Loan == null) Chosen?.Invoke(skin, From);
+        var player = Control.GetLocalPlayer();
+        var body = (CharacterBase*)player->DrawObject;
+        FindDress(body);
+        if (dress != null && body->GetModelType() == CharacterBase.ModelType.Human) Redress(player, 0); // la visière et l'arme suivent d'elles-mêmes
+    }
+
     // Connexion, avant le premier dessin : OnCreate s'en sert directement.
     public void Recall(Skin skin, Origin from) => (Wanted, sheetOld, From) = (skin, true, from);
 
@@ -180,7 +197,7 @@ public sealed unsafe partial class Disguise : IDisposable
         (Loan, From) = (null, Origin.Skin);
         sized = 1;
         framed.Clear();
-        (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
+        (armsChanged, glovesLater, visorSet, faceSet, armSet, voiceSet) = (false, false, false, false, false, 0);
         Status = "Vraie apparence.";
     }
 
@@ -337,6 +354,27 @@ public sealed unsafe partial class Disguise : IDisposable
         human->SetupVisor(human->Head.Id, up);
     }
 
+    private bool armSet, armPut, armOwn; // « arme cachée » vient du skin ; ce qu'on a mis ; le vrai choix du joueur
+
+    // Arme rangée cachée ou montrée, comme l'option du jeu, sur cet écran seulement. null : le vrai choix, à remettre une fois.
+    private void KeepArmHidden(bool? wanted)
+    {
+        if (wanted == null && !armSet || hidden != 0) return;
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->DrawObject == null) return;
+        var now = player->DrawData.IsWeaponHidden;
+        if (!armSet || now != armPut) armOwn = now; // premier passage, ou changé dans le jeu entre-temps
+        var target = wanted ?? armOwn;
+        // Dégainée, elle reste visible : on attend qu'elle soit rangée.
+        if (now != target && (!target || !player->IsWeaponDrawn)) player->DrawData.HideWeapons(target);
+        armPut = player->DrawData.IsWeaponHidden;
+        armSet = wanted != null || armPut != target;
+    }
+
+    // Ce que le vrai personnage cache.
+    public (bool Hat, bool Visor, bool Arm) OwnHidden => Control.GetLocalPlayer() is var player && player != null
+        ? (player->DrawData.IsHatHidden, player->DrawData.IsVisorToggled, armSet ? armOwn : player->DrawData.IsWeaponHidden) : default;
+
     // Sa vraie apparence ; null : personnage absent.
     public Look? OwnLook => Control.GetLocalPlayer() is var player && player != null ? new Look(player->DrawData.CustomizeData) : null;
 
@@ -373,6 +411,7 @@ public sealed unsafe partial class Disguise : IDisposable
         KeepLoan();
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
+        KeepArmHidden(Wanted?.Outfit.ArmHidden);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
         try { KeepFraming(); }
         catch (Exception e) { FrameScenes = false; Plugin.Log.Error(e, "Cadrage des cinématiques arrêté"); }

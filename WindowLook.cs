@@ -410,13 +410,13 @@ public sealed partial class Window
         var wide = MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3);
         if (Lit("chapeau", preview.HatHidden, "Masquer le chapeau", "Montrer le chapeau", wide)) { config.DraftOutfit.HatHidden = !preview.HatHidden; Keep(); }
         ImGui.SameLine();
-        if (Lit("visiere", preview.VisorUp, "Lever la visière", "Baisser la visière", wide, "\nSeules certaines coiffes ont une visière.")) { config.DraftOutfit.VisorUp = !preview.VisorUp; Keep(); }
+        if (Lit("visiere", preview.VisorUp, "Baisser la visière", "Lever la visière", wide, "\nSeules certaines coiffes ont une visière.")) { config.DraftOutfit.VisorUp = !preview.VisorUp; Keep(); }
         ImGui.SameLine();
         if (Lit("degainer", preview.Drawn, "Dégainer", "Rengainer", wide)) preview.Drawn = !preview.Drawn;
     }
 
     // Bouton jaune tant que son effet est en place ; son nom dit ce que fera le clic.
-    private static bool Lit(string id, bool on, string start, string stop, float width, string more = "")
+    internal static bool Lit(string id, bool on, string start, string stop, float width, string more = "", string where = ", dans l'aperçu seulement.")
     {
         if (on)
         {
@@ -429,7 +429,7 @@ public sealed partial class Window
         var name = on ? stop : start;
         var pressed = ImGui.Button(name + "###" + id, new Vector2(width, 0));
         if (on) ImGui.PopStyleColor(4);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(name + ", dans l'aperçu seulement." + more);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(name + where + more);
         return pressed;
     }
 

@@ -41,6 +41,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.Dummy(new Vector2(wide, 0));
             DrawNow(wide);
             DrawTiles();
+            DrawHidden(wide);
             DrawCards(wide);
         }
 
@@ -101,6 +102,35 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (remove) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
         ImGui.SetCursorScreenPos(from);
         ImGui.Dummy(new Vector2(wide, high));
+    }
+
+    // Chapeau, visière et arme : changés tout de suite sur ce qui est porté.
+    private void DrawHidden(float wide)
+    {
+        var own = disguise.OwnHidden;
+        var now = disguise.Wanted;
+        var worn = now?.Outfit;
+        var gap = MathF.Round(8 * ImGuiHelpers.GlobalScale);
+        var each = MathF.Floor((wide - 2 * gap) / 3);
+        ImGui.Dummy(new Vector2(0, MathF.Round(2 * ImGuiHelpers.GlobalScale)));
+        var (hat, visor, arm) = (worn?.HatHidden ?? own.Hat, worn?.VisorUp ?? own.Visor, worn?.ArmHidden ?? own.Arm);
+        if (Window.Lit("chapeau", hat, "Masquer le chapeau", "Montrer le chapeau", each, where: string.Empty)) Change(o => o.HatHidden = !hat == own.Hat ? null : !hat);
+        ImGui.SameLine(0, gap);
+        if (Window.Lit("visiere", visor, "Baisser la visière", "Lever la visière", each, "\nSeules certaines coiffes ont une visière.", string.Empty)) Change(o => o.VisorUp = !visor == own.Visor ? null : !visor);
+        ImGui.SameLine(0, gap);
+        if (Window.Lit("arme", arm, "Cacher l'arme", "Montrer l'arme", each, "\nSeulement quand elle est rangée : dégainée, elle se voit toujours.", string.Empty)) Change(o => o.ArmHidden = !arm == own.Arm ? null : !arm);
+
+        void Change(Action<Outfit> set)
+        {
+            if ((now?.Look ?? disguise.OwnLook) is not { } look || disguise.Blocked(now?.Look) != null) return;
+            var outfit = worn?.Copy() ?? new Outfit();
+            set(outfit);
+            var next = new Skin(look, outfit, now?.Voice ?? 0);
+            if (next.Voice == 0 && outfit.IsEmpty() && look.Equals(disguise.OwnLook)) next = null;
+            window.FollowAuto(now, next);
+            if (lent is { } still && ReferenceEquals(still.Skin, now)) lent = still with { Skin = next };
+            Plugin.Framework.RunOnFrameworkThread(() => disguise.Adjust(next));
+        }
     }
 
     private static readonly int[] Spans = { 5, 15, 30, 60, 0 };
@@ -452,13 +482,14 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private readonly Dictionary<Part, SavedSkin?> clicked = new(); // dernière case cliquée de chaque liste
 
     // Ce que cette case remet est ce qui est porté. saved null : la première case.
-    // weapons faux : même si l'arme a été changée depuis.
+    // weapons faux : même si l'arme, le chapeau ou la visière ont été changés depuis.
     private bool Worn(SavedSkin? saved, Part part, bool weapons = true)
     {
         var now = disguise.Wanted;
         return saved == null
             ? now == null || part == Part.Outfit && now.Outfit.IsEmpty() || part == Part.Look && now.Voice == 0 && now.Look.Equals(disguise.OwnLook)
-            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit, weapons));
+                || !weapons && part != Part.Look && now.Outfit.Same(new Outfit(), false, false) && (part == Part.Outfit || now.Voice == 0 && now.Look.Equals(disguise.OwnLook))
+            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit, weapons, weapons));
     }
 
     private void DrawList(Part part)

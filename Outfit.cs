@@ -30,19 +30,21 @@ public sealed class Outfit
     public Dictionary<int, Piece> Gear { get; set; } = new();
     public Dictionary<uint, Piece> Weapons { get; set; } = new();
 
-    // Chapeau masqué, visière levée. null : comme le vrai personnage.
+    // Chapeau masqué, visière baissée, arme cachée tant qu'elle est rangée. null : comme le vrai personnage.
     public bool? HatHidden { get; set; }
     public bool? VisorUp { get; set; }
+    public bool? ArmHidden { get; set; }
 
     public bool Npc { get; set; } // tenue d'un PNJ : il se garde tel quel, rien ne s'y modifie
     public float Size { get; set; } = 1; // taille particulière d'un PNJ ; 1 : normale
 
     // Rien de changé : la vraie tenue.
-    public bool IsEmpty() => Size == 1 && HatHidden == null && VisorUp == null && Gear.Count == 0 && Weapons.Count == 0;
+    public bool IsEmpty() => Size == 1 && HatHidden == null && VisorUp == null && ArmHidden == null && Gear.Count == 0 && Weapons.Count == 0;
     // weapons faux : les armes ne comptent pas, elles se changent à part dans le panneau.
-    public bool Same(Outfit other, bool weapons = true) => Size == other.Size && HatHidden == other.HatHidden && VisorUp == other.VisorUp && Gear.Count == other.Gear.Count && (!weapons || Weapons.Count == other.Weapons.Count)
+    // quick faux : ni ce qui est masqué, qui se change là aussi.
+    public bool Same(Outfit other, bool weapons = true, bool quick = true) => Size == other.Size && (!quick || HatHidden == other.HatHidden && VisorUp == other.VisorUp && ArmHidden == other.ArmHidden) && Gear.Count == other.Gear.Count && (!weapons || Weapons.Count == other.Weapons.Count)
         && Gear.All(p => p.Value.Same(other.Gear.GetValueOrDefault(p.Key))) && (!weapons || Weapons.All(p => p.Value.Same(other.Weapons.GetValueOrDefault(p.Key))));
-    public Outfit Copy() => new() { Npc = Npc, Size = Size, HatHidden = HatHidden, VisorUp = VisorUp, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
+    public Outfit Copy() => new() { Npc = Npc, Size = Size, HatHidden = HatHidden, VisorUp = VisorUp, ArmHidden = ArmHidden, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
