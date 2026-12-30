@@ -163,7 +163,7 @@ public sealed unsafe class Preview : IDisposable
         if (focus.Bone == null)
         {
             aim = false;
-            goal = (Start0, Vector2.Zero);
+            goal = (Start0 / focus.Scale, Vector2.Zero);
             return;
         }
 
@@ -201,17 +201,17 @@ public sealed unsafe class Preview : IDisposable
         if (close || posing) goal = null;
     }
 
-    // Pose pour une photo : tête de face. La vue d'avant est rendue ensuite.
+    // Pose pour une photo : tête de face, ou tout le corps pour une tenue. La vue d'avant est rendue ensuite.
     private bool posing;
     private (float Height, Vector2 Pan, float Yaw, Focus Focus, bool Follow, (float, Vector2)? Goal) before;
 
-    public void StartPose()
+    public void StartPose(bool whole)
     {
         if (posing) return;
         before = (height, pan, yaw, focus, follow, goal);
         posing = pending = true;
         Turn(-yaw);
-        Look(new Focus("j_kao", 4.2f, 0.06f));
+        Look(whole ? new Focus(null, Start0 / Far) : new Focus("j_kao", 4.2f, 0.06f));
     }
 
     public void EndPose()

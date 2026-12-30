@@ -36,7 +36,11 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        if (PluginInterface.GetPluginConfig() is Config saved) config = saved;
+        if (PluginInterface.GetPluginConfig() is Config saved)
+        {
+            config = saved;
+            if (config.Upgrade()) PluginInterface.SavePluginConfig(config);
+        }
         else
         {
             config = new Config();

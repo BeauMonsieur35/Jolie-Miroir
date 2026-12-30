@@ -12,6 +12,7 @@ public sealed class Piece
     public byte? Dye2 { get; set; }
 
     public bool IsEmpty() => Item == null && Dye1 == null && Dye2 == null;
+    public bool Same(Piece? other) => other != null && (Item, Dye1, Dye2) == (other.Item, other.Dye1, other.Dye2);
     public Piece Copy() => new() { Item = Item, Dye1 = Dye1, Dye2 = Dye2 };
 }
 
@@ -27,6 +28,10 @@ public sealed class Outfit
     public bool? HatHidden { get; set; }
     public bool? VisorUp { get; set; }
 
+    // Rien de changé : la vraie tenue.
+    public bool IsEmpty() => HatHidden == null && VisorUp == null && Gear.Count == 0 && Weapons.Count == 0;
+    public bool Same(Outfit other) => HatHidden == other.HatHidden && VisorUp == other.VisorUp && Gear.Count == other.Gear.Count && Weapons.Count == other.Weapons.Count
+        && Gear.All(p => p.Value.Same(other.Gear.GetValueOrDefault(p.Key))) && Weapons.All(p => p.Value.Same(other.Weapons.GetValueOrDefault(p.Key)));
     public Outfit Copy() => new() { HatHidden = HatHidden, VisorUp = VisorUp, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
 }
 

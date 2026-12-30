@@ -225,6 +225,19 @@ public sealed partial class Window
 
     private void DrawMakeup(Choices c)
     {
+        // Maquillage, son inversion et rouge à lèvres. Les Hrothgars n'ont pas de rouge à lèvres : leur bouche reste telle quelle.
+        var lips = c.Furs.Length == 0 && (draft![B.Mouth] & 0x80) != 0;
+        ImGui.BeginDisabled(draft![B.Paint] == 0 && !lips);
+        if (ImGui.Button("Retirer tout", new Vector2(Ui.Right - ImGui.GetCursorScreenPos().X, 0)))
+        {
+            draft[B.Paint] = 0;
+            if (lips) draft[B.Mouth] &= 0x7F;
+            Keep();
+        }
+
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Retire le maquillage et le rouge à lèvres. Les couleurs choisies restent en mémoire.");
+
         // Les Hrothgars ont un motif de pelage à la place du rouge à lèvres.
         if (c.Furs.Length == 0)
         {

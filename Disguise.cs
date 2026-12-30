@@ -264,6 +264,9 @@ public sealed unsafe class Disguise : IDisposable
         human->SetupVisor(human->Head.Id, up);
     }
 
+    // Sa vraie apparence ; null : personnage absent.
+    public Look? OwnLook => Control.GetLocalPlayer() is var player && player != null ? new Look(player->DrawData.CustomizeData) : null;
+
     // Sa vraie voix et son vrai clan, pour l'écoute.
     public (byte Voice, byte Tribe) Own
     {

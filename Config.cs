@@ -6,6 +6,16 @@ namespace JolieMiroir;
 public sealed class Config : IPluginConfiguration
 {
     public int Version { get; set; } = 1;
+
+    // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
+    public bool Upgrade()
+    {
+        if (Version >= 2) return false;
+        Version = 2;
+        foreach (var skin in Skins.Where(s => s.Part == Part.Both).ToList()) Skins.AddRange([skin.Only(Part.Look), skin.Only(Part.Outfit)]);
+        return true;
+    }
+
     // Bouton fixé à la mini-carte : taille et décalage (depuis son coin bas droit), à l'échelle de la carte.
     public bool ShowButton { get; set; } = true;
     public int ButtonSize { get; set; } = 28;
@@ -22,15 +32,30 @@ public sealed class Config : IPluginConfiguration
     public Dictionary<ulong, SavedSkin> Selves { get; set; } = new(); // photo de la vraie tête de chaque personnage, pour « Moi »
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
     public bool SkinPanel { get; set; }
+    public Part PanelList { get; set; } // liste ouverte dans le panneau
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
 }
 
-// Skin enregistré : l'apparence (26 octets) et la tenue.
+// Ce qu'un enregistrement remet : un skin, tout ; un modèle, l'apparence et la voix ; une tenue, les vêtements et les armes.
+// C'est aussi le numéro de sa liste.
+public enum Part { Both, Look, Outfit }
+
+// Skin enregistré : l'apparence (26 octets) et la tenue. Ce que Part laisse de côté ne sert qu'à sa photo.
 [Serializable]
 public sealed class SavedSkin
 {
     public string Name { get; set; } = string.Empty;
+    public Part Part { get; set; }
+
+    // Le modèle seul (photo sans coiffe) ou la tenue seule (l'apparence du moment sert de mannequin), indépendant de l'original.
+    public SavedSkin Only(Part part) => new()
+    {
+        Name = Name, Part = part, Look = Look.ToArray(),
+        Outfit = part == Part.Look ? new Outfit { Gear = { [0] = new Piece { Item = 0 } } } : Outfit.Copy(),
+        Voice = part == Part.Outfit ? (byte)0 : Voice,
+    };
+
     public byte[] Look { get; set; } = [];
     public Outfit Outfit { get; set; } = new();
     public byte Voice { get; set; } // 0 : la vraie

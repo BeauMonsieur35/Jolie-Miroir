@@ -12,7 +12,7 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Mes skins"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"),
         ("Interface", "Boutons de la carte"),
     };
 

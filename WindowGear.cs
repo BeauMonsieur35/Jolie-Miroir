@@ -6,7 +6,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 
 namespace JolieMiroir;
 
-// Pages Vêtements, Armes et Mes skins.
+// Pages Vêtements, Armes, et Skins et tenues.
 public sealed partial class Window
 {
     private const int TileColumns = 5; // deux rangées de cinq : de grandes images
@@ -472,32 +472,55 @@ public sealed partial class Window
 
     // --- Skins enregistrés.
 
+    private static readonly string[] Lists = { "Skins", "Modèles", "Tenues" }; // dans l'ordre de Part
+    private int list; // liste ouverte
+
     private void DrawSkins()
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        Ui.Card("Enregistrer", "Garde l'apparence, la tenue et les armes en cours de réglage.");
+        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son modèle et sa tenue, dans leurs listes. Ensuite chacun est indépendant : le supprimer ou le changer ne touche pas aux autres.");
         ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
-        ImGui.InputTextWithHint("##nom", "Nom du skin", ref skinName, 30);
-        Ui.Row("##enregistrer");
-        Ui.FromLeft = true;
-        if (Ui.PlaceButton("Enregistrer comme nouveau skin"))
-        {
-            var name = skinName.Trim();
-            config.Skins.Add(Saved(name.Length > 0 ? name : $"Skin {config.Skins.Count + 1}"));
-            skinName = string.Empty;
-            touched = true;
-        }
-
-        Ui.EndRow();
+        ImGui.InputTextWithHint("##nom", "Nom", ref skinName, 30);
+        var space = ImGui.GetStyle().ItemSpacing.X;
+        var third = new Vector2(MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3), 0);
+        Save("Skin", Part.Both, "Le modèle et la tenue ensemble, plus chacun dans sa liste.");
+        ImGui.SameLine();
+        Save("Modèle", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
+        ImGui.SameLine();
+        Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de mode.");
         Ui.EndCard();
+        DrawSaved((Part)list);
 
-        Ui.Card("Mes skins", "Ils sont dans le panneau des skins, à côté de la mini-carte.");
-        if (config.Skins.Count == 0) Ui.Note("Aucun skin pour l'instant.");
+        void Save(string word, Part part, string more)
+        {
+            if (ImGui.Button(word + "##enregistrer", third))
+            {
+                var name = skinName.Trim();
+                var made = Saved(name.Length > 0 ? name : $"{word} {config.Skins.Count(s => s.Part == part) + 1}");
+                if (part == Part.Both) config.Skins.AddRange([made, made.Only(Part.Look), made.Only(Part.Outfit)]);
+                else config.Skins.Add(made.Only(part));
+                list = (int)part;
+                skinName = string.Empty;
+                touched = true;
+            }
+
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(more);
+        }
+    }
+
+    private void DrawSaved(Part part)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        Ui.Card("Enregistrés", "Les trois listes sont aussi dans le panneau, à côté de la mini-carte. Mettre un modèle garde la tenue ; mettre une tenue garde le modèle.");
+        Ui.Row("##listes");
+        Ui.Segments(ref list, Lists, 0, "listes");
+        Ui.EndRow();
+        if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun modèle pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
         for (var i = 0; i < config.Skins.Count; i++)
         {
             var skin = config.Skins[i];
+            if (skin.Part != part) continue;
             ImGui.PushID(i);
             var at = ImGui.GetCursorScreenPos();
             var side = MathF.Round(MathF.Max(84 * scale, ImGui.GetFrameHeight() * 2 + 4 * scale));
@@ -507,14 +530,15 @@ public sealed partial class Window
             ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
             var name = skin.Name;
             if (ImGui.InputText("##renommer", ref name, 30)) { skin.Name = name; touched = true; }
-            if (ImGui.Button("Charger")) Load(skin);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remet ce skin dans les réglages, pour le modifier.");
+            if (ImGui.Button("Charger")) Load(skin, part);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce modèle dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au modèle.", _ => "Remet ce skin dans les réglages, pour le modifier." });
             ImGui.SameLine();
-            if (ImGui.Button("Remplacer")) { DropPhoto(skin); config.Skins[i] = Saved(skin.Name); touched = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remplace ce skin par les réglages en cours.");
+            if (ImGui.Button("Remplacer")) { DropPhoto(skin); config.Skins[i] = part == Part.Both ? Saved(skin.Name) : Saved(skin.Name).Only(part); touched = true; }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Le remplace par les réglages en cours. Les autres listes ne changent pas.");
             ImGui.SameLine();
-            ImGui.BeginDisabled(i == 0);
-            if (ImGui.ArrowButton("##monter", ImGuiDir.Up)) move = (i, i - 1);
+            var above = i == 0 ? -1 : config.Skins.FindLastIndex(i - 1, s => s.Part == part);
+            ImGui.BeginDisabled(above < 0);
+            if (ImGui.ArrowButton("##monter", ImGuiDir.Up)) move = (i, above);
             ImGui.EndDisabled();
             ImGui.SameLine();
             if (ImGui.Button(sure == i ? "Sûr ?" : "Supprimer"))
@@ -537,13 +561,12 @@ public sealed partial class Window
 
     private SavedSkin Saved(string name) => new() { Name = name, Look = draft!.ToArray(), Outfit = config.DraftOutfit.Copy(), Voice = config.DraftVoice };
 
-    // Met un skin enregistré dans les réglages.
-    public void Load(SavedSkin skin)
+    // Met un skin dans les réglages, ou seulement son modèle ou sa tenue.
+    public void Load(SavedSkin skin, Part part = Part.Both)
     {
         if (!Look.Check(skin.Look)) return;
-        draft = skin.Look.ToArray();
-        config.DraftOutfit = skin.Outfit.Copy();
-        config.DraftVoice = skin.Voice;
+        if (part != Part.Outfit) (draft, config.DraftVoice) = (skin.Look.ToArray(), skin.Voice);
+        if (part != Part.Look) config.DraftOutfit = skin.Outfit.Copy();
         Keep();
     }
 

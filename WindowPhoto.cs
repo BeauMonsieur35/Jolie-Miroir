@@ -7,10 +7,11 @@ using PlayerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState;
 
 namespace JolieMiroir;
 
-// Photo de la tête de chaque skin, prise dans l'aperçu quand la page « Mes skins » est ouverte.
+// Photo de chaque skin (la tête) et de chaque tenue (tout le corps), prise dans l'aperçu quand leur page est ouverte.
 public sealed partial class Window
 {
     private const float Side = 0.43f; // côté de la photo, dans l'unité de la caméra : la tête, la coiffure et une coiffe
+    private const float WholeSide = 2.9f; // pour une tenue : des pieds à la tête
     private const float Steady = 1; // secondes sans rien qui charge avant la photo : les cheveux ont fini de bouger
     private static readonly Guid Png = new("1b7cfaf4-713f-473c-bbcd-6137425faeaf"); // format d'image de Windows
 
@@ -29,7 +30,7 @@ public sealed partial class Window
         {
             (posing, waited, steady) = (next, 0, 0);
             pose = new Skin(new Look(next.Look.ToArray()), next.Outfit.Copy(), next.Voice);
-            preview.StartPose();
+            preview.StartPose(next.Part == Part.Outfit);
         }
 
         return posing == null ? null : pose;
@@ -80,7 +81,8 @@ public sealed partial class Window
         try
         {
             var size = new Vector2(192);
-            var tall = Side / preview.Span;
+            // Jamais plus large que l'image : la photo serait déformée.
+            var tall = MathF.Min((skin.Part == Part.Outfit ? WholeSide : Side) / preview.Span, image.Size.X / image.Size.Y);
             var half = Vector2.Min(new Vector2(tall * image.Size.Y / image.Size.X, tall), Vector2.One) / 2 * image.Uv;
             var canvas = Plugin.Textures.CreateDrawListTexture("Jolie-Miroir : photo");
             canvas.Size = size;
@@ -138,10 +140,12 @@ public sealed partial class Window
         skin.Photo = string.Empty;
     }
 
-    // Vignette d'un skin : sa photo, ou le visage du jeu en attendant.
+    // Vignette d'un skin : sa photo, ou en attendant le visage du jeu, ou l'image du haut pour une tenue.
     public ImTextureID? Thumb(SavedSkin skin)
     {
         if (skin.Photo.Length > 0 && Plugin.Textures.GetFromFileAbsolute(PhotoPath(skin.Photo)).GetWrapOrDefault() is { } photo) return photo.Handle;
-        return FaceIcon(skin.Look) is var icon and not 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;
+        var icon = skin.Part != Part.Outfit ? FaceIcon(skin.Look)
+            : skin.Outfit.Gear.GetValueOrDefault(1)?.Item is { } top && items()?.ById.GetValueOrDefault(top) is { } gear ? gear.Icon : ItemBook.EmptyIcons[1];
+        return icon != 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;
     }
 }
