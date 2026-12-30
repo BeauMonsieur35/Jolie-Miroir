@@ -236,17 +236,15 @@ public sealed partial class Window
         Flag("Inversé", B.Paint);
         Grid("maquillage", c.Paints, p => p.Value == 0 ? parts.Length == 0 : parts.Contains(p.Value), p => AddPaint(p.Value), 3);
         Ui.EndCard();
-
-        Ui.Card("Maquillages cachés", "Présents dans les fichiers du jeu, mais jamais proposés. Selon le visage, certains peuvent mal tomber.");
-        Grid("caches", B.MorePaints, p => parts.Contains(p.Value), p => AddPaint(p.Value), file: p => B.PaintFile(p.Value));
-        Ui.EndCard();
     }
 
     // Ajoute ou enlève un maquillage ; 0 les enlève tous. Sans Penumbra, un seul à la fois.
     private void AddPaint(byte value)
     {
         var now = (byte)(draft![B.Paint] & 0x7F);
-        var parts = mixes.Parts(now);
+        // Seulement ceux de la liste : un maquillage qu'on ne peut plus voir ni enlever ne reste pas.
+        var offered = book.Get(draft[4], draft[1]).Paints;
+        var parts = mixes.Parts(now).Where(p => offered.Any(o => o.Value == p)).ToArray();
         byte[] next = value == 0 ? [] : parts.Contains(value) ? parts.Where(p => p != value).ToArray() : mixes.Ready ? [.. parts, value] : [value];
         if (!mixes.Ready && next.Length > 1) next = [value];
         // Les numéros des skins enregistrés et de ce qui est affiché ne sont pas repris.
@@ -474,7 +472,7 @@ public sealed partial class Window
         Grid(label, picks, p => p.Value == value, p => pick(p.Value), columns);
     }
 
-    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick, int columns = GridColumns, Func<Pick, string>? file = null)
+    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick, int columns = GridColumns)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
@@ -500,8 +498,7 @@ public sealed partial class Window
             if (!ImGui.IsItemVisible()) continue; // hors de vue : son image n'est pas chargée
             var hot = ImGui.IsItemHovered();
             draw.AddRectFilled(corner, corner + new Vector2(side), ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 5 * scale);
-            var image = file != null ? Plugin.Textures.GetFromGame(file(picks[i])).GetWrapOrDefault()
-                : Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(picks[i].Icon), out var icon) ? icon.GetWrapOrDefault() : null;
+            var image = Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(picks[i].Icon), out var icon) ? icon.GetWrapOrDefault() : null;
             if (image != null)
             {
                 var size = image.Size * (side - 4 * scale) / MathF.Max(image.Size.X, image.Size.Y);
