@@ -50,7 +50,7 @@ public sealed unsafe class Preview : IDisposable
     private (float Height, Vector2 Pan)? goal; // cadrage vers lequel la vue glisse
 
     // Arme en main, ou rangée. Un personnage qui vient d'être chargé l'a toujours rangée.
-    public bool Drawn { get; set; } = true;
+    public bool Drawn { get; set; }
 
     public Preview(Func<ItemBook?> items)
     {

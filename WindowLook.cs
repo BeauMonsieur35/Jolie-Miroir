@@ -14,6 +14,7 @@ public sealed partial class Window
     private byte[]? draft; // apparence en préparation, au format du jeu
     private Skin? ready;
     private float actionsHigh = 190;
+    private bool drawnBefore; // arme dégainée ou non avant d'ouvrir la page des armes
     private int framed = -1;
     private bool glamourer;
     private DateTime glamourerAt;
@@ -318,8 +319,8 @@ public sealed partial class Window
         ImGui.SameLine();
         var views = ImGui.CalcTextSize("VisageCorps").X + ImGui.GetStyle().FramePadding.X * 4;
         // Largeur fixe : la rangée ne bouge pas quand le mot change.
-        var weapon = page == WeaponPage ? MathF.Max(ImGui.CalcTextSize("Dégainer").X, ImGui.CalcTextSize("Rengainer").X) + ImGui.GetStyle().FramePadding.X * 2 : 0;
-        if (weapon > 0) views += weapon + ImGui.GetStyle().ItemSpacing.X;
+        var weapon = MathF.Max(ImGui.CalcTextSize("Dégainer").X, ImGui.CalcTextSize("Rengainer").X) + ImGui.GetStyle().FramePadding.X * 2;
+        views += weapon + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - views - ImGui.GetStyle().ItemSpacing.X * 3));
         if (ImGui.SliderInt("##zoom", ref percent, 60, 600, "%d %%", ImGuiSliderFlags.Logarithmic | ImGuiSliderFlags.AlwaysClamp)) preview.ZoomTo(percent / 100f, Vector2.Zero);
         ImGui.SameLine();
@@ -329,9 +330,19 @@ public sealed partial class Window
         if (ImGui.Button("Visage")) preview.Look(Focus.Face);
         ImGui.SameLine();
         if (ImGui.Button("Corps")) preview.ResetView();
-        if (weapon <= 0) return;
         ImGui.SameLine();
-        if (ImGui.Button(preview.Drawn ? "Rengainer###degainer" : "Dégainer###degainer", new Vector2(weapon, 0))) preview.Drawn = !preview.Drawn;
+        // Jaune tant que l'arme est dégainée.
+        var drawn = preview.Drawn;
+        if (drawn)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(1, 0.76f, 0.12f, 1));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1, 0.84f, 0.35f, 1));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.88f, 0.65f, 0.08f, 1));
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.06f, 0.05f, 0.03f, 1));
+        }
+
+        if (ImGui.Button(drawn ? "Rengainer###degainer" : "Dégainer###degainer", new Vector2(weapon, 0))) preview.Drawn = !drawn;
+        if (drawn) ImGui.PopStyleColor(4);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dans l'aperçu seulement.");
     }
 
@@ -341,12 +352,15 @@ public sealed partial class Window
         if (page != framed)
         {
             var stay = framed is GearPage or WeaponPage && page is GearPage or WeaponPage;
+            // Page des armes : dégainée d'office. En la quittant, retour à ce qui était choisi avant.
+            if (page == WeaponPage) (drawnBefore, preview.Drawn) = (preview.Drawn, true);
+            else if (framed == WeaponPage) preview.Drawn = drawnBefore;
             framed = page;
             if (!stay) preview.Look(page switch { 1 or 4 => Focus.Face, 2 => Focus.Eyes, 3 => Focus.Hair, _ => Focus.Body });
         }
 
         // Objet survolé dans une liste : montré sans être choisi.
-        preview.Ask(tried ?? Draft(), page == WeaponPage);
+        preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn);
         if (tried == null) triedKey = default;
         tried = null;
         var scale = ImGuiHelpers.GlobalScale;
