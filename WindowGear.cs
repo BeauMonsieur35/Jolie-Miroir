@@ -644,6 +644,16 @@ public sealed partial class Window
         Keep();
     }
 
+    // Mis depuis le panneau : les réglages passent dessus. null : le vrai personnage.
+    public void Follow(Skin? skin)
+    {
+        if ((skin?.Look ?? disguise.OwnLook) is not { Valid: true } look) return;
+        draft = look.Bytes;
+        config.DraftOutfit = skin?.Outfit.Copy() ?? new Outfit();
+        config.DraftVoice = skin?.Voice ?? 0;
+        Keep();
+    }
+
     // Image du visage d'une apparence, dans les tables du jeu.
     public uint FaceIcon(byte[]? look)
     {

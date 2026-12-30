@@ -113,6 +113,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
                 : name + part switch { Part.Look => "\nChange seulement le modèle", Part.Outfit => "\nChange seulement la tenue", _ => string.Empty }));
             if (!pressed || blocked != null) continue;
             var next = After(saved, part);
+            window.Follow(next);
             Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next));
         }
 
