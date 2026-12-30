@@ -62,6 +62,8 @@ public sealed partial class Window
                 else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
             }
 
+            (outfit.HatHidden, outfit.VisorUp) = (player->DrawData.IsHatHidden, player->DrawData.IsVisorToggled);
+
             Keep();
         }
 
@@ -148,6 +150,7 @@ public sealed partial class Window
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(open || ImGui.IsItemHovered() ? 0.28f : 0.12f)), 5 * scale);
         if (gear != null) { Picture(draw, gear.Icon, at, side); Drops(draw, gear, at, side); }
+        else if (strip) Picture(draw, ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
         if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
         var hovered = ImGui.IsItemHovered();
@@ -284,10 +287,10 @@ public sealed partial class Window
 
     private static string DyeWords(Gear? gear) => (gear?.Dyes ?? 0) switch { 0 => string.Empty, 1 => "\n1 teinture possible", _ => "\n2 teintures possibles" };
 
-    private static void Picture(ImDrawListPtr draw, uint icon, Vector2 at, float side)
+    private static void Picture(ImDrawListPtr draw, uint icon, Vector2 at, float side, uint tint = 0xFFFFFFFF)
     {
         if (icon != 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var texture) && texture.GetWrapOrDefault() is { } image)
-            draw.AddImage(image.Handle, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f));
+            draw.AddImage(image.Handle, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, tint);
     }
 
     // Grille d'images. Seules les rangées visibles sont dessinées : il y a plus de 3000 pièces par emplacement.
@@ -299,7 +302,7 @@ public sealed partial class Window
         ImGui.SameLine();
         ImGui.Checkbox("Favoris", ref favorites);
 
-        string[] eras = { "Tout", "ARR", "HW", "SB", "ShB", "EW", "DT" };
+        string[] eras = { "Tout", "Mog", "ARR", "HW", "SB", "ShB", "EW", "DT" };
         Ui.Row("##extension");
         Ui.Segments(ref era, eras, 0, "extension");
         var (corner, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax()); // le dernier bouton

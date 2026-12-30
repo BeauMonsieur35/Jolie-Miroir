@@ -165,6 +165,12 @@ public sealed unsafe class Disguise : IDisposable
             var player = Control.GetLocalPlayer();
             var main = player == null ? 0 : player->DrawData.Weapon(Slot.MainHand).ModelId.Value;
             if (slot == ItemBook.Hands && (real & 0xFFFF) is >= 8800 and < 8900 && book.HidesGloves(main, skin.Outfit)) real = OwnGloves(book);
+            if (slot == 0 && skin.Outfit.HatHidden is { } bare)
+            {
+                if (bare) return 0;
+                if (real == 0 && player != null && player->DrawData.IsHatHidden) real = player->DrawData.EquipmentModelIds[0].Value; // masqué en jeu, montré par le skin
+            }
+
             return book.Dress(slot, real, main, skin.Outfit, skin.Look.Race, skin.Look.Sex);
         }
         catch (Exception e)
@@ -187,9 +193,6 @@ public sealed unsafe class Disguise : IDisposable
 
     // Le jeu relit le numéro de voix de son personnage à chaque son : il suffit de le changer, et de le remettre.
     private ushort trueVoice, voiceSet; // vraie voix, et celle qu'on a mise (0 : aucune)
-    private FFXIVClientStructs.FFXIV.Client.Sound.SoundData* heard; // dernier son d'écoute, et son fichier
-    private nint heardFile;
-    private DateTime heardAt;
 
     private void KeepVoice(byte wanted)
     {
@@ -209,30 +212,37 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
-    // Fait entendre une voix sur son personnage, sans la garder. cry : 0 ou 1, les deux cris de combat courts ;
-    // le jeu y tire une variante au hasard, jamais vide. Les suivants (2 à 4) durent jusqu'à 8 secondes ou sont parfois muets.
-    public void Listen(byte wanted, int cry)
+    private bool visorSet; // la visière affichée est celle du skin
+
+    // Visière : seul le dessin change. null : celle du vrai personnage, à remettre une fois.
+    private void KeepVisor(bool? wanted)
     {
+        if (wanted == null && !visorSet || hidden != 0) return;
         var player = Control.GetLocalPlayer();
-        if (player == null || player->DrawObject == null) return;
-        // Clics rapprochés : le son d'avant s'arrête, s'il est encore à nous (le jeu réutilise la même mémoire).
-        if (heard != null && (DateTime.UtcNow - heardAt).TotalSeconds < 7 && heardFile != 0 && (nint)heard->SoundResourceHandle == heardFile) heard->Stop(50);
-        heard = null;
-        var before = player->Vfx.VoiceId;
-        try
+        if (player == null || player->DrawObject == null || ((CharacterBase*)player->DrawObject)->GetModelType() != CharacterBase.ModelType.Human) return;
+        var human = (Human*)player->DrawObject;
+        var up = wanted ?? player->DrawData.IsVisorToggled;
+        visorSet = wanted != null;
+        if (human->VisorToggled == up) return;
+        human->StateFlags |= (CharacterBase.StateFlag)0x40000000; // demandé par le jeu pour certaines coiffes
+        human->VisorToggled = up;
+        human->SetupVisor(human->Head.Id, up);
+    }
+
+    // Sa vraie voix et son vrai clan, pour l'écoute.
+    public (byte Voice, byte Tribe) Own
+    {
+        get
         {
-            player->Vfx.VoiceId = wanted != 0 ? wanted : voiceSet != 0 ? trueVoice : before;
-            heard = (FFXIVClientStructs.FFXIV.Client.Sound.SoundData*)player->Vfx.LoadCharacterSound(28 + cry, 0, 0, 1, 0, -1, 0);
-            heardFile = heard == null ? 0 : (nint)heard->SoundResourceHandle;
-            heardAt = DateTime.UtcNow;
+            var player = Control.GetLocalPlayer();
+            return player == null ? default : ((byte)(voiceSet != 0 ? trueVoice : player->Vfx.VoiceId), player->DrawData.CustomizeData.Tribe);
         }
-        catch (Exception e) { Plugin.Log.Error(e, "Voix non jouée"); }
-        finally { player->Vfx.VoiceId = before; }
     }
 
     private void Tick(IFramework framework)
     {
         KeepVoice(Wanted?.Voice ?? 0);
+        KeepVisor(Wanted?.Outfit.VisorUp);
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
 

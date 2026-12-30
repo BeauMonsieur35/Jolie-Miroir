@@ -23,7 +23,11 @@ public sealed class Outfit
     public Dictionary<int, Piece> Gear { get; set; } = new();
     public Dictionary<uint, Piece> Weapons { get; set; } = new();
 
-    public Outfit Copy() => new() { Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
+    // Chapeau masqué, visière levée. null : comme le vrai personnage.
+    public bool? HatHidden { get; set; }
+    public bool? VisorUp { get; set; }
+
+    public Outfit Copy() => new() { HatHidden = HatHidden, VisorUp = VisorUp, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
@@ -62,17 +66,32 @@ public sealed class ItemBook
     private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
 
     private readonly Dictionary<uint, List<Ensemble>> ensembles = new();
-    public static readonly string[] Eras = { "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
+    // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements.
+    public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561 };
+    public static readonly string[] Eras = { "Mog Station", "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
 
     // Premier numéro d'objet de chaque extension, relevé dans les données du jeu.
     private static readonly uint[] EraStarts = { 10150, 17700, 25180, 33900, 41900 };
 
     // Extension d'un objet : par son niveau requis ; jusqu'au niveau 50 (tenues d'apparence comprises), par son numéro, donné dans l'ordre de sortie.
-    private static int EraOf(int level, uint id) => level > 50 ? Math.Min((level - 41) / 10, Eras.Length - 1) : EraStarts.Count(s => id >= s);
+    private static int EraOf(int level, uint id) => 1 + (level > 50 ? Math.Min((level - 41) / 10, Eras.Length - 2) : EraStarts.Count(s => id >= s));
+
+    // Ce que la salle d'essayage du jeu montre de la boutique en ligne : objets seuls et ensembles.
+    private static HashSet<uint> Shop(ExcelModule excel)
+    {
+        var ids = new HashSet<uint>();
+        foreach (var category in excel.GetSubrowSheet<FittingShopCategoryItem>())
+            foreach (var line in category) ids.Add(line.Item.RowId);
+        foreach (var set in excel.GetSheet<FittingShopItemSet>())
+            foreach (var item in set.Item) ids.Add(item.RowId);
+        ids.Remove(0);
+        return ids;
+    }
 
     public ItemBook(ExcelModule excel)
     {
         foreach (var rule in excel.GetSheet<EquipRaceCategory>()) rules[rule.RowId] = rule;
+        var shop = Shop(excel);
         foreach (var race in excel.GetSheet<Race>().Where(r => r.RowId is >= 1 and <= 8))
         {
             var ids = new[] { race.RSEMBody.RowId, race.RSEFBody.RowId, race.RSEMHands.RowId, race.RSEFHands.RowId, race.RSEMLegs.RowId, race.RSEFLegs.RowId, race.RSEMFeet.RowId, race.RSEFFeet.RowId };
@@ -95,7 +114,7 @@ public sealed class ItemBook
             if (slot == 9) slot = 8; // les anneaux vont aux deux mains
             var blocks = 0;
             for (var i = 0; i < places.Length; i++) if (places[i] == -1) blocks |= 1 << i;
-            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks, (int)item.LevelItem.RowId, EraOf(item.LevelEquip, item.RowId), item.LevelEquip, item.ClassJobCategory.RowId);
+            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks, (int)item.LevelItem.RowId, shop.Contains(item.RowId) ? 0 : EraOf(item.LevelEquip, item.RowId), item.LevelEquip, item.ClassJobCategory.RowId);
             ById[gear.Id] = gear;
             if (weapon)
             {

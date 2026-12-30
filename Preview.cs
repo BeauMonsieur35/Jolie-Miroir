@@ -52,10 +52,9 @@ public sealed unsafe class Preview : IDisposable
     // Arme en main, ou rangée. Un personnage qui vient d'être chargé l'a toujours rangée.
     public bool Drawn { get; set; }
 
-    // Chapeau masqué et visière levée, dans l'aperçu seulement. Tant qu'on n'y touche pas : comme le vrai personnage.
-    private bool? hatHidden, visorUp;
-    public bool HatHidden { get => hatHidden ?? (!hatTried && shown.HeadgearHidden); set => (hatHidden, changedAt, pending) = (value, DateTime.UtcNow, true); }
-    public bool VisorUp { get => visorUp ?? shown.VisorClosed; set => (visorUp, changedAt, pending) = (value, DateTime.UtcNow, true); }
+    // Ce que montre l'aperçu : le choix du skin, sinon le vrai personnage.
+    public bool HatHidden => asked?.Outfit.HatHidden ?? (!hatTried && shown.HeadgearHidden);
+    public bool VisorUp => asked?.Outfit.VisorUp ?? shown.VisorClosed;
 
     public Preview(Func<ItemBook?> items)
     {
@@ -202,7 +201,7 @@ public sealed unsafe class Preview : IDisposable
         if (close || posing) goal = null;
     }
 
-    // Pose pour une photo : tête de face, sans les réglages de chapeau de l'aperçu. La vue d'avant est rendue ensuite.
+    // Pose pour une photo : tête de face. La vue d'avant est rendue ensuite.
     private bool posing;
     private (float Height, Vector2 Pan, float Yaw, Focus Focus, bool Follow, (float, Vector2)? Goal) before;
 
@@ -287,8 +286,8 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
-                data.HeadgearHidden = !hatTried && ((posing ? null : hatHidden) ?? data.HeadgearHidden);
-                data.VisorClosed = (posing ? null : visorUp) ?? data.VisorClosed;
+                data.HeadgearHidden = !hatTried && (skin.Outfit.HatHidden ?? data.HeadgearHidden);
+                data.VisorClosed = skin.Outfit.VisorUp ?? data.VisorClosed;
                 if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
                 // Il charge encore : la nouvelle pièce attend, plutôt que de tout reprendre.
                 else if (view != null && !Loaded && Light(data) && (now - startedAt).TotalSeconds < 4) pending = true;

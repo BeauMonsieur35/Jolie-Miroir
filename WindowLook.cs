@@ -150,21 +150,25 @@ public sealed partial class Window
 
         Ui.Row("##ecouter");
         Ui.FromLeft = true;
-        if (Ui.PlaceButton("Un autre cri")) { cry = 1 - cry; Listen(); }
+        if (Ui.PlaceButton("Un autre cri")) { cry++; Listen(); }
         ImGui.BeginDisabled(config.DraftVoice == 0);
         if (Ui.PlaceButton("Ma vraie voix")) { config.DraftVoice = 0; Keep(); }
         ImGui.EndDisabled();
         Ui.EndRow();
+        var volume = config.ListenVolume;
+        if (Ui.Number("Volume de l'écoute", ref volume, 10, 100, "Seulement pour l'écoute dans cette fenêtre. En jeu, la voix suit les réglages de son du jeu.", "%d %%")) { config.ListenVolume = volume; touched = true; }
         Ui.Note(config.DraftVoice == 0 ? "Ta vraie voix." : "Clique sur « Appliquer » pour la garder en jeu.");
         Ui.EndCard();
     }
 
     private int cry; // cri de combat écouté : 0 ou 1
 
+    private readonly VoicePlayer player = new();
+
     private void Listen()
     {
-        var (voice, sound) = (config.DraftVoice, cry);
-        Plugin.Framework.RunOnFrameworkThread(() => disguise.Listen(voice, sound));
+        var (voice, tribe) = config.DraftVoice != 0 ? (config.DraftVoice, draft![4]) : disguise.Own;
+        if (voice is >= 1 and <= 168 && tribe != 0) player.Play(voice, tribe, cry, config.ListenVolume / 100f);
     }
 
     private void DrawFace(Choices c)
@@ -349,9 +353,9 @@ public sealed partial class Window
         ImGui.PopButtonRepeat();
 
         var wide = MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3);
-        if (Lit("chapeau", preview.HatHidden, "Masquer le chapeau", "Montrer le chapeau", wide)) preview.HatHidden = !preview.HatHidden;
+        if (Lit("chapeau", preview.HatHidden, "Masquer le chapeau", "Montrer le chapeau", wide)) { config.DraftOutfit.HatHidden = !preview.HatHidden; Keep(); }
         ImGui.SameLine();
-        if (Lit("visiere", preview.VisorUp, "Lever la visière", "Baisser la visière", wide, "\nSeules certaines coiffes ont une visière.")) preview.VisorUp = !preview.VisorUp;
+        if (Lit("visiere", preview.VisorUp, "Lever la visière", "Baisser la visière", wide, "\nSeules certaines coiffes ont une visière.")) { config.DraftOutfit.VisorUp = !preview.VisorUp; Keep(); }
         ImGui.SameLine();
         if (Lit("degainer", preview.Drawn, "Dégainer", "Rengainer", wide)) preview.Drawn = !preview.Drawn;
     }

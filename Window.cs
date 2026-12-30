@@ -39,6 +39,7 @@ public sealed partial class Window : IDisposable
     public void Dispose()
     {
         Save();
+        player.Dispose();
         Ui.HeadFont = null;
         textFont.Dispose();
         titleFont.Dispose();
