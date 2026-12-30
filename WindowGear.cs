@@ -269,7 +269,7 @@ public sealed partial class Window
             var colour = value is { } v ? book.Dyes.FirstOrDefault(d => d.Id == v) : default;
             if (colour.Name != null) draw.AddRectFilled(corner, corner + new Vector2(dye), colour.Color, 4 * scale);
             draw.AddRect(corner, corner + new Vector2(dye), ImGui.GetColorU32(value != null ? Ui.Gold : Ui.Muted), 4 * scale, ImDrawFlags.None, 1.5f * scale);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Teinture {i + 1} : {(value == null ? "celle de ma vraie pièce" : colour.Name ?? "aucune")}");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Teinture {i + 1} : {(value == null ? "inchangée" : colour.Name ?? "aucune")}");
             if (open) { dyeSearch = string.Empty; ImGui.OpenPopup("teintures" + i); }
             var kind = i + 1;
             DyeList(i, book, value, picked => Change(With(piece, kind, picked)), over => Try(id, over, kind, With(piece, kind, over), put));
@@ -443,7 +443,6 @@ public sealed partial class Window
         PlaceMenu(340 * scale + ImGui.GetFrameHeight() + ImGui.GetTextLineHeightWithSpacing() * 3);
         if (!ImGui.BeginPopup("teintures" + index)) return;
         Ui.Search("##teinture", ref dyeSearch, 300 * scale);
-        if (ImGui.Selectable("Celle de ma vraie pièce", value == null)) pick(null);
         if (ImGui.Selectable("Aucune", value == 0)) pick(0);
         ImGui.Separator();
         if (ImGui.BeginChild("liste", new Vector2(300, 340) * scale, false, ImGuiWindowFlags.NoScrollWithMouse))
