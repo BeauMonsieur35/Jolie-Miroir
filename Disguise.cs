@@ -26,6 +26,7 @@ public sealed unsafe class Disguise : IDisposable
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
     public Skin? Wanted { get; private set; }
+    public Action? Changed { get; set; } // la nouvelle apparence vient d'être dessinée
     public string Status { get; private set; } = "Vraie apparence.";
 
     public Disguise(Func<ItemBook?> items)
@@ -124,6 +125,7 @@ public sealed unsafe class Disguise : IDisposable
         {
             Refresh(player);
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
+            Changed?.Invoke();
             return;
         }
 
@@ -318,6 +320,7 @@ public sealed unsafe class Disguise : IDisposable
             hidden = 0;
             if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
+            Changed?.Invoke();
         }
         else if (since.TotalSeconds > 5)
         {

@@ -102,6 +102,17 @@ public sealed class Config : IPluginConfiguration
     public Part PanelList { get; set; } // liste ouverte dans le panneau
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
+    // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
+    public bool AutoSkins { get; set; }
+    public Dictionary<uint, string> JobSkins { get; set; } = new();
+    public Dictionary<Moment, string> MomentSkins { get; set; } = new();
+    public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part == Part.Both && s.Group == choice && JolieMiroir.Look.Check(s.Look));
+    // Effet joué sur le personnage quand son apparence change.
+    public bool Sparkle { get; set; } = true;
+    public int SparkleKind { get; set; }
+    // Bouton Surprise.
+    public Blend SurpriseMix { get; set; } = Blend.All;
+    public bool SurpriseLoose { get; set; } // pièces dépareillées
 }
 
 // Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.

@@ -1,0 +1,91 @@
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using Lumina.Excel.Sheets;
+
+namespace JolieMiroir;
+
+public enum Moment { None, Duty, Night, Town }
+
+// Met tout seul le skin choisi pour un lieu, la nuit ou un job. Un skin mis à la main reste jusqu'au prochain changement.
+public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
+{
+    public const string Mine = "moi"; // au lieu du numéro d'un skin : le vrai personnage
+
+    private (uint Job, Moment Moment, string Choice)? last;
+    private (Skin? Skin, DateTime From)? pending;
+    private Skin? before; // porté juste avant le skin d'un lieu ou de la nuit, à remettre en partant
+    private Skin? put; // dernier skin mis d'ici
+    private (uint Territory, Moment Moment) place;
+    private Dictionary<uint, uint>? jobs; // classe de base → son job
+
+    public void Tick(IFramework framework)
+    {
+        if (!config.AutoSkins || !Plugin.ClientState.IsLoggedIn) { (last, pending) = (null, null); return; }
+        var c = Plugin.Condition;
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->ClassJob == 0 || c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51]) return;
+
+        var moment = Now();
+        var job = (uint)player->ClassJob;
+        var choice = moment != Moment.None ? config.MomentSkins[moment] : JobChoice(job);
+        var now = (job, moment, choice);
+        if (now != last)
+        {
+            var old = last?.Moment ?? Moment.None;
+            last = now;
+            pending = null;
+            if (old == Moment.None && moment != Moment.None) before = disguise.Wanted;
+            // Le changement de job arrive un peu avant ses vêtements et son arme.
+            var when = DateTime.UtcNow.AddMilliseconds(500);
+            if (choice.Length > 0) pending = (Made(choice), when);
+            // On quitte un lieu et rien n'est choisi pour le job : ce qui était porté avant, sauf si on a changé de skin à la main.
+            else if (old != Moment.None && moment == Moment.None && ReferenceEquals(disguise.Wanted, put)) pending = (before, when);
+        }
+
+        if (pending is not { } next || DateTime.UtcNow < next.From) return;
+        if (Same(disguise.Wanted, next.Skin)) { put = disguise.Wanted; pending = null; return; }
+        if (c[ConditionFlag.InCombat] || disguise.Blocked(next.Skin?.Look) != null) return; // dès que possible
+        pending = null;
+        var worn = disguise.Wanted;
+        disguise.Set(next.Skin);
+        put = disguise.Wanted;
+        window.FollowAuto(worn, next.Skin);
+    }
+
+    // Le premier choisi l'emporte : donjon, nuit, ville. None : c'est le job qui décide.
+    private Moment Now()
+    {
+        var territory = (uint)Plugin.ClientState.TerritoryType;
+        if (territory != place.Territory) place = (territory, Where(territory));
+        if (place.Moment == Moment.Duty && Chosen(Moment.Duty)) return Moment.Duty;
+        if (IsNight(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) && Chosen(Moment.Night)) return Moment.Night;
+        return place.Moment == Moment.Town && Chosen(Moment.Town) ? Moment.Town : Moment.None;
+
+        bool Chosen(Moment moment) => Known(config.MomentSkins.GetValueOrDefault(moment)).Length > 0;
+    }
+
+    // Une heure d'Éorzéa dure 175 secondes. La nuit va de 18 h à 6 h.
+    public static bool IsNight(long seconds) => seconds / 175 % 24 is < 6 or >= 18;
+
+    private static Moment Where(uint territory)
+    {
+        if (Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(territory) is not { } row) return Moment.None;
+        if (row.ContentFinderCondition.RowId != 0) return Moment.Duty;
+        return row.TerritoryIntendedUse.RowId is 0 or 2 or 13 or 14 ? Moment.Town : Moment.None; // villes, auberges, quartiers et maisons
+    }
+
+    private string JobChoice(uint job)
+    {
+        jobs ??= Plugin.DataManager.GetExcelSheet<ClassJob>().Where(j => j.JobIndex > 0 && j.ClassJobParent.RowId != j.RowId)
+            .GroupBy(j => j.ClassJobParent.RowId).ToDictionary(g => g.Key, g => g.Min(j => j.RowId));
+        return Known(config.JobSkins.GetValueOrDefault(jobs.GetValueOrDefault(job, job)));
+    }
+
+    // Un skin supprimé ne compte plus.
+    private string Known(string? choice) => choice is { Length: > 0 } && (choice == Mine || config.SkinOf(choice) != null) ? choice : string.Empty;
+
+    private Skin? Made(string choice) => config.SkinOf(choice) is { } saved ? new Skin(new Look(saved.Look), saved.Outfit.Copy(), saved.Voice) : null;
+
+    private static bool Same(Skin? a, Skin? b) => a == null || b == null ? a == b : a.Voice == b.Voice && a.Look.Equals(b.Look) && a.Outfit.Same(b.Outfit);
+}

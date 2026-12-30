@@ -369,8 +369,17 @@ public sealed partial class Window
         Ui.List(book.Jobs.Find(j => j.Id == artefact).Name, () =>
         {
             var side = ImGui.GetTextLineHeight();
-            foreach (var job in book.Jobs)
+            var role = -1;
+            foreach (var job in Roster(book))
             {
+                if (job.Role != role)
+                {
+                    if (role >= 0) ImGui.Spacing();
+                    role = job.Role;
+                    ImGui.TextColored(Ui.Gold, Roles[role]);
+                    ImGui.Separator();
+                }
+
                 var at = ImGui.GetCursorScreenPos();
                 if (ImGui.Selectable("##job" + job.Id, job.Id == artefact)) artefact = job.Id;
                 if (ImGui.IsWindowAppearing() && job.Id == artefact) ImGui.SetScrollHereY();
@@ -421,6 +430,8 @@ public sealed partial class Window
         {
             var words = Gear.Flat(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             found = choices().Where(g => (wantedEra < 0 || g.Era == wantedEra) && (only == null || only.Contains(g.Jobs)) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
+            twins.Clear();
+            if (sorted) found = Unique(found);
             foundKey = key;
         }
 
@@ -440,6 +451,7 @@ public sealed partial class Window
             var last = Math.Min(list.Count, (first + (int)(size.Y / step) + 2) * columns);
             var draw = ImGui.GetWindowDrawList();
             var current = piece?.Item ?? real?.Id;
+            var shape = sorted && current is { } worn ? items()?.ById.GetValueOrDefault(worn)?.Shape : null; // l'objet porté peut être le double de celui de la liste
             for (var i = first * columns; i < last; i++)
             {
                 var gear = list[i];
@@ -469,7 +481,7 @@ public sealed partial class Window
                     Keep();
                 }
 
-                if (gear.Id == current)
+                if (gear.Id == current || shape != null && gear.Shape == shape)
                 {
                     var gold = ImGui.GetColorU32(Ui.Gold);
                     draw.AddRect(at, at + new Vector2(side), gold, 5 * scale, ImDrawFlags.None, 2 * scale);
@@ -479,8 +491,8 @@ public sealed partial class Window
                 }
 
                 if (!hovered) continue;
-                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + (sorted ? $"\n{ItemBook.Eras[gear.Era]}" : string.Empty) + DyeWords(gear) + (items() is { } sets ? SetWords(sets, gear) : string.Empty));
-                if (!onStar && right && items() is { } known) { WearAll(known, gear); continue; }
+                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + (sorted ? $"\n{ItemBook.Eras[gear.Era]}" : string.Empty) + DyeWords(gear) + TwinWords(gear) + (items() is { } sets ? SetWords(sets, Whole(sets, gear)) : string.Empty));
+                if (!onStar && right && items() is { } known) { WearAll(known, Whole(known, gear)); continue; }
                 if (!onStar) Try(id, gear.Id, 0, With(piece, 0, gear.Id), put);
             }
 
@@ -495,6 +507,34 @@ public sealed partial class Window
         }
 
         ImGui.EndChild();
+    }
+
+    private readonly Dictionary<uint, List<Gear>> twins = new(); // objets non montrés, de même apparence que celui de la liste
+
+    // Une seule image par apparence, à la place de la première : le favori, sinon celui qui se teint le plus.
+    private List<Gear> Unique(List<Gear> all)
+    {
+        var list = new List<Gear>();
+        foreach (var same in all.GroupBy(g => g.Shape))
+        {
+            var kept = same.OrderByDescending(g => config.Favorites.Contains(g.Id)).ThenByDescending(g => g.Dyes).First();
+            list.Add(kept);
+            var others = same.Where(g => g != kept).ToList();
+            if (others.Count > 0) twins[kept.Id] = others;
+        }
+
+        return list;
+    }
+
+    // Celui qui a une tenue complète, parmi ceux de même apparence.
+    private Gear Whole(ItemBook book, Gear gear) =>
+        twins.TryGetValue(gear.Id, out var others) && Sets(book, gear).Count == 0 && others.Find(o => Sets(book, o).Count > 0) is { } better ? better : gear;
+
+    private string TwinWords(Gear gear)
+    {
+        if (!twins.TryGetValue(gear.Id, out var others)) return string.Empty;
+        const int most = 3;
+        return "\nPareil : " + string.Join(", ", others.Take(most).Select(o => o.Name)) + (others.Count > most ? $" et {others.Count - most} de plus" : string.Empty);
     }
 
     // Les 10 points d'une étoile de rayon 1, calculés une seule fois.

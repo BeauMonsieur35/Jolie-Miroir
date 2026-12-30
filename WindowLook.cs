@@ -47,6 +47,7 @@ public sealed partial class Window
                 case 4: DrawMakeup(c); break;
                 case GearPage: DrawGear(); break;
                 case WeaponPage: DrawWeapons(); break;
+                case SurprisePage: DrawSurprise(); break;
                 default: DrawSkins(); break;
             }
 

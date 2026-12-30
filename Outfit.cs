@@ -47,6 +47,8 @@ public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Catego
 
     // Armes de moine portées comme des gants : Sub est la paire de gants, la main gauche a le numéro de la droite plus 50.
     public bool IsGloves => Slot < 0 && (Main & 0xFFFF) is >= 1600 and < 1650;
+    // Deux objets de même modèle se voient pareil (les « +1 » et « +2 », surtout). Une autre couleur a un autre numéro.
+    public (int, uint, ulong, ulong, int) Shape => (Slot, Category, Main, Sub, Blocks);
     public ulong OffHand => IsGloves ? Main + 50 : Sub;
 }
 

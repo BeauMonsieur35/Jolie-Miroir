@@ -12,17 +12,18 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Automatique"), ("Skins", "Transformation"),
         ("Interface", "Boutons de la carte"),
     };
 
-    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, ButtonPage = 8;
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, AutoPage = 9, SparklePage = 10;
 
     private readonly Func<ItemBook?> items;
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
     private readonly Mixes mixes;
+    private readonly Sparkle sparkle;
     // Demandées dès le démarrage du plugin : prêtes bien avant la première ouverture.
     private readonly IFontHandle textFont = Fonts.Make(TextSize), titleFont = Fonts.Make(TitleSize, true), headFont = Fonts.Make(Ui.HeadSize, true);
     private int page;
@@ -30,9 +31,9 @@ public sealed partial class Window : IDisposable
 
     public bool IsOpen;
 
-    public Window(Config config, Disguise disguise, Preview preview, Mixes mixes, Func<ItemBook?> items)
+    public Window(Config config, Disguise disguise, Preview preview, Mixes mixes, Sparkle sparkle, Func<ItemBook?> items)
     {
-        (this.config, this.disguise, this.preview, this.mixes, this.items) = (config, disguise, preview, mixes, items);
+        (this.config, this.disguise, this.preview, this.mixes, this.sparkle, this.items) = (config, disguise, preview, mixes, sparkle, items);
         book.IsMix = mixes.Known;
     }
 
@@ -89,7 +90,9 @@ public sealed partial class Window : IDisposable
                 var (none, tab) = (false, 0);
                 Ui.Head(Pages[page].Name, Fonts.Push(titleFont, TitleSize * scale), ref none, false, Array.Empty<string>(), ref tab);
                 ImGui.PushID(page);
-                if (page < ButtonPage) DrawLook();
+                if (page < AutoPage) DrawLook();
+                else if (page == AutoPage) DrawAuto();
+                else if (page == SparklePage) DrawSparkle();
                 else DrawButtonPage();
                 ImGui.PopID();
             }
