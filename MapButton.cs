@@ -42,16 +42,15 @@ internal static unsafe class MapButton
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        var covers = GameWindows();
         var (window, panel) = (false, false);
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
-            window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower));
+            window = MapSquare("##joliemiroirbouton", at, size, scale, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower));
         if (config.ShowButton) at += along;
 
         if (config.ShowSkinButton && Plugin.Flower("masque") is { } mask)
-            panel = MapSquare("##joliemiroirskins", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(mask));
+            panel = MapSquare("##joliemiroirskins", at, size, scale, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(mask));
         return (window, panel);
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
@@ -60,38 +59,14 @@ internal static unsafe class MapButton
 
     public static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
 
-    // Fenêtres du jeu ouvertes : le bouton s'efface derrière elles.
-    private static List<(Vector2 Min, Vector2 Max)> GameWindows()
-    {
-        var result = new List<(Vector2 Min, Vector2 Max)>();
-        var viewport = ImGui.GetMainViewport().Pos;
-        var manager = RaptureAtkUnitManager.Instance();
-        if (manager == null) return result;
-        ref var units = ref manager->AtkUnitManager.AllLoadedUnitsList;
-        for (var i = 0; i < Math.Min(units.Count, units.Entries.Length); i++)
-        {
-            var addon = units.Entries[i].Value;
-            if (addon == null || addon->RootNode == null || addon->WindowNode == null || !addon->IsVisible || addon->Scale <= 0 || !addon->WindowNode->IsVisible()) continue;
-            // Les éléments fixes de l'interface (cible, barres…) commencent par « _ ».
-            if (addon->Name[0] == (byte)'_') continue;
-            var min = viewport + new Vector2(addon->X, addon->Y) + new Vector2(5 * addon->Scale);
-            var max = viewport + new Vector2(addon->X, addon->Y) + new Vector2(addon->RootNode->Width, addon->RootNode->Height - 8) * addon->Scale;
-            if (max.X > min.X && max.Y > min.Y) result.Add((min, max));
-        }
-
-        return result;
-    }
-
     // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Vrai au clic.
-    private static bool MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, List<(Vector2 Min, Vector2 Max)> covers, string tip,
+    private static bool MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, string tip,
         Action<ImDrawListPtr, Vector2, Vector2, uint> paint)
     {
         var result = false;
         rectMin = new Vector2(MathF.Round(rectMin.X), MathF.Round(rectMin.Y));
-        var rectMax = rectMin + size;
 
-        // Le bouton passe devant l'interface fixe, mais s'efface derrière les fenêtres que tu ouvres (comme les groupes).
-        if (covers.Any(c => rectMin.X < c.Max.X && rectMax.X > c.Min.X && rectMin.Y < c.Max.Y && rectMax.Y > c.Min.Y)) return result;
+        // Toujours là tant que la mini-carte est affichée, même par-dessus une fenêtre du jeu (la grande carte, surtout).
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(rectMin);
         ImGui.SetNextWindowSize(size);
