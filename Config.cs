@@ -26,7 +26,9 @@ public sealed class Config : IPluginConfiguration
     // Un objet connu, gardé avec son modèle exact, ne vient que d'un PNJ.
     private void SortNpcs()
     {
-        foreach (var skin in Skins.Where(s => s.Part == Part.Both && s.Outfit.Gear.Values.Concat(s.Outfit.Weapons.Values).Any(p => p is { Model: not null, Item: not null })).ToList())
+        foreach (var outfit in Skins.Where(s => s.Part == Part.Both).Concat(Worn.Values).Select(s => s.Outfit).Append(DraftOutfit))
+            outfit.Npc = outfit.Gear.Values.Any(p => p is { Model: not null, Item: not null });
+        foreach (var skin in Skins.Where(s => s.Part == Part.Both && s.Outfit.Npc).ToList())
         {
             foreach (var half in Skins.Where(s => s != skin && s.With(skin))) half.Group = string.Empty;
             skin.Part = Part.Npc;

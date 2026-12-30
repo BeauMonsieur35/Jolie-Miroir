@@ -605,7 +605,13 @@ public sealed partial class Window
     {
         Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son personnage et sa tenue, sous le même nom, dans leurs listes. Les trois restent liés : en remplacer ou en renommer un change aussi les autres. Supprimer n'enlève que celui choisi.");
         var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
-        if (BigButton("Enregistrer", wide, true)) { naming = null; already = string.Empty; ImGui.OpenPopup("quoi"); }
+        if (BigButton("Enregistrer", wide, true))
+        {
+            (naming, already) = (null, string.Empty);
+            if (Locked) Propose(Part.Npc); // un PNJ : en entier, dans sa liste
+            ImGui.OpenPopup("quoi");
+        }
+
         // La question se pose au moment d'enregistrer : quoi, puis sous quel nom.
         var pad = 10 * ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
@@ -632,14 +638,7 @@ public sealed partial class Window
         {
             var at = ImGui.GetCursorScreenPos();
             var box = new Vector2(MathF.Max(wide - pad * 2, ImGui.CalcTextSize(more).X + pad * 2), line * 2 + pad * 2);
-            if (ImGui.Button("##" + part, box))
-            {
-                (naming, nameFocus) = (part, true);
-                // Un nom libre est proposé, déjà sélectionné : écrire le remplace.
-                var n = 1;
-                while (Taken(part, $"{Word(part)} {n}") != null) n++;
-                skinName = $"{Word(part)} {n}";
-            }
+            if (ImGui.Button("##" + part, box)) Propose(part);
 
             var draw = ImGui.GetWindowDrawList();
             draw.AddText(at + new Vector2(pad), ImGui.GetColorU32(ImGui.IsItemHovered() ? Ui.Gold : Ui.Cream), Word(part));
@@ -647,14 +646,23 @@ public sealed partial class Window
         }
     }
 
-    private static string Word(Part part) => part switch { Part.Look => "Personnage", Part.Outfit => "Tenue", _ => "Skin" };
+    private void Propose(Part part)
+    {
+        (naming, nameFocus) = (part, true);
+        // Un nom libre est proposé, déjà sélectionné : écrire le remplace.
+        var n = 1;
+        while (Taken(part, $"{Word(part)} {n}") != null) n++;
+        skinName = $"{Word(part)} {n}";
+    }
+
+    private static string Word(Part part) => part switch { Part.Look => "Personnage", Part.Outfit => "Tenue", Part.Npc => "PNJ", _ => "Skin" };
 
     // Un skin prend son nom dans les trois listes.
     private SavedSkin? Taken(Part part, string name) => config.Skins.Find(s => (part == Part.Both || s.Part == part) && s.Name.Trim().Equals(name, StringComparison.CurrentCultureIgnoreCase));
 
     private void AskName(Part part, float wide)
     {
-        ImGui.TextUnformatted(part switch { Part.Look => "Nom du personnage", Part.Outfit => "Nom de la tenue", _ => "Nom du skin" });
+        ImGui.TextUnformatted(part switch { Part.Look => "Nom du personnage", Part.Outfit => "Nom de la tenue", Part.Npc => "Nom du PNJ", _ => "Nom du skin" });
         ImGui.SetNextItemWidth(wide);
         if (nameFocus) { ImGui.SetKeyboardFocusHere(); nameFocus = false; }
         if (ImGui.InputTextWithHint("##nom", "Nom", ref skinName, 30, ImGuiInputTextFlags.AutoSelectAll)) already = string.Empty;
@@ -666,7 +674,12 @@ public sealed partial class Window
         done |= BigButton("Enregistrer", wide - back - space, true);
         ImGui.EndDisabled();
         ImGui.SameLine(0, space);
-        if (BigButton("Retour", back, false)) { naming = null; already = string.Empty; return; }
+        if (BigButton("Retour", back, false))
+        {
+            (naming, already) = (null, string.Empty);
+            if (part == Part.Npc) ImGui.CloseCurrentPopup(); // rien d'autre à choisir
+            return;
+        }
 
         if (done && name.Length > 0)
         {
@@ -725,10 +738,13 @@ public sealed partial class Window
             var name = skin.Name;
             if (ImGui.InputText("##renommer", ref name, 30)) { config.Rename(skin, name); touched = true; }
             if (ImGui.Button("Charger")) Load(skin, part);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", _ => "Remet ce skin dans les réglages, pour le modifier." });
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", Part.Npc => "Montre ce PNJ dans les réglages. Il ne se modifie pas.", _ => "Remet ce skin dans les réglages, pour le modifier." });
             ImGui.SameLine();
+            var kept = Locked || part == Part.Npc;
+            ImGui.BeginDisabled(kept);
             if (ImGui.Button("Remplacer")) { config.Replace(skin, Saved(skin.Name)).ForEach(DropPhoto); touched = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(skin.Group.Length == 0 ? "Le remplace par les réglages en cours." : part switch { Part.Look => "Le remplace par les réglages en cours, dans son skin aussi.", Part.Outfit => "La remplace par les réglages en cours, dans son skin aussi.", Part.Npc => "Le remplace par les réglages en cours.", _ => "Le remplace par les réglages en cours, avec son personnage et sa tenue." });
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(kept ? "Un PNJ se garde tel quel : il ne remplace rien, et rien ne le remplace." : skin.Group.Length == 0 ? "Le remplace par les réglages en cours." : part switch { Part.Look => "Le remplace par les réglages en cours, dans son skin aussi.", Part.Outfit => "La remplace par les réglages en cours, dans son skin aussi.", _ => "Le remplace par les réglages en cours, avec son personnage et sa tenue." });
             ImGui.SameLine();
             var above = i == 0 ? -1 : config.Skins.FindLastIndex(i - 1, s => s.Part == part);
             ImGui.BeginDisabled(above < 0);
@@ -763,6 +779,9 @@ public sealed partial class Window
     public void Load(SavedSkin skin, Part part = Part.Both)
     {
         if (!Look.Check(skin.Look)) return;
+        // Un PNJ ne se mélange pas : l'autre moitié redevient la vraie.
+        if (part == Part.Look && config.DraftOutfit.Npc) config.DraftOutfit = new Outfit();
+        if (part == Part.Outfit && Locked && disguise.OwnLook is { Valid: true } own) (draft, config.DraftVoice) = (own.Bytes, 0);
         if (part != Part.Outfit) (draft, config.DraftVoice) = (skin.Look.ToArray(), skin.Voice);
         if (part != Part.Look) config.DraftOutfit = skin.Outfit.Copy();
         Keep();

@@ -16,6 +16,7 @@ public sealed class Look : IEquatable<Look>
     public int Race => (Tribe + 1) / 2;
     public byte[] Bytes => bytes.ToArray();
     public bool Valid => Check(bytes);
+    public bool Npc => bytes[5] > 200 || bytes[6] > 200 || bytes[2] != 1; // visage, coiffure ou corps qu'un joueur ne peut pas avoir
 
     public static bool Check(byte[]? look) => look is { Length: Size } && look[4] is >= 1 and <= 16 && look[1] <= 1;
 

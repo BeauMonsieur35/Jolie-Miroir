@@ -315,6 +315,9 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (saved == null && whole) return null;
         if (!whole && disguise.OwnLook == null) return null;
         var now = disguise.Wanted ?? (whole ? null : new Skin(disguise.OwnLook!, new Outfit(), 0));
+        // Un PNJ se porte en entier : prendre un autre personnage ou une autre tenue le quitte, sans mélange.
+        if (part == Part.Look && now!.Outfit.Npc) now = now with { Outfit = new Outfit() };
+        if (part == Part.Outfit && (now!.Outfit.Npc || now.Look.Npc)) now = now with { Look = disguise.OwnLook!, Voice = 0 };
         var next = part switch
         {
             Part.Look => now! with { Look = saved == null ? disguise.OwnLook! : new Look(saved.Look), Voice = saved?.Voice ?? 0 },

@@ -349,6 +349,29 @@ public sealed unsafe class Preview : IDisposable
             if (parts.WeaponData[i].Weapon is var weapon && weapon != null) ((DrawObject*)weapon)->IsVisible = false;
     }
 
+    // Juste avant de dessiner un joueur, le jeu remplace ce qu'un joueur ne peut pas avoir (visages, coiffures et couleurs de PNJ),
+    // et l'aperçu passe pour un joueur. Vrai si ce dessin est celui de l'aperçu, avec quelque chose de remplacé : exact est alors ce qu'il fallait.
+    public bool Altered(CustomizeData* drawn, out CustomizeData exact)
+    {
+        exact = shown.CustomizeData;
+        if (view == null || broken) return false;
+        var body = view->GetCharacter();
+        if (body == null || body->DrawObject != null) return false; // il n'attend pas d'être dessiné
+        exact.Height = drawn->Height; // le jeu donne la même taille à tous ses aperçus
+        if (drawn->Race != exact.Race || drawn->Sex != exact.Sex || drawn->Tribe != exact.Tribe) return false;
+        var changed = false;
+        for (var i = 0; i < sizeof(CustomizeData); i++)
+        {
+            var (got, wanted) = (drawn->Data[i], exact.Data[i]);
+            if (got == wanted) continue;
+            // Le jeu ne met que 0, 1 ou 50 à la place, et un visage ou une coiffure de joueur. Autre chose : c'est quelqu'un d'autre.
+            if (i is not (ChoiceBook.Face or 6) && (got & 0x7F) is not (0 or 1 or 50)) return false;
+            changed = true;
+        }
+
+        return changed;
+    }
+
     // Les deux à faux : le personnage est fini de charger.
     private bool Loaded => Shown && !view->CharacterDataCopied && !view->CharacterLoaded;
 

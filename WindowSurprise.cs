@@ -89,6 +89,8 @@ public sealed partial class Window
     {
         looks.Add(Saved(string.Empty));
         if (looks.Count > Remembered) looks.RemoveAt(0);
+        // Un PNJ ne se modifie pas : le mélange repart du vrai personnage.
+        if (Locked && disguise.OwnLook is { Valid: true } own) (draft, config.DraftOutfit, config.DraftVoice, ready) = (own.Bytes, new Outfit(), 0, null);
         var mix = config.SurpriseMix;
         var look = draft!.ToArray();
         if (mix.HasFlag(Blend.Race))

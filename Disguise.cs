@@ -29,6 +29,7 @@ public sealed unsafe partial class Disguise : IDisposable
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
     public Skin? Wanted { get; private set; }
+    public Preview? Mannequin { get; set; } // l'aperçu : son visage de PNJ lui est rendu au moment du dessin
     public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
     public Action<Change>? Changing { get; set; } // le changement commence
     public Action<Skin?>? Chosen { get; set; } // changement accepté, sauf ceux faits tout seuls
@@ -469,7 +470,8 @@ public sealed unsafe partial class Disguise : IDisposable
         if (model != 0 || customize == null) return create.Original(model, customize, equipment, unknown);
         var mine = IsMine(customize);
         var sheet = SheetBody() is var other && other != null && other->DrawObject == null && IsSheet(customize, other);
-        if (!mine && !sheet) return create.Original(model, customize, equipment, unknown);
+        if (!mine && !sheet)
+            return Mannequin?.Altered(customize, out var exact) == true ? create.Original(model, &exact, equipment, unknown) : create.Original(model, customize, equipment, unknown);
         // Un vrai personnage de taille 50 est pareil dans la fenêtre : c'est elle, sauf si on attend son redessin.
         if (mine && hidden != 0) sheet = false;
         if (mine) drawn = true;

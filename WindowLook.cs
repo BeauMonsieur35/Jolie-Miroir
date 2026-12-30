@@ -38,7 +38,8 @@ public sealed partial class Window
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
             var c = book.Get(draft[4], draft[1]);
-            switch (page)
+            if (page is >= 0 and <= 4 or GearPage or WeaponPage && Locked) DrawLocked();
+            else switch (page)
             {
                 case 0: DrawBody(c); break;
                 case 1: DrawFace(c); break;
@@ -77,6 +78,18 @@ public sealed partial class Window
 
         ImGui.EndChild();
         Ui.Right = right;
+    }
+
+    // Les réglages montrent un PNJ : il se garde tel quel.
+    private bool Locked => config.DraftOutfit.Npc || draft != null && Draft().Look.Npc;
+
+    private void DrawLocked()
+    {
+        Ui.Card("PNJ");
+        Ui.Note("Un PNJ se porte tel quel : son apparence ne se modifie pas.");
+        if (BigButton("Repartir de moi", Ui.Right - ImGui.GetCursorScreenPos().X, true)) Follow(null);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remet ton vrai personnage dans les réglages.\nEn jeu, rien ne change avant « Appliquer ».");
+        Ui.EndCard();
     }
 
     private void DrawBody(Choices c)
@@ -326,14 +339,17 @@ public sealed partial class Window
         var back = beforeReset != null && ReferenceEquals(skin, bare);
         var redress = back && undressed;
         ImGui.PushID("retirer");
+        var npc = Locked && !redress;
+        ImGui.BeginDisabled(npc);
         if (BigButton(redress ? "Annuler" : "Retirer", reset, false))
         {
             if (redress) { Load(beforeReset!); beforeReset = null; }
             else Undress();
         }
 
+        ImGui.EndDisabled();
         ImGui.PopID();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(npc ? "Un PNJ ne se modifie pas." : redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
         ImGui.SameLine(0, space);
         var undo = back && !undressed;
         if (BigButton(undo ? "Annuler" : "Reset", reset, false, !undo))

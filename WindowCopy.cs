@@ -27,11 +27,25 @@ public sealed partial class Window
         var who = (Character*)address;
         var npc = IsNpc(address);
         var look = new Look(who->DrawData.CustomizeData).Bytes; // sans correction : les PNJ ont des visages et des coiffures à eux
-        var outfit = new Outfit { Weapons = worn?.Copy().Weapons ?? new() };
+        var outfit = new Outfit { Npc = npc, Weapons = worn?.Copy().Weapons ?? new() };
         CopyGear(all, ref who->DrawData, outfit, npc);
         CopyArms(all, ref who->DrawData, outfit, npc);
         var voice = who->Vfx.VoiceId;
-        return new SavedSkin { Name = name, Part = npc ? Part.Npc : Part.Both, Look = look, Outfit = outfit, Voice = voice is >= 1 and <= 168 ? (byte)voice : (byte)0 };
+        var heard = voice is >= 1 and <= 168 ? (byte)voice : (byte)0;
+        return new SavedSkin { Name = name, Part = npc ? Part.Npc : Part.Both, Look = look, Outfit = outfit, Voice = npc ? NpcVoice(look, heard) : heard };
+    }
+
+    // La voix du PNJ si elle va avec sa race et son genre ; sinon la première proposée pour eux à la création de personnage.
+    private byte NpcVoice(byte[] look, byte own)
+    {
+        var voices = book.Get(look[4], look[1]).Voices;
+        return voices.Contains(own) ? own : voices.FirstOrDefault();
+    }
+
+    // PNJ copiés avant que leur voix soit choisie.
+    private void GiveVoices()
+    {
+        foreach (var npc in config.Skins.Concat(config.Worn.Values).Where(s => s.Outfit.Npc && s.Voice == 0 && Look.Check(s.Look))) npc.Voice = NpcVoice(npc.Look, 0);
     }
 
     // Vêtements, lunettes, chapeau et visière. exact : le modèle tel quel, même quand un objet de joueur lui ressemble (il pourrait cacher d'autres pièces).

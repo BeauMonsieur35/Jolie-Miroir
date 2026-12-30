@@ -59,6 +59,8 @@ public sealed class Plugin : IDalamudPlugin
                 // À refaire : les tenues, sur le vrai personnage (avant la version 4).
                 // Avant la 7 : toutes les têtes, prises de travers.
                 if (old < 7) config.Skins.Where(s => s.Part == Part.Outfit ? old < 4 : true).ToList().ForEach(Window.DropPhoto);
+                // Avant la 8 : les PNJ, photographiés avec un visage de joueur.
+                if (old < 8) config.Skins.Where(s => s.Part == Part.Npc || s.Part != Part.Outfit && s.Look is { Length: Look.Size } look && (look[5] > 200 || look[6] > 200)).ToList().ForEach(Window.DropPhoto);
                 PluginInterface.SavePluginConfig(config);
             }
         }
@@ -72,6 +74,7 @@ public sealed class Plugin : IDalamudPlugin
         disguise = new Disguise(Items);
         if (upgraded) Framework.RunOnFrameworkThread(Disguise.PutAway);
         preview = new Preview(Items);
+        disguise.Mannequin = preview;
         mixes = new Mixes(config);
         Framework.Update += Mix;
         sparkle = new Sparkle();
