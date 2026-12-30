@@ -31,6 +31,11 @@ public sealed partial class Window
         ImGui.EndDisabled();
         Ui.EndCard();
 
+        var roulette = config.SurpriseRoulette;
+        if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
+        Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");
+        Ui.EndCard();
+
         Ui.Card("À mélanger", "Ce qui est éteint reste comme maintenant.");
         Choice("Race et genre", Blend.Race);
         Choice("Visage et corps", Blend.Face);
@@ -55,7 +60,7 @@ public sealed partial class Window
         }
     }
 
-    // Depuis le panneau : un look au hasard à partir de ce qui est porté, mis tout de suite. Rend la raison si c'est impossible.
+    // Depuis le panneau ou à l'entrée d'une instance : un look au hasard à partir de ce qui est porté, mis tout de suite. Rend la raison si c'est impossible.
     public string? SurpriseNow()
     {
         var worn = disguise.Wanted;
@@ -72,6 +77,8 @@ public sealed partial class Window
             return refused;
         }
 
+        // Des réglages pas encore appliqués restent récupérables, avant ce qui était porté.
+        if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
         Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         return null;
     }

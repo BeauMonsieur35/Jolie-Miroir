@@ -21,6 +21,8 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
 
     public void Tick(IFramework framework)
     {
+        // La roulette passe avant : dans une instance, le reste attend la sortie.
+        if (Roulette()) { (last, pending) = (null, null); return; }
         if (!config.AutoSkins || !Plugin.ClientState.IsLoggedIn) { (last, pending) = (null, null); return; }
         var c = Plugin.Condition;
         var player = Control.GetLocalPlayer();
@@ -51,6 +53,34 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         disguise.Set(next.Skin);
         put = disguise.Wanted;
         window.FollowAuto(worn, next.Skin);
+    }
+
+    private uint? duty; // instance en cours ; 0 : dehors ; null : pas encore regardé
+    private DateTime? spin; // entrée en instance : prochain essai
+
+    // Un look au hasard à chaque entrée dans une instance. Rend vrai tant qu'on y est.
+    private bool Roulette()
+    {
+        if (!Plugin.ClientState.IsLoggedIn) { (duty, spin) = (null, null); return false; }
+        var territory = (uint)Plugin.ClientState.TerritoryType;
+        if (territory == 0) return false;
+        if (territory != place.Territory) place = (territory, Where(territory));
+        var here = place.Moment == Moment.Duty ? Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRow(territory).ContentFinderCondition.RowId : 0;
+        if (here != duty)
+        {
+            // Au premier regard (connexion, plugin tout juste chargé), on y était déjà.
+            spin = duty != null && here != 0 ? DateTime.UtcNow : null;
+            duty = here;
+        }
+
+        if (!config.SurpriseRoulette || config.SurpriseMix == Blend.None) { spin = null; return false; }
+        if (here == 0) return false;
+        if (spin is not { } from) return true;
+        var c = Plugin.Condition;
+        // Une seconde après le chargement, puis un essai par seconde jusqu'à ce que ce soit possible.
+        if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51] || c[ConditionFlag.InCombat] || disguise.Blocked(disguise.Wanted?.Look) != null) spin = DateTime.UtcNow.AddSeconds(1);
+        else if (DateTime.UtcNow >= from) spin = window.SurpriseNow() == null ? null : DateTime.UtcNow.AddSeconds(1);
+        return true;
     }
 
     // Le premier choisi l'emporte : donjon, nuit, ville. None : c'est le job qui décide.

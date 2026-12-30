@@ -117,6 +117,7 @@ public sealed class Config : IPluginConfiguration
         ?? (change == Change.Arm ? string.Empty : JolieMiroir.Sparkle.All[Math.Clamp(SparkleKind, 0, JolieMiroir.Sparkle.All.Length - 1)].File);
     // Bouton Surprise.
     public Blend SurpriseMix { get; set; } = Blend.All;
+    public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
     public bool SurpriseLoose { get; set; } // pièces dépareillées
 }
 
