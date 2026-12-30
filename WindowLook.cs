@@ -258,21 +258,24 @@ public sealed partial class Window
     private void DrawActions()
     {
         var skin = Draft();
-        var (blocked, back) = (disguise.Blocked(skin.Look), disguise.Blocked(null));
+        var blocked = disguise.Blocked(skin.Look);
         Ui.Card("Mon personnage");
-        Ui.Row("##actions");
-        Ui.FromLeft = true;
+        // « Reset » n'est que sur la page des vêtements : il enlève toutes les pièces choisies.
+        var space = ImGui.GetStyle().ItemSpacing.X;
+        var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
+        var reset = page == GearPage ? MathF.Round((wide - space) * 0.32f) : 0;
         ImGui.BeginDisabled(blocked != null);
-        if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        if (BigButton("Appliquer", reset > 0 ? wide - space - reset : wide, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         ImGui.EndDisabled();
-        ImGui.BeginDisabled(back != null);
-        if (Ui.PlaceButton("Vraie apparence")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
-        ImGui.EndDisabled();
-        Ui.EndRow();
-        Ui.Row("##depart");
-        Ui.FromLeft = true;
-        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; config.DraftOutfit = new Outfit(); config.DraftVoice = 0; Keep(); }
-        Ui.EndRow();
+        if (reset > 0)
+        {
+            ImGui.SameLine(0, space);
+            ImGui.BeginDisabled(config.DraftOutfit.Gear.Count == 0);
+            if (BigButton("Reset", reset, false)) { config.DraftOutfit.Gear.Clear(); Keep(); }
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Retire tous les vêtements choisis, teintures comprises.");
+        }
+
         Ui.Note(blocked ?? disguise.Status);
         // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.
         if (DateTime.UtcNow > glamourerAt)
@@ -284,6 +287,24 @@ public sealed partial class Window
         if (glamourer)
             Ui.Note("Glamourer est activé : désactive-le, il change aussi l'apparence.", new Vector4(1, 0.7f, 0.2f, 1));
         Ui.EndCard();
+    }
+
+    // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin.
+    private static bool BigButton(string label, float width, bool main)
+    {
+        var fill = Ui.StripColor with { W = 1 };
+        if (main)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, fill with { W = 0.85f });
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, fill);
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, fill with { W = 0.7f });
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.03f, 0.05f, 0.05f, 1));
+        }
+
+        bool pressed;
+        using (Ui.Heading()) pressed = ImGui.Button(label, new Vector2(width, MathF.Round(42 * ImGuiHelpers.GlobalScale)));
+        if (main) ImGui.PopStyleColor(4);
+        return pressed;
     }
 
     // Rangée de zoom : moins, le curseur, plus, puis deux vues toutes prêtes.
