@@ -11,7 +11,7 @@ namespace JolieMiroir;
 // Photo de chaque skin (la tête) et de chaque tenue (tout le corps), prise dans l'aperçu quand leur page est ouverte.
 public sealed partial class Window
 {
-    private const float Side = 0.43f; // côté de la photo, dans l'unité de la caméra : la tête, la coiffure et une coiffe
+    private const float Side = 0.5f; // côté de la photo, dans l'unité de la caméra : la tête, la barbe, la coiffure et une coiffe
     private const float WholeSide = 2.9f; // pour une tenue : des pieds à la tête
     private const float Steady = 1; // secondes sans rien qui charge avant la photo : les cheveux ont fini de bouger
     private static readonly Guid Png = new("1b7cfaf4-713f-473c-bbcd-6137425faeaf"); // format d'image de Windows
@@ -134,7 +134,7 @@ public sealed partial class Window
         var look = worn.CustomizeData.Data.ToArray();
         if (!Look.Check(look)) return null;
         // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut. Le premier chiffre change avec le cadrage, pour la refaire.
-        var now = $"3-{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
+        var now = $"4-{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
         if (now == (bare ? triedFace : triedSelf) || (bare ? MyFace : Me) is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
         if (bare) triedFace = now;
         else triedSelf = now;

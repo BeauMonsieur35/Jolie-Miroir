@@ -211,7 +211,7 @@ public sealed unsafe class Preview : IDisposable
         before = (height, pan, yaw, focus, follow, goal);
         posing = pending = true;
         Turn(-yaw);
-        Look(whole ? new Focus(null, Start0 / Far) : new Focus("j_kao", 4.2f, 0.06f));
+        Look(whole ? new Focus(null, Start0 / Far) : new Focus("j_kao", 3.4f, 0.04f));
     }
 
     public void EndPose()
@@ -320,7 +320,7 @@ public sealed unsafe class Preview : IDisposable
                 if (view->GetCharacter() is var body && body != null && body->IsWeaponDrawn != (armed && Drawn)) view->ToggleDrawWeapon(armed && Drawn);
                 // Sans effet si la visière est déjà comme il faut ; redit car une nouvelle coiffe peut repartir de zéro.
                 if (body != null) body->DrawData.SetVisor(shown.VisorClosed);
-                if (aim) Aim();
+                if (aim || posing && focus.Bone != null) Aim(); // photo : la tête est suivie jusqu'au déclenchement, car le personnage bouge
                 Glide((float)framework.UpdateDelta.TotalSeconds);
             }
 
