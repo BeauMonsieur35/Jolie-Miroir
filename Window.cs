@@ -22,7 +22,8 @@ public sealed partial class Window : IDisposable
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
-    private IFontHandle? textFont, titleFont;
+    // Demandées dès le démarrage du plugin : prêtes bien avant la première ouverture.
+    private readonly IFontHandle textFont = Fonts.Make(TextSize), titleFont = Fonts.Make(TitleSize, true), headFont = Fonts.Make(Ui.HeadSize, true);
     private int page;
     private bool touched;
 
@@ -33,18 +34,18 @@ public sealed partial class Window : IDisposable
     public void Dispose()
     {
         Save();
-        textFont?.Dispose();
-        titleFont?.Dispose();
-        Ui.HeadFont?.Dispose();
         Ui.HeadFont = null;
+        textFont.Dispose();
+        titleFont.Dispose();
+        headFont.Dispose();
     }
 
     public void Draw()
     {
         if (!IsOpen) { Save(); return; }
-        textFont ??= Fonts.Make(TextSize);
-        titleFont ??= Fonts.Make(TitleSize, true);
-        Ui.HeadFont ??= Fonts.Make(Ui.HeadSize, true);
+        // La fenêtre attend ses polices : elle s'affiche d'un coup, sans texte qui change de taille.
+        if (!Fonts.Ready(textFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont)) return;
+        Ui.HeadFont = headFont;
         var scale = ImGuiHelpers.GlobalScale;
         using var font = Fonts.Push(textFont, TextSize * scale);
 
@@ -129,7 +130,7 @@ public sealed partial class Window : IDisposable
             draw.PopClipRect();
         }
 
-        using (Fonts.Push(titleFont!, TitleSize * scale))
+        using (Fonts.Push(titleFont, TitleSize * scale))
             draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Miroir");
 
         ImGui.SetCursorPos(new Vector2(width - frame - 10 * scale, MathF.Round((height - frame) / 2)));

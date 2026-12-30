@@ -20,6 +20,9 @@ internal static class Fonts
             tk.Font = font;
         }));
 
+    // Prête, ou impossible à charger : dans les deux cas, inutile d'attendre plus.
+    public static bool Ready(IFontHandle handle) => handle.Available || handle.LoadException != null;
+
     // Police seule (fenêtres) : pareil, le texte a sa bonne taille dès la première image.
     public static IDisposable Push(IFontHandle handle, float size) => handle.Available ? handle.Push() : new Stand(null, size);
 

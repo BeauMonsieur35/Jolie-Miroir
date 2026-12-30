@@ -10,11 +10,11 @@ namespace JolieMiroir;
 public sealed class SkinPanel(Config config, Disguise disguise, Window window) : IDisposable
 {
     private const int Columns = 6;
-    private IFontHandle? font;
+    private readonly IFontHandle font = Fonts.Make(20);
     private SavedSkin? worn; // dernier skin mis depuis le panneau
     private Skin? given;
 
-    public void Dispose() => font?.Dispose();
+    public void Dispose() => font.Dispose();
 
     public void Toggle()
     {
@@ -25,7 +25,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     public void Draw()
     {
         if (!config.SkinPanel || !Plugin.ClientState.IsLoggedIn) return;
-        font ??= Fonts.Make(20);
+        if (!Fonts.Ready(font)) return; // s'affiche d'un coup, avec la bonne police
         using var pushed = Fonts.Push(font, 20 * ImGuiHelpers.GlobalScale);
         Ui.PushStyle();
         ImGuiHelpers.ForceNextWindowMainViewport();
