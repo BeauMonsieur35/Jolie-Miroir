@@ -63,6 +63,7 @@ public sealed partial class Window : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("Jolie-Miroir###joliemiroirgrand", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
+        StayAhead();
         if (shown)
         {
             Ui.Strip();
@@ -101,6 +102,25 @@ public sealed partial class Window : IDisposable
         Ui.PopFields();
         Ui.PopStyle();
         if (!ImGui.IsAnyItemActive()) Save(); // une fois la souris relâchée
+    }
+
+    // Les éléments d'interface des plugins (icônes, barres, cadres…) passent derrière cette fenêtre.
+    // Les vraies fenêtres gardent leur ordre : celle sur laquelle on clique vient devant.
+    private static unsafe void StayAhead()
+    {
+        const ImGuiWindowFlags special = ImGuiWindowFlags.Tooltip | ImGuiWindowFlags.Popup | ImGuiWindowFlags.ChildWindow;
+        const ImGuiWindowFlags element = ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoBringToFrontOnFocus;
+        var mine = ImGuiP.GetCurrentWindow();
+        ref var windows = ref ImGui.GetCurrentContext().Windows;
+        List<ImGuiWindowPtr>? moved = null;
+        for (var i = ImGuiP.FindWindowDisplayIndex(mine) + 1; i < windows.Size; i++)
+        {
+            var other = windows[i];
+            if (other.RootWindow.Handle == other.Handle && (other.Flags & special) == 0 && (other.Flags & element) != 0) (moved ??= new()).Add(other);
+        }
+
+        if (moved == null) return;
+        foreach (var other in moved) ImGuiP.BringWindowToDisplayBehind(other, mine);
     }
 
     private void Save()

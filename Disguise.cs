@@ -208,9 +208,9 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
-    // Fait entendre une voix sur son personnage, sans la garder. clip : 0 à 13, les sons d'emote, un seul son par fichier.
-    // Pas les cris de combat : le jeu y tire une piste au hasard, parfois vide.
-    public void Listen(byte wanted, int clip)
+    // Fait entendre une voix sur son personnage, sans la garder. cry : 0 ou 1, les deux cris de combat courts ;
+    // le jeu y tire une variante au hasard, jamais vide. Les suivants (2 à 4) durent jusqu'à 8 secondes ou sont parfois muets.
+    public void Listen(byte wanted, int cry)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || player->DrawObject == null) return;
@@ -221,7 +221,7 @@ public sealed unsafe class Disguise : IDisposable
         try
         {
             player->Vfx.VoiceId = wanted != 0 ? wanted : voiceSet != 0 ? trueVoice : before;
-            heard = (FFXIVClientStructs.FFXIV.Client.Sound.SoundData*)player->Vfx.LoadCharacterSound(39 + clip, 0, 0, 1, 0, -1, 0);
+            heard = (FFXIVClientStructs.FFXIV.Client.Sound.SoundData*)player->Vfx.LoadCharacterSound(28 + cry, 0, 0, 1, 0, -1, 0);
             heardFile = heard == null ? 0 : (nint)heard->SoundResourceHandle;
             heardAt = DateTime.UtcNow;
         }

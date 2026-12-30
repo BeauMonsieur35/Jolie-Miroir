@@ -129,7 +129,7 @@ public sealed partial class Window
 
     private void DrawVoice(Choices c)
     {
-        Ui.Card("Voix", "Cris de combat et sons des emotes. Toi seule l'entends. Un clic sur un numéro choisit la voix et la fait écouter, toujours avec le même son pour bien comparer.");
+        Ui.Card("Voix", "Cris de combat et sons des emotes. Toi seule l'entends. Un clic sur un numéro choisit la voix et la fait écouter, avec un cri de combat.");
         var index = Array.IndexOf(c.Voices, config.DraftVoice);
         const int half = 6;
         for (var line = 0; line * half < c.Voices.Length; line++)
@@ -141,6 +141,7 @@ public sealed partial class Window
             {
                 config.DraftVoice = c.Voices[first + at];
                 Keep();
+                cry = 0;
                 Listen();
             }
 
@@ -149,8 +150,7 @@ public sealed partial class Window
 
         Ui.Row("##ecouter");
         Ui.FromLeft = true;
-        if (Ui.PlaceButton("Réécouter")) Listen();
-        if (Ui.PlaceButton("Autre son")) { clip = (clip + 1) % Clips.Length; Listen(); }
+        if (Ui.PlaceButton("Un autre cri")) { cry = 1 - cry; Listen(); }
         ImGui.BeginDisabled(config.DraftVoice == 0);
         if (Ui.PlaceButton("Ma vraie voix")) { config.DraftVoice = 0; Keep(); }
         ImGui.EndDisabled();
@@ -159,13 +159,11 @@ public sealed partial class Window
         Ui.EndCard();
     }
 
-    // Les sons d'emote les plus courts ; les autres durent jusqu'à 14 secondes.
-    private static readonly int[] Clips = { 0, 12, 9, 1, 6, 2, 3, 5 };
-    private int clip; // le même pour toutes les voix
+    private int cry; // cri de combat écouté : 0 ou 1
 
     private void Listen()
     {
-        var (voice, sound) = (config.DraftVoice, Clips[clip]);
+        var (voice, sound) = (config.DraftVoice, cry);
         Plugin.Framework.RunOnFrameworkThread(() => disguise.Listen(voice, sound));
     }
 
@@ -260,7 +258,7 @@ public sealed partial class Window
     {
         var skin = Draft();
         var blocked = disguise.Blocked(skin.Look);
-        Ui.Card("Mon personnage");
+        Ui.Plain("actions");
         // « Reset » n'est que sur la page des vêtements : il enlève toutes les pièces choisies.
         var space = ImGui.GetStyle().ItemSpacing.X;
         var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
