@@ -15,6 +15,7 @@ public sealed class Config : IPluginConfiguration
     public byte[]? Draft { get; set; }
     public Outfit DraftOutfit { get; set; } = new();
     public byte DraftVoice { get; set; } // 0 : la vraie
+    public Dictionary<byte, byte[]> Mixes { get; set; } = new(); // maquillages réunis, par numéro donné au jeu
     public HashSet<uint> Favorites { get; set; } = new(); // objets marqués d'une étoile
     public List<SavedSkin> Skins { get; set; } = new();
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.

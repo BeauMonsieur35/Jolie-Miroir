@@ -22,6 +22,7 @@ public sealed partial class Window : IDisposable
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
+    private readonly Mixes mixes;
     // Demandées dès le démarrage du plugin : prêtes bien avant la première ouverture.
     private readonly IFontHandle textFont = Fonts.Make(TextSize), titleFont = Fonts.Make(TitleSize, true), headFont = Fonts.Make(Ui.HeadSize, true);
     private int page;
@@ -29,7 +30,11 @@ public sealed partial class Window : IDisposable
 
     public bool IsOpen;
 
-    public Window(Config config, Disguise disguise, Preview preview, Func<ItemBook?> items) => (this.config, this.disguise, this.preview, this.items) = (config, disguise, preview, items);
+    public Window(Config config, Disguise disguise, Preview preview, Mixes mixes, Func<ItemBook?> items)
+    {
+        (this.config, this.disguise, this.preview, this.mixes, this.items) = (config, disguise, preview, mixes, items);
+        book.IsMix = mixes.Known;
+    }
 
     public void Dispose()
     {

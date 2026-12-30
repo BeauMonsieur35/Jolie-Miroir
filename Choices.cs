@@ -32,6 +32,8 @@ public sealed class ChoiceBook(ExcelModule excel, Func<string, byte[]?> read)
     private readonly Dictionary<(byte, byte), Choices> known = new();
     private uint[]? palette;
 
+    public Func<byte, bool> IsMix = _ => false; // numéro qui réunit plusieurs maquillages
+
     // Couleurs communes à toutes les races.
     public uint[] EyeColors => Colors(9 * 256); // yeux et tatouages
     public uint[] Highlights => Colors(10 * 256);
@@ -117,7 +119,7 @@ public sealed class ChoiceBook(ExcelModule excel, Func<string, byte[]?> read)
         // Le bit le plus haut est une case à cocher : petit iris, rouge à lèvres, maquillage inversé.
         look[Eye] = (byte)(look[Eye] & 0x80 | Below((byte)(look[Eye] & 0x7F), c.Eyes));
         look[Mouth] = (byte)(look[Mouth] & 0x80 | Below((byte)(look[Mouth] & 0x7F), c.Mouths));
-        look[Paint] = (byte)(look[Paint] & 0x80 | Among(c.Paints.Concat(MorePaints), (byte)(look[Paint] & 0x7F)));
+        if (!IsMix((byte)(look[Paint] & 0x7F))) look[Paint] = (byte)(look[Paint] & 0x80 | Among(c.Paints.Concat(MorePaints), (byte)(look[Paint] & 0x7F)));
         if (c.Furs.Length > 0) look[Lip] = Among(c.Furs, look[Lip]);
         else if (TonedIndex(look[Lip]) < 0) look[Lip] = 0;
         if (TonedIndex(look[25]) < 0) look[25] = 0;

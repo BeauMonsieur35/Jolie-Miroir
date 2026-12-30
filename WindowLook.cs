@@ -231,15 +231,28 @@ public sealed partial class Window
             Ui.EndCard();
         }
 
-        Ui.Card(Name(c, B.Paint, "Maquillage"));
+        var parts = mixes.Parts((byte)(draft![B.Paint] & 0x7F));
+        Ui.Card(Name(c, B.Paint, "Maquillage"), mixes.Ready ? "Clique sur plusieurs images pour les superposer, reclique pour en enlever une. La couleur est la même pour toutes." : "En superposer plusieurs demande Penumbra.");
         Colour(Name(c, 25, "Couleur du maquillage"), book.PaintColors, 25, toned: true);
         Flag("Inversé", B.Paint);
-        Icons(string.Empty, c.Paints, (byte)(draft![B.Paint] & 0x7F), v => Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | v)), 3);
+        Grid("maquillage", c.Paints, p => p.Value == 0 ? parts.Length == 0 : parts.Contains(p.Value), p => AddPaint(p.Value), 3);
         Ui.EndCard();
 
         Ui.Card("Maquillages cachés", "Présents dans les fichiers du jeu, mais jamais proposés. Selon le visage, certains peuvent mal tomber.");
-        Grid("caches", B.MorePaints, p => p.Value == (draft![B.Paint] & 0x7F), p => Set(B.Paint, (byte)(draft![B.Paint] & 0x80 | p.Value)), file: p => B.PaintFile(p.Value));
+        Grid("caches", B.MorePaints, p => parts.Contains(p.Value), p => AddPaint(p.Value), file: p => B.PaintFile(p.Value));
         Ui.EndCard();
+    }
+
+    // Ajoute ou enlève un maquillage ; 0 les enlève tous. Sans Penumbra, un seul à la fois.
+    private void AddPaint(byte value)
+    {
+        var now = (byte)(draft![B.Paint] & 0x7F);
+        var parts = mixes.Parts(now);
+        byte[] next = value == 0 ? [] : parts.Contains(value) ? parts.Where(p => p != value).ToArray() : mixes.Ready ? [.. parts, value] : [value];
+        if (!mixes.Ready && next.Length > 1) next = [value];
+        // Les numéros des skins enregistrés et de ce qui est affiché ne sont pas repris.
+        var used = config.Skins.Where(s => Look.Check(s.Look)).Select(s => s.Look[B.Paint]).Append(now).Append(disguise.Wanted?.Look.Bytes[B.Paint] ?? 0).Select(p => (byte)(p & 0x7F));
+        if (mixes.Value(next, used) is { } number) Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | number));
     }
 
     private void DrawActions()

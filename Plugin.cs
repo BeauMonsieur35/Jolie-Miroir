@@ -25,6 +25,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
+    private readonly Mixes mixes;
     private readonly Window window;
     private readonly SkinPanel panel;
     private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
@@ -44,7 +45,9 @@ public sealed class Plugin : IDalamudPlugin
 
         disguise = new Disguise(Items);
         preview = new Preview(Items);
-        window = new Window(config, disguise, preview, Items);
+        mixes = new Mixes(config);
+        Framework.Update += Mix;
+        window = new Window(config, disguise, preview, mixes, Items);
         panel = new SkinPanel(config, disguise, window);
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
@@ -62,8 +65,10 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         PluginInterface.UiBuilder.OpenConfigUi -= Open;
         Commands.RemoveHandler(Command);
+        Framework.Update -= Mix;
         Framework.RunOnFrameworkThread(preview.Dispose).Wait(2000);
         disguise.Dispose();
+        Framework.RunOnFrameworkThread(mixes.Dispose).Wait(2000);
         window.Dispose();
         panel.Dispose();
     }
@@ -73,6 +78,8 @@ public sealed class Plugin : IDalamudPlugin
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Backdrop => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
 
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
+
+    private void Mix(IFramework framework) => mixes.Tick();
 
     private void Open() => window.IsOpen = true;
 
