@@ -27,7 +27,7 @@ public sealed partial class Window
         var who = (Character*)address;
         var npc = IsNpc(address);
         var look = new Look(who->DrawData.CustomizeData).Bytes; // sans correction : les PNJ ont des visages et des coiffures à eux
-        var outfit = new Outfit { Npc = npc, Weapons = worn?.Copy().Weapons ?? new() };
+        var outfit = new Outfit { Npc = npc, Weapons = worn?.Copy().Weapons ?? new(), Size = npc ? Size.Of(who) : 1 };
         CopyGear(all, ref who->DrawData, outfit, npc);
         CopyArms(all, ref who->DrawData, outfit, npc);
         var voice = who->Vfx.VoiceId;
@@ -105,13 +105,14 @@ public sealed partial class Window
             if (forms.Count > 0) copy.Name = Named(copy.Name, EraOf(copy, forms));
             kept = Put(copy);
         }
+        else kept.Outfit.Size = copy.Outfit.Size;
 
         if (items() is { } all)
             foreach (var form in forms)
             {
                 var key = NpcPast.Key(form.Look, form.Gear);
                 if (key == mine || known.ContainsKey(key)) continue;
-                var outfit = new Outfit { Npc = true, HatHidden = false, VisorUp = form.VisorUp };
+                var outfit = new Outfit { Npc = true, HatHidden = false, VisorUp = form.VisorUp, Size = form.Size };
                 PutGear(all, form.Gear, outfit, true);
                 outfit.Gear[ItemBook.Face] = new Piece { Item = 0 };
                 PutArms(all, [form.Main, form.Off], outfit, true);
@@ -153,6 +154,26 @@ public sealed partial class Window
             Plugin.PluginInterface.SavePluginConfig(config);
         }
         catch (Exception e) { Plugin.Log.Error(e, "Extensions des PNJ non retrouvées"); }
+    }
+
+    // PNJ copiés avant que leur taille soit retenue : elle vient des fiches du jeu, une seule fois.
+    private void GiveSizes()
+    {
+        if (config.NpcSizes) return;
+        try
+        {
+            var npcs = config.Skins.Concat(config.Worn.Values).Where(s => s.Outfit.Npc && Look.Check(s.Look)).ToList();
+            if (config.DraftOutfit.Npc && Look.Check(config.Draft)) npcs.Add(new SavedSkin { Look = config.Draft!, Outfit = config.DraftOutfit });
+            if (npcs.Count > 0)
+            {
+                var sizes = NpcPast.Sizes(Plugin.DataManager, npcs.Select(n => (n.Look, Key(n))).ToList());
+                for (var i = 0; i < npcs.Count; i++) npcs[i].Outfit.Size = sizes[i];
+            }
+
+            config.NpcSizes = true;
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+        catch (Exception e) { Plugin.Log.Error(e, "Tailles des PNJ non retrouvées"); }
     }
 
     // Range une copie dans les listes, sous un nom libre. Rend ce qui est enregistré, ou ce qui l'était déjà.

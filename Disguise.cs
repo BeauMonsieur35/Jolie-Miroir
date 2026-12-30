@@ -58,6 +58,7 @@ public sealed unsafe partial class Disguise : IDisposable
             KeepVoice(0);
             KeepVisor(null);
             KeepFace(null);
+            KeepSize(1);
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -173,6 +174,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
         Loan = null;
+        sized = 1;
         (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
         Status = "Vraie apparence.";
     }
@@ -367,6 +369,7 @@ public sealed unsafe partial class Disguise : IDisposable
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
+        KeepSize(Wanted?.Outfit.Size ?? 1);
         KeepSheet();
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }

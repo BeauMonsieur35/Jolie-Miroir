@@ -38,6 +38,7 @@ public sealed partial class Window : IDisposable
         book.IsMix = mixes.Known;
         GiveVoices();
         GiveEras();
+        GiveSizes();
     }
 
     public void Dispose()

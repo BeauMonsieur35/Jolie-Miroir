@@ -1,4 +1,5 @@
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
@@ -85,6 +86,7 @@ public sealed unsafe partial class Disguise
             return;
         }
 
+        if (SheetSkin is { } shown) Size.Put((GameObject*)body, MathF.Min(shown.Outfit.Size, Size.MostShown));
         if (SheetSkin is not { } skin || view->CharacterDataCopied || view->CharacterLoaded) return;
         var drawing = (CharacterBase*)body->DrawObject;
         if (drawing->GetModelType() != CharacterBase.ModelType.Human || drawing->HasModelInSlotLoaded != 0 || drawing->HasModelFilesInSlotLoaded != 0) return;

@@ -203,6 +203,7 @@ public sealed unsafe class Preview : IDisposable
 
     // Pose pour une photo : tête de face, ou tout le corps pour une tenue. La vue d'avant est rendue ensuite.
     private bool posing;
+    private float size = 1; // taille du PNJ montré
     private (float Height, Vector2 Pan, float Yaw, Focus Focus, bool Follow, (float, Vector2)? Goal) before;
 
     public void StartPose(bool whole)
@@ -305,6 +306,9 @@ public sealed unsafe class Preview : IDisposable
                 else pending = true;
             }
 
+            if (!pending) size = MathF.Min(skin.Outfit.Size, Size.MostShown);
+            // Photo : tout le monde à la même taille, pour garder le même cadrage.
+            if (Shown) Size.Put((FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)view->GetCharacter(), posing ? 1 : size);
             if (view != null) view->Render(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->FrameCounter);
             if (Shown && !placed)
             {

@@ -4,7 +4,7 @@ using Lumina.Excel.Sheets;
 namespace JolieMiroir;
 
 // Une version d'un PNJ : son apparence, ses pièces et ses armes au format du jeu.
-public sealed record NpcForm(string Era, byte[] Look, ulong[] Gear, ulong Main, ulong Off, bool VisorUp);
+public sealed record NpcForm(string Era, byte[] Look, ulong[] Gear, ulong Main, ulong Off, bool VisorUp, float Size);
 
 // Toutes les tenues qu'un PNJ a portées, lues dans les fiches du jeu.
 public static class NpcPast
@@ -43,6 +43,29 @@ public static class NpcPast
     // Ce qui se voit : le visage, la coiffure et les cinq grandes pièces.
     public static string Key(byte[] look, IReadOnlyList<ulong> gear) => $"{look[5]} {look[6]} {string.Join(' ', gear.Take(5).Select(g => g & 0xFFFFFF))}";
 
+    // Taille de chaque PNJ, d'après la fiche qui lui ressemble : même tenue, sinon même apparence. Sans fiche : normale.
+    public static float[] Sizes(IDataManager data, IReadOnlyList<(byte[] Look, string Key)> wanted)
+    {
+        var (dressed, alike) = (wanted.Select(_ => new List<float>()).ToArray(), wanted.Select(_ => new List<float>()).ToArray());
+        var faces = wanted.Select(w => (w.Look[4], w.Look[1], w.Look[5])).ToHashSet();
+        foreach (var npc in data.GetExcelSheet<ENpcBase>())
+        {
+            if (!faces.Contains(((byte)npc.Tribe.RowId, npc.Gender, npc.Face)) || Read(npc, npc.RowId) is not { } form) continue;
+            var key = Key(form.Look, form.Gear);
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                var look = wanted[i].Look;
+                if (look[4] != form.Look[4] || look[1] != form.Look[1]) continue;
+                if (wanted[i].Key == key) dressed[i].Add(form.Size);
+                if (look.AsSpan().SequenceEqual(form.Look)) alike[i].Add(form.Size);
+            }
+        }
+
+        return dressed.Select((sizes, i) => Most(sizes) ?? Most(alike[i]) ?? 1).ToArray();
+
+        static float? Most(List<float> sizes) => sizes.Count == 0 ? null : sizes.GroupBy(s => s).MaxBy(g => g.Count())!.Key;
+    }
+
     private static NpcForm? Read(ENpcBase npc, uint id)
     {
         if (npc.ModelChara.RowId != 0 || npc.Race.RowId is 0 or > 8 || npc.Tribe.RowId is 0 or > 16) return null;
@@ -70,7 +93,7 @@ public static class NpcPast
         if (gear[1] == 0) return null; // fiche sans tenue
         var era = Starts.Count(s => id >= s);
         return new NpcForm(Eras[era], look, gear, Arm(npc.ModelMainHand, set?.ModelMainHand, npc.DyeMainHand.RowId, npc.Dye2MainHand.RowId),
-            Arm(npc.ModelOffHand, set?.ModelOffHand, npc.DyeOffHand.RowId, npc.Dye2OffHand.RowId), npc.Visor);
+            Arm(npc.ModelOffHand, set?.ModelOffHand, npc.DyeOffHand.RowId, npc.Dye2OffHand.RowId), npc.Visor, Size.Sane(npc.Scale));
 
         static ulong Piece(uint own, uint? other, uint dye1, uint dye2)
         {

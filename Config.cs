@@ -103,6 +103,7 @@ public sealed class Config : IPluginConfiguration
     // Les PNJ, chacun avec toutes ses tenues.
     public List<List<SavedSkin>> Npcs() => Skins.Where(s => s.Part == Part.Npc && JolieMiroir.Look.Check(s.Look)).GroupBy(s => s.Who()).Select(g => g.ToList()).ToList();
     public bool NpcEras { get; set; } // les PNJ copiés avant la 0.1.36 ont reçu leur extension
+    public bool NpcSizes { get; set; } // ceux copiés avant la 0.1.37 ont reçu leur taille
 
     public void Rename(SavedSkin skin, string name)
     {
