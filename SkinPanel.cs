@@ -185,7 +185,9 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         // Une autre apparence a été mise depuis : plus rien à enregistrer.
         if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
         var called = last.Look.Name;
-        if (!Ui.GoldButton($"Enregistrer « {(called.Length > 16 ? called[..15].Trim() + "…" : called)} »###enregistrercopie")) return;
+        var pressed = Ui.GoldButton($"Enregistrer « {(called.Length > 16 ? called[..15].Trim() + "…" : called)} »###enregistrercopie");
+        if (last.Part == Part.Npc && ImGui.IsItemHovered()) ImGui.SetTooltip("Range aussi ses autres tenues, avec leur extension (ARR, HW, SB…).");
+        if (!pressed) return;
         var kept = window.Store(last.Look, last.Part);
         clicked[last.Part] = kept;
         if (last.Part == Part.Both)

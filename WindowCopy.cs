@@ -51,41 +51,92 @@ public sealed partial class Window
     // Vêtements, lunettes, chapeau et visière. exact : le modèle tel quel, même quand un objet de joueur lui ressemble (il pourrait cacher d'autres pièces).
     private static void CopyGear(ItemBook all, ref DrawDataContainer from, Outfit to, bool exact)
     {
+        var models = new ulong[ItemBook.Face];
+        for (var slot = 0; slot < models.Length; slot++) models[slot] = from.EquipmentModelIds[slot].Value;
+        PutGear(all, models, to, exact);
+        to.Gear[ItemBook.Face] = new Piece { Item = ItemBook.FaceId(from.GlassesIds[0]) };
+        (to.HatHidden, to.VisorUp) = (from.IsHatHidden, from.IsVisorToggled);
+    }
+
+    private static void PutGear(ItemBook all, ulong[] models, Outfit to, bool exact)
+    {
         for (var slot = 0; slot < ItemBook.Face; slot++)
         {
-            var model = from.EquipmentModelIds[slot].Value;
+            var model = models[slot];
             var known = all.Worn(slot, model);
             if ((model & 0xFFFFFF) == 0) to.Gear[slot] = new Piece { Item = 0 };
             else if (known == null && slot == ItemBook.Hands && (model & 0xFFFF) is >= 8800 and < 8900) to.Gear.Remove(slot); // armes de moine portées en gants
             else to.Gear[slot] = new Piece { Item = known?.Id, Model = exact || known == null ? model & 0xFFFFFF : null, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32), Copied = 3 };
         }
-
-        to.Gear[ItemBook.Face] = new Piece { Item = ItemBook.FaceId(from.GlassesIds[0]) };
-        (to.HatHidden, to.VisorUp) = (from.IsHatHidden, from.IsVisorToggled);
     }
 
     // Rangées par type d'arme : elles ne se montrent qu'avec un job qui sait les tenir.
-    private static void CopyArms(ItemBook all, ref DrawDataContainer from, Outfit to, bool exact)
+    private static void CopyArms(ItemBook all, ref DrawDataContainer from, Outfit to, bool exact) => PutArms(all, [from.WeaponData[0].ModelId.Value, from.WeaponData[1].ModelId.Value], to, exact);
+
+    private static void PutArms(ItemBook all, ulong[] hands, Outfit to, bool exact)
     {
         const ulong mask = 0xFFFFFFFFFFFF;
-        var main = all.Weapon(from.WeaponData[0].ModelId.Value);
-        var mainKind = main?.Category ?? all.KindOf(from.WeaponData[0].ModelId.Value);
+        var main = all.Weapon(hands[0]);
+        var mainKind = main?.Category ?? all.KindOf(hands[0]);
         for (var hand = 0; hand < 2; hand++)
         {
-            var model = from.WeaponData[hand].ModelId.Value;
+            var model = hands[hand];
             var arm = all.Weapon(model);
             if ((model & mask) == 0 || (arm?.Category ?? all.KindOf(model)) is not { } kind) continue;
             if (hand == 1 && (kind == mainKind || arm is { TwoHands: true })) continue; // seconde moitié d'une arme à deux mains
             var piece = new Piece { Item = arm?.Id, Dye1 = (byte)(model >> 48), Dye2 = (byte)(model >> 56), Copied = 3 };
             // Les armes de moine passent toujours par l'objet : leurs gants en dépendent.
-            if (arm == null || exact && !arm.IsGloves) (piece.Model, piece.Off) = (model & mask, hand == 0 ? from.WeaponData[1].ModelId.Value & mask : null);
+            if (arm == null || exact && !arm.IsGloves) (piece.Model, piece.Off) = (model & mask, hand == 0 ? hands[1] & mask : null);
             to.Weapons[kind] = piece;
+        }
+    }
+
+    // Range un PNJ avec toutes les tenues qu'il a portées, une par ligne, avec leur extension. Celles déjà rangées ne se répètent pas.
+    private SavedSkin StoreNpc(SavedSkin copy)
+    {
+        var forms = new List<NpcForm>();
+        try { forms = NpcPast.Of(Plugin.DataManager, copy.Name, copy.Look); }
+        catch (Exception e) { Plugin.Log.Error(e, "Anciennes tenues du PNJ non lues"); }
+
+        var (mine, called) = (Key(copy), copy.Name);
+        var known = config.Skins.Where(s => s.Part == Part.Npc).GroupBy(Key).ToDictionary(g => g.Key, g => g.First());
+        if (!known.TryGetValue(mine, out var kept))
+        {
+            if (forms.Find(f => NpcPast.Key(f.Look, f.Gear) == mine) is { } now) copy.Name = Named(copy.Name, now.Era);
+            kept = Put(copy);
+        }
+
+        if (items() is { } all)
+            foreach (var form in forms)
+            {
+                var key = NpcPast.Key(form.Look, form.Gear);
+                if (key == mine || known.ContainsKey(key)) continue;
+                var outfit = new Outfit { Npc = true, HatHidden = false, VisorUp = form.VisorUp };
+                PutGear(all, form.Gear, outfit, true);
+                outfit.Gear[ItemBook.Face] = new Piece { Item = 0 };
+                PutArms(all, [form.Main, form.Off], outfit, true);
+                Put(new SavedSkin { Name = Named(called, form.Era), Part = Part.Npc, Look = form.Look, Outfit = outfit, Voice = NpcVoice(form.Look, copy.Voice) });
+            }
+
+        Plugin.PluginInterface.SavePluginConfig(config);
+        return kept;
+
+        static string Named(string name, string era) => $"{(name.Length > 18 ? name[..18].Trim() : name)} ({era})";
+        static string Key(SavedSkin skin) => NpcPast.Key(skin.Look, Enumerable.Range(0, 5).Select(slot => skin.Outfit.Gear.GetValueOrDefault(slot)?.Model ?? 0).ToArray());
+        SavedSkin Put(SavedSkin made)
+        {
+            var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
+            made.Name = name;
+            for (var n = 2; Taken(Part.Npc, made.Name) != null; n++) made.Name = $"{name} {n}";
+            config.Add(made);
+            return made;
         }
     }
 
     // Range une copie dans les listes, sous un nom libre. Rend ce qui est enregistré, ou ce qui l'était déjà.
     public SavedSkin Store(SavedSkin copy, Part part)
     {
+        if (part == Part.Npc) return StoreNpc(copy);
         var made = part == copy.Part ? copy : copy.Only(part);
         if (config.Skins.Find(made.Same) is { } twin) return twin;
         var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
