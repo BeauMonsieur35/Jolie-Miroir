@@ -11,6 +11,16 @@ public sealed unsafe partial class Disguise
 {
     private const uint SheetReady = 6;
     private bool sheetOld; // il montre encore l'apparence d'avant
+    private bool sheetReal;
+
+    // La fenêtre montre le vrai personnage, même si un skin est en place. En jeu, rien ne change.
+    public bool SheetReal
+    {
+        get => sheetReal;
+        set { if (sheetReal != value) (sheetReal, sheetOld) = (value, true); }
+    }
+
+    private Skin? SheetSkin => sheetReal ? null : Wanted;
     private readonly FaceTry sheetFace = new();
 
     private static CharaView* Sheet()
@@ -50,7 +60,7 @@ public sealed unsafe partial class Disguise
     // Ceux du skin, sinon un grand personnage serait coupé quand le vrai est un Lalafell.
     private void Frame(CharaView* view, Character* body)
     {
-        var look = Wanted?.Look.Data ?? body->DrawData.CustomizeData;
+        var look = SheetSkin?.Look.Data ?? body->DrawData.CustomizeData;
         var at = look.Tribe * 2 + look.Sex;
         if (at >= Zooms.Length || view->ZoomRatio == Zooms[at]) return;
         view->ZoomRatio = Zooms[at];
@@ -75,7 +85,7 @@ public sealed unsafe partial class Disguise
             return;
         }
 
-        if (Wanted is not { } skin || view->CharacterDataCopied || view->CharacterLoaded) return;
+        if (SheetSkin is not { } skin || view->CharacterDataCopied || view->CharacterLoaded) return;
         var drawing = (CharacterBase*)body->DrawObject;
         if (drawing->GetModelType() != CharacterBase.ModelType.Human || drawing->HasModelInSlotLoaded != 0 || drawing->HasModelFilesInSlotLoaded != 0) return;
         var human = (Human*)drawing;

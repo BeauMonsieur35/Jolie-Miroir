@@ -7,18 +7,20 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace JolieMiroir;
 
-// « Métamorphosé ! », en haut à gauche de l'aperçu de la fenêtre « Personnage » du jeu, tant qu'un skin est en place. Un clic le retire.
-internal sealed unsafe class SheetLabel(Disguise disguise) : IDisposable
+// « Métamorphosé ! », en haut à gauche de l'aperçu de la fenêtre « Personnage » du jeu, tant qu'un skin est en place.
+// Un clic échange le skin et le vrai personnage dans cette fenêtre seulement : en jeu, rien ne change.
+internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDisposable
 {
     private const string Words = "Métamorphosé !";
-    private const float Size = 18;
+    private const float Size = 14;
     private readonly IFontHandle font = Fonts.Make(Size, true);
 
     public void Dispose() => font.Dispose();
 
     public void Draw()
     {
-        if (disguise.Wanted == null || !Fonts.Ready(font)) return;
+        disguise.SheetReal = config.SheetLabel && !config.SheetSkin; // sans le texte, on ne pourrait plus revenir au skin
+        if (!config.SheetLabel || disguise.Wanted == null || !Fonts.Ready(font)) return;
         var sheet = (AddonCharacter*)MapButton.Find("Character");
         if (sheet == null || !sheet->IsVisible || sheet->RootNode == null || sheet->Scale <= 0) return;
         var preview = sheet->PreviewController.Component;
@@ -35,8 +37,9 @@ internal sealed unsafe class SheetLabel(Disguise disguise) : IDisposable
         at += ImGui.GetMainViewport().Pos;
         at = new Vector2(MathF.Round(at.X), MathF.Round(at.Y));
         ImGuiHelpers.ForceNextWindowMainViewport();
-        ImGui.SetNextWindowPos(at);
-        ImGui.SetNextWindowSize(size + new Vector2(2));
+        var room = new Vector2(MathF.Ceiling(2 * scale)); // place du contour
+        ImGui.SetNextWindowPos(at - room);
+        ImGui.SetNextWindowSize(size + room * 2);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
@@ -44,19 +47,24 @@ internal sealed unsafe class SheetLabel(Disguise disguise) : IDisposable
         var over = false;
         if (ImGui.Begin("##joliemiroirmetamorphose", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoBringToFrontOnFocus))
         {
-            pressed = ImGui.InvisibleButton("##retirer", size);
+            pressed = ImGui.InvisibleButton("##echanger", size + room * 2);
             over = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
-            draw.AddText(ImGui.GetFont(), high, at + new Vector2(1), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.9f)), Words);
-            draw.AddText(ImGui.GetFont(), high, at, ImGui.GetColorU32(over ? Vector4.One : Ui.Gold), Words);
+            var edge = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
+            var thick = MathF.Max(1, MathF.Round(scale));
+            for (var x = -1; x <= 1; x++)
+                for (var y = -1; y <= 1; y++)
+                    if (x != 0 || y != 0) draw.AddText(ImGui.GetFont(), high, at + new Vector2(x, y) * thick, edge, Words);
+            draw.AddText(ImGui.GetFont(), high, at, ImGui.GetColorU32(over ? Vector4.One : config.SheetSkin ? Ui.Gold : Ui.Muted), Words);
         }
 
         ImGui.End();
         ImGui.PopStyleVar(3);
 
-        var why = over || pressed ? disguise.Blocked(null) : null;
-        if (over) ImGui.SetTooltip(why ?? "Clic : retirer le skin");
-        if (pressed && why == null) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
+        if (over) ImGui.SetTooltip((config.SheetSkin ? "Clic : voir ton vrai personnage" : "Clic : voir le skin") + "\nSeulement dans cette fenêtre : en jeu, rien ne change.");
+        if (!pressed) return;
+        config.SheetSkin = !config.SheetSkin;
+        Plugin.PluginInterface.SavePluginConfig(config);
     }
 
     // Un autre onglet peut cacher l'aperçu en cachant seulement ce qui le contient.

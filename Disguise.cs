@@ -464,12 +464,14 @@ public sealed unsafe partial class Disguise : IDisposable
         var mine = IsMine(customize);
         var sheet = SheetBody() is var other && other != null && other->DrawObject == null && IsSheet(customize, other);
         if (!mine && !sheet) return create.Original(model, customize, equipment, unknown);
+        // Un vrai personnage de taille 50 est pareil dans la fenêtre : c'est elle, sauf si on attend son redessin.
+        if (mine && hidden != 0) sheet = false;
         if (mine) drawn = true;
-        if (Wanted is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
+        if ((sheet ? SheetSkin : Wanted) is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
 
         // Copie : le jeu garde ses propres données intactes.
         var changed = skin.Look.Data;
-        if (!mine) changed.Data[HeightAt] = SheetHeight;
+        if (sheet) changed.Data[HeightAt] = SheetHeight;
         if (equipment == null) return create.Original(model, &changed, equipment, unknown);
         var before = stackalloc ulong[Slots];
         Dress(equipment, before, skin);
@@ -480,10 +482,10 @@ public sealed unsafe partial class Disguise : IDisposable
     // Changement de tenue : le jeu redonne la vraie race au dessin ; sans remplacement, il le referait à chaque fois.
     private bool OnUpdate(Human* human, Human.DrawData* data, bool skipEquipment)
     {
-        if (Wanted is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
+        var sheet = human != null && SheetBody() is var body && body != null && (nint)body->DrawObject == (nint)human;
+        if ((sheet ? SheetSkin : Wanted) is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
             return update.Original(human, data, skipEquipment);
-        var mine = IsMine((CustomizeData*)data);
-        if (!mine && !(SheetBody() is var body && body != null && (nint)body->DrawObject == (nint)human && IsSheet((CustomizeData*)data, body)))
+        if (sheet ? !IsSheet((CustomizeData*)data, SheetBody()) : !IsMine((CustomizeData*)data))
             return update.Original(human, data, skipEquipment);
 
         var real = *(CustomizeData*)data;
@@ -491,7 +493,7 @@ public sealed unsafe partial class Disguise : IDisposable
         var before = stackalloc ulong[Slots];
         Dress(equipment, before, skin);
         *(CustomizeData*)data = skin.Look.Data;
-        if (!mine) ((CustomizeData*)data)->Data[HeightAt] = SheetHeight;
+        if (sheet) ((CustomizeData*)data)->Data[HeightAt] = SheetHeight;
         var face = data->Glasses[0];
         if (FaceModel(ItemBook.FaceOf(skin.Outfit)) is { } other) data->Glasses[0].Value = other;
         try { return update.Original(human, data, skipEquipment); }
@@ -507,13 +509,12 @@ public sealed unsafe partial class Disguise : IDisposable
     private bool OnDress(CharacterBase* body, uint slot, EquipmentModelId* model)
     {
         var player = Control.GetLocalPlayer();
-        if (Wanted is not { } skin || model == null || slot >= Slots || player == null || body == null || !Mine() || hidden != 0 || items() is not { } book)
+        var sheet = SheetBody() is var other && other != null && body != null && (nint)other->DrawObject == (nint)body;
+        if ((sheet ? SheetSkin : Wanted) is not { } skin || model == null || slot >= Slots || player == null || body == null || !sheet && (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
             return dress!.Original(body, slot, model);
         var shown = *model;
         shown.Value = Shown(book, (int)slot, model->Value, skin);
         return dress!.Original(body, slot, &shown);
-
-        bool Mine() => (nint)player->DrawObject == (nint)body || SheetBody() is var other && other != null && (nint)other->DrawObject == (nint)body;
     }
 
     // Armes : le jeu charge d'abord la vraie, puis on ne remplace que le dessin (skipGameObject à 1).
@@ -524,6 +525,7 @@ public sealed unsafe partial class Disguise : IDisposable
         if (Wanted is not { } skin || player == null || weapon.Value == 0 || items() is not { } book) return;
         var copy = container != &player->DrawData;
         var sheet = copy && SheetBody() is var other && other != null && container == &other->DrawData;
+        if (sheet && SheetSkin == null) return;
         if (copy && (slot > Slot.OffHand || !sheet && (!IsCopy(container, player) || weapon.Value != player->DrawData.Weapon(slot).ModelId.Value))) return;
         var main = copy && !sheet ? player->DrawData.Weapon(Slot.MainHand).ModelId.Value : slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
         if (!copy && slot == Slot.MainHand && skin.Outfit.Weapons.Count > 0) glovesLater = true;
@@ -559,7 +561,7 @@ public sealed unsafe partial class Disguise : IDisposable
         for (var i = CopyStart; i < CopyEnd; i++)
         {
             var thing = manager->Objects.IndexSorted[i].Value;
-            if (thing == null || thing->DrawObject == null || !thing->IsCharacter()) continue;
+            if (thing == null || thing->DrawObject == null || !thing->IsCharacter() || (nint)thing == (nint)SheetBody()) continue;
             var parts = &((Character*)thing)->DrawData;
             if (!IsCopy(parts, player)) continue;
             any = true;

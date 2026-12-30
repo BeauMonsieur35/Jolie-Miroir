@@ -105,6 +105,8 @@ public sealed class Config : IPluginConfiguration
     public bool PanelArms { get; set; } // ou celle des armes favorites
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
+    public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
+    public bool SheetSkin { get; set; } = true; // cette fenêtre montre le skin ; faux : le vrai personnage
     public bool ShowSurpriseButton { get; set; } = true; // en bas à droite du panneau des skins
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
     public bool AutoSkins { get; set; }

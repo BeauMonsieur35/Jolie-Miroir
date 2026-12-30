@@ -84,7 +84,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += keep.Tick; // avant auto : il attend que le skin soit remis
         Framework.Update += auto.Tick;
         panel = new SkinPanel(config, disguise, window);
-        label = new SheetLabel(disguise);
+        label = new SheetLabel(config, disguise);
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
             if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();

@@ -248,6 +248,9 @@ public sealed partial class Window : IDisposable
         var gift = config.ShowSurpriseButton;
         if (Ui.Card("Bouton Surprise", ref gift, "La baguette magique, en bas à droite de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
+        var label = config.SheetLabel;
+        if (Ui.Card("Fenêtre Personnage", ref label, "« Métamorphosé ! » dans la fenêtre Personnage du jeu : un clic y montre ton vrai personnage ou le skin. En jeu, rien ne change.")) { config.SheetLabel = label; touched = true; }
+        Ui.EndCard();
         Ui.Join();
     }
 }
