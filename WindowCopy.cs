@@ -102,7 +102,7 @@ public sealed partial class Window
         var known = config.Skins.Where(s => s.Part == Part.Npc).GroupBy(Key).ToDictionary(g => g.Key, g => g.First());
         if (!known.TryGetValue(mine, out var kept))
         {
-            if (forms.Find(f => NpcPast.Key(f.Look, f.Gear) == mine) is { } now) copy.Name = Named(copy.Name, now.Era);
+            if (forms.Count > 0) copy.Name = Named(copy.Name, EraOf(copy, forms));
             kept = Put(copy);
         }
 
@@ -121,8 +121,6 @@ public sealed partial class Window
         Plugin.PluginInterface.SavePluginConfig(config);
         return kept;
 
-        static string Named(string name, string era) => $"{(name.Length > 18 ? name[..18].Trim() : name)} ({era})";
-        static string Key(SavedSkin skin) => NpcPast.Key(skin.Look, Enumerable.Range(0, 5).Select(slot => skin.Outfit.Gear.GetValueOrDefault(slot)?.Model ?? 0).ToArray());
         SavedSkin Put(SavedSkin made)
         {
             var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
@@ -131,6 +129,30 @@ public sealed partial class Window
             config.Add(made);
             return made;
         }
+    }
+
+    private static string Named(string name, string era) => $"{(name.Length > 18 ? name[..18].Trim() : name)} ({era})";
+    private static string Key(SavedSkin skin) => NpcPast.Key(skin.Look, Enumerable.Range(0, 5).Select(slot => skin.Outfit.Gear.GetValueOrDefault(slot)?.Model ?? 0).ToArray());
+    private static string EraOf(SavedSkin skin, List<NpcForm> forms) => forms.Find(f => NpcPast.Key(f.Look, f.Gear) == Key(skin))?.Era ?? "Autre";
+
+    // PNJ copiés sans extension dans leur nom : ils la reçoivent, une seule fois, pour rejoindre leurs autres tenues.
+    private void GiveEras()
+    {
+        if (config.NpcEras) return;
+        try
+        {
+            foreach (var npc in config.Skins.Where(s => s.Part == Part.Npc && Look.Check(s.Look) && s.Who() == s.Name).ToList())
+            {
+                if (NpcPast.Of(Plugin.DataManager, npc.Name, npc.Look) is not { Count: > 0 } forms) continue;
+                var name = Named(npc.Name, EraOf(npc, forms));
+                npc.Name = name;
+                for (var n = 2; config.Skins.Exists(s => s != npc && s.Part == Part.Npc && s.Name == npc.Name); n++) npc.Name = $"{name} {n}";
+            }
+
+            config.NpcEras = true;
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+        catch (Exception e) { Plugin.Log.Error(e, "Extensions des PNJ non retrouvées"); }
     }
 
     // Range une copie dans les listes, sous un nom libre. Rend ce qui est enregistré, ou ce qui l'était déjà.

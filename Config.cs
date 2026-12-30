@@ -100,6 +100,10 @@ public sealed class Config : IPluginConfiguration
         return gone;
     }
 
+    // Les PNJ, chacun avec toutes ses tenues.
+    public List<List<SavedSkin>> Npcs() => Skins.Where(s => s.Part == Part.Npc && JolieMiroir.Look.Check(s.Look)).GroupBy(s => s.Who()).Select(g => g.ToList()).ToList();
+    public bool NpcEras { get; set; } // les PNJ copiés avant la 0.1.36 ont reçu leur extension
+
     public void Rename(SavedSkin skin, string name)
     {
         foreach (var one in Skins.Where(s => s.With(skin)).ToList()) one.Name = name;
@@ -165,6 +169,11 @@ public sealed class SavedSkin
     public Part Part { get; set; }
     public string Group { get; set; } = string.Empty; // le même pour un skin, son personnage et sa tenue ; vide : seul
     public bool With(SavedSkin other) => this == other || Group.Length > 0 && Group == other.Group;
+
+    // PNJ : son nom sans l'extension de sa tenue, et cette extension. « Autre » : tenue d'une seule scène.
+    public string Who() => Dated.Match(Name) is { Success: true } m ? m.Groups[1].Value : Name;
+    public string Version() => Dated.Match(Name) is { Success: true } m ? m.Groups[2].Value + m.Groups[3].Value : "Autre";
+    private static readonly System.Text.RegularExpressions.Regex Dated = new(@"^(.*?) \((ARR|HW|SB|ShB|EW|DT|Autre)\)( \d+)?$");
 
     // Le personnage seul (photo sans coiffe) ou la tenue seule (l'apparence du moment sert de mannequin), relié à l'original.
     public SavedSkin Only(Part part) => new()

@@ -724,7 +724,8 @@ public sealed partial class Window
         // Contour vert : celui que montre l'aperçu, survolé ou, sans survol, pareil aux réglages en cours.
         var current = part == Part.Both ? Saved(string.Empty) : Saved(string.Empty).Only(part);
         var seenNow = lastPointed ?? config.Skins.Find(current.Same);
-        for (var i = 0; i < config.Skins.Count; i++)
+        if (part == Part.Npc) DrawNpcs(seenNow, config.Skins.Find(current.Same));
+        else for (var i = 0; i < config.Skins.Count; i++)
         {
             var skin = config.Skins[i];
             if (skin.Part != part) continue;
@@ -738,9 +739,9 @@ public sealed partial class Window
             var name = skin.Name;
             if (ImGui.InputText("##renommer", ref name, 30)) { config.Rename(skin, name); touched = true; }
             if (ImGui.Button("Charger")) Load(skin, part);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", Part.Npc => "Montre ce PNJ dans les réglages. Il ne se modifie pas.", _ => "Remet ce skin dans les réglages, pour le modifier." });
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", _ => "Remet ce skin dans les réglages, pour le modifier." });
             ImGui.SameLine();
-            var kept = Locked || part == Part.Npc;
+            var kept = Locked;
             ImGui.BeginDisabled(kept);
             if (ImGui.Button("Remplacer")) { config.Replace(skin, Saved(skin.Name)).ForEach(DropPhoto); touched = true; }
             ImGui.EndDisabled();

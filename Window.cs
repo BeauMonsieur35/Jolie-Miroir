@@ -37,6 +37,7 @@ public sealed partial class Window : IDisposable
         (this.config, this.disguise, this.preview, this.mixes, this.sparkle, this.items) = (config, disguise, preview, mixes, sparkle, items);
         book.IsMix = mixes.Known;
         GiveVoices();
+        GiveEras();
     }
 
     public void Dispose()
