@@ -133,7 +133,10 @@ public sealed class Config : IPluginConfiguration
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
-    public bool ShowTimer { get; set; } = true; // temps restant d'un skin temporaire, près des effets divers du jeu
+    public bool ShowTimer { get; set; } = true; // skin en cours : temps restant, ou infini
+    public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu
+    public int TimerSize { get; set; } // largeur ; 0 : celle des effets du jeu, au premier affichage
+    public bool TimerLocked { get; set; }
     public bool FrameScenes { get; set; } // essai : cinématiques cadrées pour la race du skin
     public bool SheetSkin { get; set; } = true; // cette fenêtre montre le skin ; faux : le vrai personnage
     public int CopyMinutes { get; set; } = 15; // durée d'une copie de la cible, avant le retour au skin d'avant ; 0 : sans limite

@@ -89,7 +89,7 @@ public sealed partial class Window
         // Des réglages pas encore appliqués restent récupérables, avant ce qui était porté.
         if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
         var minutes = config.SurpriseMinutes;
-        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null); else disguise.Set(skin); });
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null); else { disguise.Set(skin); disguise.Lucky = skin; } });
         return null;
     }
 

@@ -7,13 +7,14 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace JolieMiroir;
 
-// Skin temporaire (copie ou surprise) : une icône et son temps restant, à la suite des effets divers du jeu. Clic droit : le skin d'avant.
+// Skin en cours : une icône et son temps restant (copie, surprise) ou le signe infini, à déplacer à la souris. Clic droit : le skin d'avant.
 internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisposable
 {
     // Case d'un effet, dans l'unité du jeu : l'icône fait 24 × 32, son temps est dessous.
     private const float Wide = 24, High = 41, Step = 25;
     private const float Letters = 14;
     private readonly List<(Vector2 At, bool Shown)> slots = new();
+    private Vector2? drag; // place pendant qu'on la glisse
     private bool forward = true; // sens de remplissage de la rangée
     private IFontHandle? font;
     private float made;
@@ -30,15 +31,15 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
 
     public void Draw()
     {
-        if (!config.ShowTimer || disguise.Loan is not { } loan) return;
-        // Interface du jeu cachée : l'icône aussi.
-        var map = MapButton.Find("_NaviMap");
-        var row = Row();
-        if (row == null || row->RootNode == null || row->Scale <= 0 || !row->IsVisible && (map == null || !map->IsVisible)) return;
-        var scale = row->Scale;
-        var place = new Vector2(row->X, row->Y) + Next(row) * scale;
+        if (!config.ShowTimer || disguise.Wanted is not { } worn) return;
+        var loan = disguise.Loan;
+        var lucky = loan is { } lent ? lent.Kind != Change.Copy : ReferenceEquals(worn, disguise.Lucky);
+        if (config.TimerSpot == null || config.TimerSize <= 0) Settle();
+        var scale = Math.Clamp(config.TimerSize, 16, 150) / Wide;
         var size = new Vector2(Wide, High) * scale;
-        if (SheetLabel.Covered(row, place, place + size)) return;
+        // Toujours entière dans l'écran, même s'il a changé de taille.
+        var place = Vector2.Clamp(drag ?? config.TimerSpot!.Value, Vector2.Zero, Vector2.Max(Vector2.Zero, ImGui.GetMainViewport().Size - size));
+        if (drag == null && SheetLabel.Covered(null, place, place + size)) return;
         var high = MathF.Max(1, MathF.Round(Letters * scale));
         var letters = Font(high);
         if (!Fonts.Ready(letters)) return;
@@ -46,7 +47,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
         var at = ImGui.GetMainViewport().Pos + place;
         at = new Vector2(MathF.Round(at.X), MathF.Round(at.Y));
         var room = new Vector2(MathF.Ceiling(6 * scale)); // le temps dépasse un peu de la case
-        var left = loan.Until - DateTime.UtcNow;
+        var left = loan is { } ends ? ends.Until - DateTime.UtcNow : TimeSpan.Zero;
         if (left < TimeSpan.Zero) left = TimeSpan.Zero;
         ImGuiHelpers.ForceNextWindowMainViewport();
         ImGui.SetNextWindowPos(at - room);
@@ -61,37 +62,74 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
             ImGui.InvisibleButton("##chrono", size);
             over = ImGui.IsItemHovered();
             clicked = ImGui.IsItemClicked(ImGuiMouseButton.Right);
+            if (!config.TimerLocked && ImGui.IsItemActive() && (drag != null || ImGui.IsMouseDragging(ImGuiMouseButton.Left)))
+                drag = drag == null ? place + ImGui.GetMouseDragDelta(ImGuiMouseButton.Left) : drag + ImGui.GetIO().MouseDelta;
+            else if (drag != null)
+            {
+                (config.TimerSpot, drag) = (place, null);
+                Plugin.PluginInterface.SavePluginConfig(config);
+            }
+
             var draw = ImGui.GetWindowDrawList();
             Badge(draw, at, scale, over);
-            if (Plugin.Flower(loan.Kind == Change.Copy ? "masque" : "de") is { } picture)
+            if (Plugin.Flower(lucky ? "de" : "masque") is { } picture)
             {
                 var (middle, half) = (at + new Vector2(12, 16) * scale, new Vector2(10) * scale);
                 draw.AddImage(picture, middle - half, middle + half);
             }
 
-            using var pushed = Fonts.Push(letters, high);
-            var time = left.TotalSeconds >= 60 ? $"{MathF.Ceiling((float)left.TotalMinutes):0}m" : $"{MathF.Ceiling((float)left.TotalSeconds):0}s";
-            var wide = ImGui.CalcTextSize(time) * (high / ImGui.GetFontSize());
-            var text = new Vector2(MathF.Round(at.X + (size.X - wide.X) / 2), MathF.Round(at.Y + 37 * scale - wide.Y / 2));
-            for (var x = -1; x <= 1; x++)
-                for (var y = -1; y <= 1; y++)
-                    if (x != 0 || y != 0) draw.AddText(ImGui.GetFont(), high, text + new Vector2(x, y), ImGui.GetColorU32(new Vector4(0, 0, 0, x == 0 || y == 0 ? 0.9f : 0.55f)), time);
-            draw.AddText(ImGui.GetFont(), high, text, 0xFFFFFFFF, time);
+            if (loan == null) Endless(draw, at + new Vector2(12, 36.5f) * scale, scale);
+            else
+            {
+                using var pushed = Fonts.Push(letters, high);
+                var time = left.TotalSeconds >= 60 ? $"{MathF.Ceiling((float)left.TotalMinutes):0}m" : $"{MathF.Ceiling((float)left.TotalSeconds):0}s";
+                var wide = ImGui.CalcTextSize(time) * (high / ImGui.GetFontSize());
+                var text = new Vector2(MathF.Round(at.X + (size.X - wide.X) / 2), MathF.Round(at.Y + 37 * scale - wide.Y / 2));
+                for (var x = -1; x <= 1; x++)
+                    for (var y = -1; y <= 1; y++)
+                        if (x != 0 || y != 0) draw.AddText(ImGui.GetFont(), high, text + new Vector2(x, y), ImGui.GetColorU32(new Vector4(0, 0, 0, x == 0 || y == 0 ? 0.9f : 0.55f)), time);
+                draw.AddText(ImGui.GetFont(), high, text, 0xFFFFFFFF, time);
+            }
         }
 
         ImGui.End();
         ImGui.PopStyleVar(3);
 
-        if (over)
+        if (over && drag == null)
         {
             ImGui.BeginTooltip();
-            ImGui.TextColored(Ui.Gold, loan.Kind == Change.Copy ? "Copie" : "Surprise");
-            ImGui.TextUnformatted(left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
-            ImGui.TextColored(Ui.Muted, disguise.Blocked(loan.Back?.Look) ?? "Clic droit : retirer maintenant");
+            ImGui.TextColored(Ui.Gold, lucky ? "Surprise" : loan != null ? "Copie" : "Skin");
+            ImGui.TextUnformatted(loan == null ? "Sans durée" : left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
+            ImGui.TextColored(Ui.Muted, disguise.Blocked(loan?.Back?.Look) ?? "Clic droit : retirer maintenant");
+            if (!config.TimerLocked) ImGui.TextColored(Ui.Muted, "Glisse-la pour la déplacer");
             ImGui.EndTooltip();
         }
 
-        if (clicked) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
+        if (clicked) Plugin.Framework.RunOnFrameworkThread(() => { if (disguise.Loan != null) disguise.GiveBack(); else disguise.Set(null); });
+    }
+
+    // Signe infini, dessiné : toutes les polices ne l'ont pas.
+    private static void Endless(ImDrawListPtr draw, Vector2 middle, float scale)
+    {
+        var line = new Vector2[40];
+        for (var i = 0; i < line.Length; i++)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.Tau * i / line.Length);
+            line[i] = middle + new Vector2(cos, sin * cos * 1.15f) * (8 * scale / (1 + sin * sin));
+        }
+
+        draw.AddPolyline(ref line[0], line.Length, 0xE6000000, ImDrawFlags.Closed, 1.7f * scale + 2);
+        draw.AddPolyline(ref line[0], line.Length, 0xFFFFFFFF, ImDrawFlags.Closed, 1.7f * scale);
+    }
+
+    // Première fois : à la suite des effets divers, à leur taille. Ensuite, l'icône ne dépend plus d'eux.
+    private void Settle()
+    {
+        var row = Row();
+        var there = row != null && row->RootNode != null && row->Scale > 0;
+        if (config.TimerSize <= 0) config.TimerSize = (int)MathF.Round(Wide * (there ? row->Scale : 1.4f * ImGuiHelpers.GlobalScale));
+        config.TimerSpot ??= there ? new Vector2(row->X, row->Y) + Next(row) * row->Scale : ImGui.GetMainViewport().Size * new Vector2(0.5f, 0.25f);
+        Plugin.PluginInterface.SavePluginConfig(config);
     }
 
     // Les effets divers, s'ils ont leur propre rangée ; sinon celle de tous les effets.

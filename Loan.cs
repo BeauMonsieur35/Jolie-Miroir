@@ -7,6 +7,8 @@ public sealed partial class Disguise
 {
     // Back : ce qui revient (null : le vrai personnage). Kind : pour l'effet, au retour comme à l'aller.
     public (Skin? Back, DateTime Until, Change? Kind)? Loan { get; private set; }
+    // Dernière surprise mise sans durée, pour la reconnaître.
+    public Skin? Lucky { get; set; }
     public Action<Skin?, Skin?>? Returned { get; set; } // la copie, et ce qui l'a remplacée
 
     // Pas retenue pour la reconnexion : c'est le skin d'avant qui se remettrait.

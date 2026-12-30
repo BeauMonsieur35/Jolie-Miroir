@@ -252,7 +252,14 @@ public sealed partial class Window : IDisposable
         if (Ui.Card("Bouton Surprise", ref gift, "Le dé magique, en bas à droite de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
         var timer = config.ShowTimer;
-        if (Ui.Card("Icône du skin temporaire", ref timer, "Pour une copie ou une surprise avec une durée : le temps restant, à la suite des effets divers du jeu. Clic droit dessus : ton skin d'avant revient.")) { config.ShowTimer = timer; touched = true; }
+        if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : le temps restant d'une copie ou d'une surprise, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }
+        var wide = config.TimerSize > 0 ? config.TimerSize : 34;
+        if (Ui.Number("Taille##chrono", ref wide, 16, 150)) { config.TimerSize = wide; touched = true; }
+        var locked = config.TimerLocked;
+        if (Ui.Toggle("Verrouiller", ref locked, "L'icône ne se déplace plus à la souris. Le clic droit marche toujours.")) { config.TimerLocked = locked; touched = true; }
+        Ui.Row("Position");
+        if (Ui.PlaceButton("Près des effets divers")) { config.TimerSpot = null; touched = true; }
+        Ui.EndRow();
         Ui.EndCard();
         var label = config.SheetLabel;
         if (Ui.Card("Fenêtre Personnage", ref label, "« Métamorphosé ! » dans la fenêtre Personnage du jeu : un clic y montre ton vrai personnage ou le skin. En jeu, rien ne change.")) { config.SheetLabel = label; touched = true; }
