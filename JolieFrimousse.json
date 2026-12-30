@@ -1,0 +1,7 @@
+{
+  "Author": "BeauMonsieur",
+  "Name": "JolieFrimousse",
+  "Punchline": "Change la race de ton personnage, pour tes yeux seulement.",
+  "Description": "Affiche ton personnage avec une autre race ou un autre genre. Visible par toi seule, rien n'est envoyé au serveur.",
+  "Tags": [ "race", "apparence", "personnage" ]
+}
