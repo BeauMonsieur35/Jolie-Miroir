@@ -496,18 +496,24 @@ internal static partial class Ui
     {
         if (width <= 0) width = MathF.Max(Em * 5, rowRight - FillLeft);
         var each = MathF.Floor((width - 2 * (names.Length - 1)) / names.Length);
+        // Un nom trop long pour des cases égales : chacune prend la place de son nom, et le reste est partagé.
+        var words = names.Select(n => ImGui.CalcTextSize(n).X + 4).ToArray();
+        var spare = words.Max() > each ? MathF.Max(0, (width - 2 * (names.Length - 1) - words.Sum()) / names.Length) : -1;
         Take(width, ImGui.GetFrameHeight());
         var at = ImGui.GetCursorScreenPos();
         var changed = false;
+        var left = 0f;
         ImGui.PushID(id);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, ImGui.GetStyle().FramePadding.Y));
         for (var i = 0; i < names.Length; i++)
         {
-            ImGui.SetCursorScreenPos(at + new Vector2(i * (each + 2), 0));
+            var wide = spare < 0 ? each : MathF.Floor(words[i] + spare);
+            ImGui.SetCursorScreenPos(at + new Vector2(left, 0));
+            left += wide + 2;
             var on = i == index;
             ImGui.PushStyleColor(ImGuiCol.Button, on ? Night(0.29f) : Night(0.155f));
             ImGui.PushStyleColor(ImGuiCol.Text, on ? Gold : Muted);
-            if (ImGui.Button($"{names[i]}##{i}", new Vector2(each, 0)) && !on) { index = i; changed = true; }
+            if (ImGui.Button($"{names[i]}##{i}", new Vector2(wide, 0)) && !on) { index = i; changed = true; }
             ImGui.PopStyleColor(2);
         }
 
