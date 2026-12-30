@@ -441,8 +441,8 @@ public sealed partial class Window
     // Tenues : sur le vrai personnage. Le même choix garde le même objet : l'aperçu ne repart pas à chaque image.
     private Skin Listed()
     {
-        var part = (Part)list;
         var from = pointed is { } saved && Look.Check(saved.Look) ? saved : null;
+        var part = from == null && Locked ? Part.Npc : (Part)list; // un PNJ se montre toujours en entier, avec sa tenue
         var own = part == Part.Outfit ? disguise.OwnLook : null;
         var key = ((object?)from ?? Draft(), part, own);
         if (listed != null && ReferenceEquals(listedKey.From, key.Item1) && listedKey.Part == part && Equals(listedKey.Own, own)) return listed;
