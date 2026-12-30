@@ -567,21 +567,33 @@ public sealed partial class Window
         Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son personnage et sa tenue, sous le même nom, dans leurs listes. Les trois restent liés : en remplacer ou en renommer un change aussi les autres. Supprimer n'enlève que celui choisi.");
         ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
         ImGui.InputTextWithHint("##nom", "Nom", ref skinName, 30);
-        var space = ImGui.GetStyle().ItemSpacing.X;
-        var third = new Vector2(MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3), 0);
-        Save("Skin", Part.Both, "Le personnage et la tenue ensemble, plus chacun dans sa liste.");
-        ImGui.SameLine();
-        Save("Personnage", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
-        ImGui.SameLine();
-        Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de visage.");
+        var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
+        if (BigButton("Enregistrer", wide, true)) ImGui.OpenPopup("quoi");
+        // La question se pose au moment d'enregistrer.
+        var pad = 10 * ImGuiHelpers.GlobalScale;
+        var line = ImGui.GetTextLineHeight();
+        PlaceMenu((line * 2 + pad * 3) * 3 + line * 3);
+        if (ImGui.BeginPopup("quoi"))
+        {
+            ImGui.TextUnformatted("Que veux-tu enregistrer ?");
+            ImGui.Dummy(new Vector2(1, pad / 2));
+            Save("Skin", Part.Both, "Tout : dans Skins, dans Personnages et dans Tenues.");
+            Save("Personnage", Part.Look, "Race, visage, coiffure, maquillage et voix, sans la tenue.");
+            Save("Tenue", Part.Outfit, "Vêtements, armes et lunettes, sans le personnage.");
+            ImGui.EndPopup();
+        }
+
         if (already.Length > 0) Ui.Note(already, Warm);
         Ui.EndCard();
         DrawSaved((Part)list);
 
         void Save(string word, Part part, string more)
         {
-            if (ImGui.Button(word + "##enregistrer", third))
+            var at = ImGui.GetCursorScreenPos();
+            var box = new Vector2(MathF.Max(wide - pad * 2, ImGui.CalcTextSize(more).X + pad * 2), line * 2 + pad * 2);
+            if (ImGui.Button("##" + word, box))
             {
+                ImGui.CloseCurrentPopup();
                 var name = skinName.Trim();
                 for (var n = 1; name.Length == 0 || skinName.Trim().Length == 0 && Taken(name) != null; n++) name = $"{word} {n}";
                 var made = Saved(name);
@@ -599,7 +611,9 @@ public sealed partial class Window
                 touched = true;
             }
 
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(more);
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddText(at + new Vector2(pad), ImGui.GetColorU32(ImGui.IsItemHovered() ? Ui.Gold : Ui.Cream), word);
+            draw.AddText(at + new Vector2(pad, pad + line), ImGui.GetColorU32(Ui.Muted), more);
 
             // Un skin prend son nom dans les trois listes.
             SavedSkin? Taken(string name) => config.Skins.Find(s => (part == Part.Both || s.Part == part) && s.Name.Trim().Equals(name, StringComparison.CurrentCultureIgnoreCase));
