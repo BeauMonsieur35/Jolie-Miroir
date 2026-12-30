@@ -50,8 +50,8 @@ internal static unsafe class MapButton
             window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower));
         if (config.ShowButton) at += along;
 
-        if (config.ShowSkinButton && Plugin.Flower("cadeau_ferme") is { } box)
-            panel = MapSquare("##joliemiroirskins", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(box));
+        if (config.ShowSkinButton && Plugin.Flower("masque") is { } mask)
+            panel = MapSquare("##joliemiroirskins", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(mask));
         return (window, panel);
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
