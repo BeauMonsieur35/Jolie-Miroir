@@ -163,7 +163,7 @@ public sealed partial class Window
     }
 
     // Seulement les tenues que la race et le genre choisis peuvent porter en entier.
-    private List<Ensemble> Sets(ItemBook book, Gear gear) => book.Ensembles(gear).Where(s => s.Pieces.Values.All(id => book.Allows(book.ById[id], draft![0], draft[1]))).ToList();
+    private List<Ensemble> Sets(ItemBook book, Gear gear) => book.Ensembles(gear).Where(s => s.Pieces.Values.All(id => book.Allows(book.ById[id], (draft![4] + 1) / 2, draft[1]))).ToList();
 
     private string SetWords(ItemBook book, Gear gear)
     {
