@@ -245,6 +245,9 @@ public sealed partial class Window : IDisposable
         if (Ui.Segments(ref side, new[] { "Gauche", "Droite", "Dessus", "Dessous" })) { config.SkinButtonSide = side; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
+        var gift = config.ShowSurpriseButton;
+        if (Ui.Card("Bouton Surprise", ref gift, "Le cadeau : un look au hasard, mis d'un clic. Il suit le bouton des skins, du même côté.")) { config.ShowSurpriseButton = gift; touched = true; }
+        Ui.EndCard();
         Ui.Join();
     }
 }

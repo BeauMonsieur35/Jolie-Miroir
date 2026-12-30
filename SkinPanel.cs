@@ -65,21 +65,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             Plugin.PluginInterface.SavePluginConfig(config);
         }
 
-        var right = ImGui.GetItemRectMax().X;
         if (config.PanelArms) DrawArms();
         else DrawList(config.PanelList);
-        DrawSurprise(MathF.Max(right, ImGui.GetItemRectMax().X));
-    }
-
-    private string? refused; // pourquoi la dernière surprise n'a pas pu se mettre
-
-    private void DrawSurprise(float right)
-    {
-        var none = config.SurpriseMix == Blend.None;
-        if (Ui.GoldButton("Surprise !", new Vector2(right - ImGui.GetCursorScreenPos().X, 0)) && !none) refused = window.SurpriseNow();
-        if (!ImGui.IsItemHovered()) { refused = null; return; }
-        if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
-        ImGui.SetTooltip((refused ?? (none ? "Rien à mélanger pour l'instant." : "Met un look au hasard tout de suite.")) + "\nClic droit : choisir ce qui est mélangé");
     }
 
     // Armes marquées d'une étoile, pour le job en cours. Un clic change l'arme et garde tout le reste.

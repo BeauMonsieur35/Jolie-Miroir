@@ -118,6 +118,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Mix(IFramework framework) => mixes.Tick();
 
+    private string? refused; // pourquoi la dernière surprise n'a pas pu se mettre
+
     private void Open() => window.IsOpen = true;
 
     private void Draw()
@@ -125,7 +127,12 @@ public sealed class Plugin : IDalamudPlugin
         sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins) = MapButton.Draw(config);
+        var nothing = config.SurpriseMix == Blend.None;
+        var tip = (refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Jolie-Miroir : clic pour un look au hasard, mis tout de suite")) + "\nClic droit : choisir ce qui est mélangé";
+        var (opened, skins, surprise, mix, over) = MapButton.Draw(config, tip);
+        if (!over) refused = null;
+        if (surprise && !nothing) refused = window.SurpriseNow();
+        if (mix) window.OpenSurprise();
         if (opened) window.IsOpen = !window.IsOpen;
         if (skins) panel.Toggle();
         window.Draw();

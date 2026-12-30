@@ -104,6 +104,7 @@ public sealed class Config : IPluginConfiguration
     public bool PanelArms { get; set; } // ou celle des armes favorites
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
+    public bool ShowSurpriseButton { get; set; } = true; // à la suite du bouton des skins
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
     public bool AutoSkins { get; set; }
     public Dictionary<uint, string> JobSkins { get; set; } = new();
