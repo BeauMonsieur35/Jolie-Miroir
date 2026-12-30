@@ -1,26 +1,24 @@
-[
-  {
-    "Author": "BeauMonsieur",
-    "Name": "Jolie-Miroir",
-    "InternalName": "JolieMiroir",
-    "AssemblyVersion": "0.1.0.0",
-    "Description": "Affiche ton personnage avec une autre race ou un autre genre. Visible par toi seule, rien n'est envoyé au serveur.",
-    "Punchline": "Change la race de ton personnage, pour tes yeux seulement.",
-    "ApplicableVersion": "any",
-    "RepoUrl": "https://github.com/BeauMonsieur35/Jolie-Miroir",
-    "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Miroir/main/icon.png",
-    "Tags": [
-      "race",
-      "apparence",
-      "personnage"
-    ],
-    "DalamudApiLevel": 15,
-    "LoadPriority": 0,
-    "IsHide": false,
-    "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
-    "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
-    "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
-    "LastUpdate": "0"
-  }
-]
+[{
+  "Author": "BeauMonsieur",
+  "Name": "Jolie-Miroir",
+  "InternalName": "JolieMiroir",
+  "AssemblyVersion": "0.1.0.0",
+  "Description": "Affiche ton personnage avec une autre race ou un autre genre. Visible par toi seule, rien n'est envoyé au serveur.",
+  "Punchline": "Change la race de ton personnage, pour tes yeux seulement.",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://github.com/BeauMonsieur35/Jolie-Miroir",
+  "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Miroir/main/icon.png",
+  "Tags": [
+    "race",
+    "apparence",
+    "personnage"
+  ],
+  "DalamudApiLevel": 15,
+  "LoadPriority": 0,
+  "IsHide": false,
+  "IsTestingExclusive": false,
+  "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
+  "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
+  "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
+  "LastUpdate": "1798589335"
+}]
