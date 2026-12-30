@@ -11,6 +11,7 @@ public sealed partial class Window
 {
     private const int TileColumns = 5; // deux rangées de cinq : de grandes images
     private static readonly int[] GearOrder = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    private const int GearColumns = 6; // avec l'accessoire de mode : deux rangées
     private string search = string.Empty, dyeSearch = string.Empty, skinName = string.Empty;
     private List<Gear>? found; // contenu de la grille
     private int era; // extension montrée : 0 toutes, puis dans l'ordre de sortie
@@ -33,7 +34,7 @@ public sealed partial class Window
         {
             var piece = outfit.Gear.GetValueOrDefault(slot);
             var worn = book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value);
-            if (Tile(slot, TileColumns, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], true, out var removed))
+            if (Tile(slot, GearColumns, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], true, out var removed))
                 gearSlot = slot;
 
             // La croix enlève d'abord ton choix ; sur ta pièce de base, elle vide l'emplacement.
@@ -46,9 +47,19 @@ public sealed partial class Window
             else if (rightTile && Shown(book, piece, worn) is { } whole) WearAll(book, whole);
         }
 
-        var real = player->DrawData.EquipmentModelIds[gearSlot].Value;
-        var own = book.Worn(gearSlot, real);
+        const int trinkets = ItemBook.Trinkets;
+        var trinket = outfit.Gear.GetValueOrDefault(trinkets);
+        var carried = book.ById.GetValueOrDefault(ItemBook.TrinketId(disguise.OwnTrinket));
+        if (Tile(trinkets, GearColumns, width, Shown(book, trinket, carried), trinket != null, gearSlot == trinkets, ItemBook.SlotNames[trinkets], true, out var dropped)) gearSlot = trinkets;
+        if (dropped)
+        {
+            if (trinket != null) outfit.Gear.Remove(trinkets);
+            else outfit.Gear[trinkets] = new Piece { Item = 0 };
+            Keep();
+        }
+
         var place = gearSlot;
+        var own = place == trinkets ? carried : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
         Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed));
 
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
@@ -62,6 +73,7 @@ public sealed partial class Window
                 else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
             }
 
+            outfit.Gear[trinkets] = new Piece { Item = ItemBook.TrinketId(disguise.OwnTrinket) };
             (outfit.HatHidden, outfit.VisorUp) = (player->DrawData.IsHatHidden, player->DrawData.IsVisorToggled);
 
             Keep();
@@ -76,6 +88,7 @@ public sealed partial class Window
             if (refused != null) Ui.Note($"{refused.Name} : impossible pour cette race ou ce genre. {(instead != null ? $"Remplacé par {instead.Name}." : "Pièce retirée, choisis-en une autre.")}", Warm);
         }
 
+        if (place == trinkets) Ui.Note("Se voit en jeu après « Appliquer », pas dans l'aperçu. Il prend la place de ta mascotte sur ton écran.");
         if (place == ItemBook.Hands && book.Chosen(main, outfit) is { Gear.IsGloves: true } fists) Ui.Note($"Cachés par ton arme : {fists.Gear.Name}.");
         Ui.EndCard();
 
@@ -302,21 +315,25 @@ public sealed partial class Window
         ImGui.SameLine();
         ImGui.Checkbox("Favoris", ref favorites);
 
-        string[] eras = { "Tout", "Mog", "ARR", "HW", "SB", "ShB", "EW", "DT" };
-        Ui.Row("##extension");
-        Ui.Segments(ref era, eras, 0, "extension");
-        var (corner, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax()); // le dernier bouton
-        var one = end.X - corner.X + 2;
-        var over = (int)MathF.Floor((ImGui.GetIO().MousePos.X - (end.X + 2 - one * eras.Length)) / one);
-        if (over >= 1 && over < eras.Length && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new Vector2(end.X - one * eras.Length, corner.Y), end)) ImGui.SetTooltip(ItemBook.Eras[over - 1]);
-        Ui.EndRow();
+        var sorted = id != "piece" + ItemBook.Trinkets; // un accessoire n'a pas d'extension connue
+        if (sorted)
+        {
+            string[] eras = { "Tout", "Mog", "ARR", "HW", "SB", "ShB", "EW", "DT" };
+            Ui.Row("##extension");
+            Ui.Segments(ref era, eras, 0, "extension");
+            var (corner, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax()); // le dernier bouton
+            var one = end.X - corner.X + 2;
+            var over = (int)MathF.Floor((ImGui.GetIO().MousePos.X - (end.X + 2 - one * eras.Length)) / one);
+            if (over >= 1 && over < eras.Length && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(new Vector2(end.X - one * eras.Length, corner.Y), end)) ImGui.SetTooltip(ItemBook.Eras[over - 1]);
+            Ui.EndRow();
+        }
 
         var key = (id, search, favorites, (int)look.Race, (int)look.Sex, era);
         var fresh = found == null || foundKey != key;
         if (fresh)
         {
             var words = Gear.Flat(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            found = choices().Where(g => (era == 0 || g.Era == era - 1) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
+            found = choices().Where(g => (era == 0 || !sorted || g.Era == era - 1) && (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
             foundKey = key;
         }
 
@@ -375,7 +392,7 @@ public sealed partial class Window
                 }
 
                 if (!hovered) continue;
-                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + $"\n{ItemBook.Eras[gear.Era]}" + DyeWords(gear) + (items() is { } sets ? SetWords(sets, gear) : string.Empty));
+                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + (sorted ? $"\n{ItemBook.Eras[gear.Era]}" : string.Empty) + DyeWords(gear) + (items() is { } sets ? SetWords(sets, gear) : string.Empty));
                 if (!onStar && right && items() is { } known) { WearAll(known, gear); continue; }
                 if (!onStar) Try(id, gear.Id, 0, With(piece, 0, gear.Id), put);
             }

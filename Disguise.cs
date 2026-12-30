@@ -48,6 +48,8 @@ public sealed unsafe class Disguise : IDisposable
         {
             Show();
             KeepVoice(0);
+            KeepVisor(null);
+            KeepTrinket(null);
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -212,6 +214,39 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
+    // Accessoire de mode : le vrai, et celui qu'on a mis (null : on n'y a pas touché).
+    private ushort trueTrinket;
+    private ushort? trinketSet;
+    private DateTime trinketAt;
+
+    public ushort OwnTrinket => trinketSet != null ? trueTrinket : Trinket(Control.GetLocalPlayer());
+
+    // Celui qui est montré ; sinon celui que le jeu a rangé un moment (monture…) et ressortira lui-même.
+    private static ushort Trinket(BattleChara* player) => player == null ? (ushort)0 : player->OrnamentData.OrnamentId is var on and not 0 ? on : *(ushort*)((byte*)&player->OrnamentData + 0x20);
+
+    private void KeepTrinket(ushort? wanted)
+    {
+        if (wanted == null && trinketSet == null || hidden != 0) return;
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->DrawObject == null) return;
+        var now = Trinket(player);
+        // Le jeu en a mis un autre : c'est le vrai.
+        if (trinketSet == null || now != 0 && now != trinketSet) trueTrinket = now;
+        else if (now == 0 && trinketSet > 0) trueTrinket = 0; // rangé pour de bon par le jeu
+        var target = wanted ?? trueTrinket;
+        if (now == target) { trinketSet = wanted; return; }
+
+        // Rangé par le jeu : remis au plus toutes les deux secondes, et jamais pendant une action qui prend les mains.
+        var changed = trinketSet != wanted;
+        if (!changed && (DateTime.UtcNow - trinketAt).TotalSeconds < 2) return;
+        var c = Plugin.Condition;
+        if (target != 0 && (player->IsWeaponDrawn || c.Any(ConditionFlag.InCombat, ConditionFlag.Mounted, ConditionFlag.Mounting, ConditionFlag.Casting, ConditionFlag.Crafting, ConditionFlag.Gathering, ConditionFlag.Fishing, ConditionFlag.Swimming, ConditionFlag.Diving, ConditionFlag.Unconscious, ConditionFlag.BetweenAreas, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.Performing))) return;
+        trinketAt = DateTime.UtcNow;
+        trinketSet = wanted;
+        // 1 : comme à l'arrivée dans une zone. Le jeu ne prévient pas le serveur.
+        player->OrnamentData.SetupOrnament((short)target, 1);
+    }
+
     private bool visorSet; // la visière affichée est celle du skin
 
     // Visière : seul le dessin change. null : celle du vrai personnage, à remettre une fois.
@@ -243,6 +278,7 @@ public sealed unsafe class Disguise : IDisposable
     {
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
+        KeepTrinket(ItemBook.Trinket(Wanted?.Outfit));
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
 
