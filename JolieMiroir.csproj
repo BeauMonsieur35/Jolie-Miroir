@@ -9,7 +9,7 @@
     <EmbeddedResource Include="images\fleur.png" />
     <EmbeddedResource Include="images\fleur_grand.png" />
     <EmbeddedResource Include="images\masque.png" />
-    <EmbeddedResource Include="images\baguette.png" />
+    <EmbeddedResource Include="images\de.png" />
     <EmbeddedResource Include="images\fond.jpg" />
     <EmbeddedResource Include="images\eclats.png" />
     <EmbeddedResource Include="images\lunettes.png" />
