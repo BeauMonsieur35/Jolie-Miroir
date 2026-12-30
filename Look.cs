@@ -12,6 +12,8 @@ public readonly record struct Look(byte Tribe, byte Sex)
     // Traits remis à des valeurs qui existent pour toutes les races ; taille et couleurs du vrai personnage gardées.
     public CustomizeData On(CustomizeData real)
     {
+        // Sa propre race : rien à remplacer, on garde son vrai visage.
+        if (real.Tribe == Tribe && real.Sex == Sex) return real;
         var look = real;
         look.Race = Race;
         look.Tribe = Tribe;

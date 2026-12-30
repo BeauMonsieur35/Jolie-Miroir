@@ -1,0 +1,119 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
+using FFXIVClientStructs.FFXIV.Client.System.Memory;
+using FFXIVClientStructs.FFXIV.Client.UI.Misc;
+
+namespace JolieMiroir;
+
+// Aperçu du personnage, dessiné par le moteur d'aperçu du jeu (celui de la fiche de personnage) dans une image à part.
+// L'apparence et la tenue se donnent au départ : pour en changer, l'aperçu repart de zéro.
+public sealed unsafe class Preview : IDisposable
+{
+    // Une des 8 places du jeu : celle-ci ne sert qu'au portrait de groupe en fin de mission (voir Safe).
+    private const uint Slot = 7;
+    private const uint Ready = 6;
+
+    private CharaView* view;
+    private CharaViewModelData shown;
+    private Look? asked;
+    private DateTime askedAt, changedAt, comparedAt;
+    private bool broken;
+
+    public Preview() => Plugin.Framework.Update += Tick;
+
+    // À appeler sur le fil du jeu.
+    public void Dispose()
+    {
+        Plugin.Framework.Update -= Tick;
+        Stop();
+    }
+
+    // Demandé à chaque image tant que la page est ouverte ; sans demande, l'aperçu s'arrête.
+    public void Ask(Look look)
+    {
+        var now = DateTime.UtcNow;
+        if (asked != look) changedAt = now;
+        asked = look;
+        askedAt = now;
+    }
+
+    // Image et taille ; null tant qu'elle n'est pas prête.
+    public (ImTextureID Image, Vector2 Size, Vector2 Uv)? Picture()
+    {
+        if (view == null || view->State != Ready) return null;
+        var targets = RenderTargetManager.Instance();
+        var texture = targets == null ? null : targets->GetCharaViewTexture(Slot);
+        if (texture == null || texture->D3D11ShaderResourceView == null || texture->AllocatedWidth == 0 || texture->AllocatedHeight == 0) return null;
+        var size = new Vector2(texture->ActualWidth, texture->ActualHeight);
+        return (new ImTextureID((nint)texture->D3D11ShaderResourceView), size, size / new Vector2(texture->AllocatedWidth, texture->AllocatedHeight));
+    }
+
+    public void Turn(float by) { if (view != null && view->State == Ready) view->SetCameraYawAndPitch(by, 0); }
+    public void Zoom(float by) { if (view != null && view->State == Ready) view->SetCameraDistance(by); }
+
+    private static bool Safe()
+    {
+        var c = Plugin.Condition;
+        if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51] || c[ConditionFlag.LoggingOut] || c[ConditionFlag.CreatingCharacter]) return false;
+        if (c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78] || Plugin.ClientState.IsGPosing) return false;
+        return MapButton.Find("BannerParty") == null;
+    }
+
+    private void Tick(IFramework framework)
+    {
+        if (broken) return;
+        try
+        {
+            var now = DateTime.UtcNow;
+            var player = Control.GetLocalPlayer();
+            if (asked is not { Valid: true } look || (now - askedAt).TotalSeconds > 0.5 || player == null || player->DrawObject == null || !Safe()) { Stop(); return; }
+
+            // Nouvelle race : tout de suite après le dernier choix. Nouvelle tenue : vérifiée une fois par seconde.
+            if (view == null || changedAt > comparedAt && (now - changedAt).TotalMilliseconds > 150 || (now - comparedAt).TotalSeconds > 1)
+            {
+                comparedAt = now;
+                var data = new CharaViewModelData();
+                data.CopyFromCharacter((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)player);
+                data.CustomizeData = look.On(data.CustomizeData);
+                // Une nuance invisible : sans elle, l'aperçu de sa vraie race passerait pour le vrai personnage et prendrait l'apparence choisie.
+                data.CustomizeData.BustSize = (byte)(data.CustomizeData.BustSize > 0 ? data.CustomizeData.BustSize - 1 : 1);
+                data.WeaponHidden = true;
+                if (view == null || !Same(data, shown)) Start(data);
+            }
+
+            if (view != null) view->Render(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->FrameCounter);
+        }
+        catch (Exception e)
+        {
+            broken = true;
+            Plugin.Log.Error(e, "Aperçu arrêté");
+        }
+    }
+
+    private static bool Same(CharaViewModelData a, CharaViewModelData b) =>
+        new Span<byte>(&a, sizeof(CharaViewModelData)).SequenceEqual(new Span<byte>(&b, sizeof(CharaViewModelData)));
+
+    private void Start(CharaViewModelData data)
+    {
+        if (view == null) view = IMemorySpace.GetUISpace()->Create<CharaView>();
+        else view->Release();
+        if (view == null) { broken = true; return; }
+        view->Initialize(null, Slot, 0);
+        view->SetModelData(&data);
+        shown = data;
+    }
+
+    private void Stop()
+    {
+        if (view == null) return;
+        var old = view;
+        view = null;
+        old->Release();
+        old->Dtor(0);
+        IMemorySpace.Free(old);
+    }
+}

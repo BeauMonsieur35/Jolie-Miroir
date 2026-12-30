@@ -6,7 +6,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="images\fleur.png" LogicalName="JolieMiroir.fleur.png" />
+    <EmbeddedResource Include="images\fleur.png" />
+    <EmbeddedResource Include="images\fleur_grand.png" />
+    <EmbeddedResource Include="Polices\*.ttf" />
+    <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Licences\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
