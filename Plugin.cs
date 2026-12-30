@@ -49,11 +49,11 @@ public sealed class Plugin : IDalamudPlugin
         if (!open) return;
         if (ImGui.Begin("Jolie-Miroir##miroir", ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            // Le mog, puis le nom à côté, centré en hauteur.
-            if (Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.mog.png").GetWrapOrDefault() is { } mog)
+            // La fleur, puis le nom à côté, centré en hauteur.
+            if (Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.fleur.png").GetWrapOrDefault() is { } flower)
             {
                 var side = ImGui.GetFontSize() * 3;
-                ImGui.Image(mog.Handle, new System.Numerics.Vector2(side * mog.Width / mog.Height, side));
+                ImGui.Image(flower.Handle, new System.Numerics.Vector2(side * flower.Width / flower.Height, side));
                 ImGui.SameLine();
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (side - ImGui.GetTextLineHeight()) / 2);
                 ImGui.TextUnformatted("Jolie-Miroir");
