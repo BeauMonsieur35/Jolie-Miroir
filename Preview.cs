@@ -183,7 +183,7 @@ public sealed unsafe class Preview : IDisposable
             if (ratio <= 0 || !float.IsFinite(place.X + place.Y)) return;
             aim = false;
             // La caméra vise 1,4 de haut ; tout est divisé par le rapport de taille de la race.
-            goal = (Start0 / focus.Scale, Vector2.Clamp(pan + new Vector2(-place.X * ratio, 1.4f - place.Y * ratio), new Vector2(-1, -1.4f), new Vector2(1, 1.4f)));
+            goal = (Start0 / focus.Scale * (posing ? HeadRoom : 1), Vector2.Clamp(pan + new Vector2(-place.X * ratio, 1.4f - place.Y * ratio), new Vector2(-1, -1.4f), new Vector2(1, 1.4f)));
             return;
         }
 
@@ -225,6 +225,9 @@ public sealed unsafe class Preview : IDisposable
         Shift(before.Pan - pan);
         (focus, follow, aim, goal) = (before.Focus, before.Follow, false, before.Goal);
     }
+
+    // Le jeu agrandit les petites races (Lalafell) pour remplir l'image : la photo de leur tête doit être prise d'autant plus loin.
+    public float HeadRoom => view != null && float.IsFinite(view->ZoomRatio) ? Math.Clamp(view->ZoomRatio, 1, 1.8f) : 1;
 
     // Hauteur montrée par l'image entière.
     public float Span => height * crop;

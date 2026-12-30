@@ -58,8 +58,8 @@ public sealed partial class Window
         ref var worn = ref player->DrawData;
         var look = worn.CustomizeData.Data.ToArray();
         if (!Look.Check(look)) return null;
-        // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut.
-        var now = $"{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
+        // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut. Le premier chiffre change avec le cadrage, pour la refaire.
+        var now = $"2-{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
         if (now == (bare ? triedFace : triedSelf) || (bare ? MyFace : Me) is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
         if (bare) triedFace = now;
         else triedSelf = now;
@@ -92,7 +92,7 @@ public sealed partial class Window
         {
             var size = new Vector2(192);
             // Jamais plus large que l'image : la photo serait déformée.
-            var tall = MathF.Min((skin.Part == Part.Outfit ? WholeSide : Side) / preview.Span, image.Size.X / image.Size.Y);
+            var tall = MathF.Min((skin.Part == Part.Outfit ? WholeSide : Side * preview.HeadRoom) / preview.Span, image.Size.X / image.Size.Y);
             var half = Vector2.Min(new Vector2(tall * image.Size.Y / image.Size.X, tall), Vector2.One) / 2 * image.Uv;
             var canvas = Plugin.Textures.CreateDrawListTexture("Jolie-Miroir : photo");
             canvas.Size = size;
