@@ -137,6 +137,7 @@ public sealed class Config : IPluginConfiguration
     public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu
     public int TimerSize { get; set; } // largeur ; 0 : celle des effets du jeu, au premier affichage
     public bool TimerLocked { get; set; }
+    public Dictionary<ulong, Origin> WornFrom { get; set; } = new(); // surprise ou copie sans durée, par personnage : pour l'icône à la reconnexion
     public bool FrameScenes { get; set; } // essai : cinématiques cadrées pour la race du skin
     public bool SheetSkin { get; set; } = true; // cette fenêtre montre le skin ; faux : le vrai personnage
     public int CopyMinutes { get; set; } = 15; // durée d'une copie de la cible, avant le retour au skin d'avant ; 0 : sans limite

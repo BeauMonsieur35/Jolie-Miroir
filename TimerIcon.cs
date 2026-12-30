@@ -31,9 +31,9 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
 
     public void Draw()
     {
-        if (!config.ShowTimer || disguise.Wanted is not { } worn) return;
+        if (!config.ShowTimer || disguise.Wanted == null) return;
         var loan = disguise.Loan;
-        var lucky = loan is { } lent ? lent.Kind != Change.Copy : ReferenceEquals(worn, disguise.Lucky);
+        var from = disguise.From;
         if (config.TimerSpot == null || config.TimerSize <= 0) Settle();
         var scale = Math.Clamp(config.TimerSize, 16, 150) / Wide;
         var size = new Vector2(Wide, High) * scale;
@@ -71,8 +71,8 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
             }
 
             var draw = ImGui.GetWindowDrawList();
-            Badge(draw, at, scale, over);
-            if (Plugin.Flower(lucky ? "de" : "masque") is { } picture)
+            Badge(draw, at, scale, over, from == Origin.Skin);
+            if (Plugin.Flower(from switch { Origin.Surprise => "de", Origin.Copy => "baguette", _ => "masque" }) is { } picture)
             {
                 var (middle, half) = (at + new Vector2(12, 16) * scale, new Vector2(10) * scale);
                 draw.AddImage(picture, middle - half, middle + half);
@@ -98,7 +98,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
         if (over && drag == null)
         {
             ImGui.BeginTooltip();
-            ImGui.TextColored(Ui.Gold, lucky ? "Surprise" : loan != null ? "Copie" : "Skin");
+            ImGui.TextColored(Ui.Gold, from switch { Origin.Surprise => "Surprise", Origin.Copy => "Copie", _ => "Skin" });
             ImGui.TextUnformatted(loan == null ? "Sans durée" : left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
             ImGui.TextColored(Ui.Muted, disguise.Blocked(loan?.Back?.Look) ?? "Clic droit : retirer maintenant");
             if (!config.TimerLocked) ImGui.TextColored(Ui.Muted, "Glisse-la pour la déplacer");
@@ -179,16 +179,16 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
         bool Inside(Vector2 at) => at.X >= 0 && at.Y >= 0 && at.X < row->RootNode->Width && at.Y < row->RootNode->Height;
     }
 
-    // Le blason des effets du jeu, en vert.
-    private static void Badge(ImDrawListPtr draw, Vector2 at, float scale, bool bright)
+    // Le blason des effets du jeu : bleu pour un skin, vert pour une surprise ou une copie.
+    private static void Badge(ImDrawListPtr draw, Vector2 at, float scale, bool bright, bool blue)
     {
         Vector2[] shape = [P(12, 2.4f), P(21.6f, 6.3f), P(22.8f, 8), P(22.8f, 25.4f), P(20.9f, 27.3f), P(3.1f, 27.3f), P(1.2f, 25.4f), P(1.2f, 8), P(2.4f, 6.3f)];
-        uint top = Tone(0.165f, 0.42f, 0.28f), low = Tone(0.05f, 0.14f, 0.09f);
+        uint top = blue ? Tone(0.14f, 0.33f, 0.54f) : Tone(0.165f, 0.42f, 0.28f), low = blue ? Tone(0.05f, 0.11f, 0.2f) : Tone(0.05f, 0.14f, 0.09f);
         draw.AddConvexPolyFilled(ref shape[0], shape.Length, top);
         draw.AddRectFilledMultiColor(P(1.8f, 9), P(22.2f, 26), top, top, low, low);
         draw.AddRectFilled(P(3.1f, 26), P(20.9f, 27), low);
         draw.AddPolyline(ref shape[0], shape.Length, 0xFF0E120B, ImDrawFlags.Closed, MathF.Max(2, 1.9f * scale));
-        draw.AddPolyline(ref shape[0], shape.Length, Tone(0.5f, 0.88f, 0.65f), ImDrawFlags.Closed, MathF.Max(1, 0.8f * scale));
+        draw.AddPolyline(ref shape[0], shape.Length, blue ? Tone(0.49f, 0.77f, 0.96f) : Tone(0.5f, 0.88f, 0.65f), ImDrawFlags.Closed, MathF.Max(1, 0.8f * scale));
 
         Vector2 P(float x, float y) => at + new Vector2(x, y) * scale;
         uint Tone(float r, float g, float b) => ImGui.GetColorU32(new Vector4(r, g, b, 1) * (bright ? new Vector4(1.2f, 1.2f, 1.2f, 1) : Vector4.One));

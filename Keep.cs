@@ -37,7 +37,7 @@ public sealed unsafe class Keep
             current = player->ContentId;
             // Dès maintenant : si le jeu ne l'a pas encore dessiné, il apparaît tout de suite avec son skin.
             var early = Wanted();
-            if (early != null && player->DrawObject == null) disguise.Recall(early);
+            if (early != null && player->DrawObject == null) disguise.Recall(early, From());
             auto.Hold = waiting = early != null || config.Worn.ContainsKey(current);
         }
 
@@ -46,7 +46,7 @@ public sealed unsafe class Keep
         if (disguise.Blocked(skin?.Look) != null) return; // dès que possible
         auto.Resume(Worn());
         auto.Hold = waiting = false;
-        disguise.Set(skin, quiet: true);
+        disguise.Set(skin, quiet: true, from: From());
         window.FollowAuto(null, skin);
         Plugin.Log.Information("Skin remis à la connexion");
     }
@@ -63,6 +63,8 @@ public sealed unsafe class Keep
     // Le skin d'un lieu, de la nuit ou du job passe avant, comme en jeu.
     private Skin? Wanted() => auto.Current(out var skin) ? skin : Worn();
 
+    private Origin From() => auto.Current(out _) ? Origin.Skin : config.WornFrom.GetValueOrDefault(current);
+
     // Un skin mis à la main ; null : retour au vrai personnage.
     private void Remember(Skin? skin)
     {
@@ -70,6 +72,8 @@ public sealed unsafe class Keep
         auto.Hold = waiting = false;
         if (skin == null) { if (!config.Worn.Remove(current)) return; }
         else config.Worn[current] = new SavedSkin { Look = skin.Look.Bytes, Outfit = skin.Outfit.Copy(), Voice = skin.Voice };
+        if (skin == null || disguise.From == Origin.Skin) config.WornFrom.Remove(current);
+        else config.WornFrom[current] = disguise.From;
         Plugin.PluginInterface.SavePluginConfig(config);
     }
 }

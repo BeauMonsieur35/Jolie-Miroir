@@ -156,7 +156,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var next = After(copy, part);
         window.Follow(next);
         var minutes = config.CopyMinutes;
-        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes); else disguise.Set(next, Change.Copy); });
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes); else disguise.Set(next, Change.Copy, from: Origin.Copy); });
     }
 
     private (string Why, DateTime At)? refusedCopy; // pourquoi la dernière copie n'a pas pu se mettre

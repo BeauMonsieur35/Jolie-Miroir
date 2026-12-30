@@ -125,7 +125,7 @@ public sealed unsafe partial class Disguise : IDisposable
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
     // change : ce qu'on a demandé de changer, pour l'effet ; null : ce qui est différent de ce qui est porté.
     // auto : décidé par le plugin, à ne pas retenir. quiet : remis à la connexion, sans effet non plus.
-    public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false)
+    public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false, Origin from = Origin.Skin)
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
@@ -133,6 +133,7 @@ public sealed unsafe partial class Disguise : IDisposable
         // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
         if (change == Change.Arm && Loan != null) auto = true;
         else Loan = null;
+        if (change != Change.Arm) From = from; // une autre arme : toujours la même copie, ou la même surprise
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         sheetOld = true;
         silent = quiet;
@@ -168,13 +169,13 @@ public sealed unsafe partial class Disguise : IDisposable
     }
 
     // Connexion, avant le premier dessin : OnCreate s'en sert directement.
-    public void Recall(Skin skin) => (Wanted, sheetOld) = (skin, true);
+    public void Recall(Skin skin, Origin from) => (Wanted, sheetOld, From) = (skin, true, from);
 
     // Déconnexion : plus rien à remettre, le jeu a jeté le personnage.
     public void Forget()
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
-        Loan = null;
+        (Loan, From) = (null, Origin.Skin);
         sized = 1;
         framed.Clear();
         (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
@@ -406,7 +407,7 @@ public sealed unsafe partial class Disguise : IDisposable
         {
             hidden = 0;
             Wanted = null;
-            Loan = null;
+            (Loan, From) = (null, Origin.Skin);
             sheetOld = true;
             Status = "Le jeu n'a pas redessiné le personnage : rien n'a changé.";
             Plugin.Log.Warning("Personnage non redessiné après 5 secondes");
