@@ -2,7 +2,7 @@
   "Author": "BeauMonsieur",
   "Name": "Jolie-Miroir",
   "InternalName": "JolieMiroir",
-  "AssemblyVersion": "0.1.12.0",
+  "AssemblyVersion": "0.1.13.0",
   "Description": "Affiche ton personnage avec une autre race ou un autre genre. Visible par toi seule, rien n'est envoyé au serveur.",
   "Punchline": "Change la race de ton personnage, pour tes yeux seulement.",
   "ApplicableVersion": "any",
@@ -20,5 +20,5 @@
   "DownloadLinkInstall": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
   "DownloadLinkTesting": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
   "DownloadLinkUpdate": "https://github.com/BeauMonsieur35/Jolie-Miroir/releases/latest/download/JolieMiroir.zip",
-  "LastUpdate": "1798598542"
+  "LastUpdate": "1798598682"
 }]
