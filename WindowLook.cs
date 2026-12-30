@@ -252,26 +252,54 @@ public sealed partial class Window
         if (mixes.Value(next, used) is { } number) Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | number));
     }
 
+    private SavedSkin? beforeReset; // réglages d'avant le dernier Reset
+    private Skin? bare; // et ce qu'il a donné
+
+    // Modèle de base du clan et du genre : premier choix partout, sans vêtements ni maquillage.
+    private void Strip()
+    {
+        beforeReset = Saved(string.Empty);
+        var look = new byte[Look.Size];
+        (look[1], look[4]) = (draft![1], draft[4]);
+        look[B.Height] = look[B.Muscle] = look[B.Bust] = 50;
+        // La première couleur est le blanc : un brun neutre pour les cheveux et les yeux.
+        look[B.HairColor] = Closest(book.Get(look[4], look[1]).HairColors, 90, 60, 40);
+        look[9] = look[B.EyeColor] = Closest(book.EyeColors, 100, 70, 45);
+        book.Fix(look);
+        draft = look;
+        config.DraftOutfit = new Outfit { Gear = GearOrder.ToDictionary(slot => slot, _ => new Piece { Item = 0 }) };
+        config.DraftVoice = 0;
+        Keep();
+        bare = Draft();
+
+        static byte Closest(uint[] colours, int red, int green, int blue)
+        {
+            int Off(uint c) => Math.Abs((int)(c & 0xFF) - red) + Math.Abs((int)(c >> 8 & 0xFF) - green) + Math.Abs((int)(c >> 16 & 0xFF) - blue);
+            return colours.Length == 0 ? (byte)0 : (byte)Array.IndexOf(colours, colours.MinBy(Off));
+        }
+    }
+
     private void DrawActions()
     {
         var skin = Draft();
         var blocked = disguise.Blocked(skin.Look);
         Ui.Plain("actions");
-        // « Reset » n'est que sur la page des vêtements : il enlève toutes les pièces choisies.
         var space = ImGui.GetStyle().ItemSpacing.X;
         var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
-        var reset = page == GearPage ? MathF.Round((wide - space) * 0.32f) : 0;
+        var reset = MathF.Round((wide - space) * 0.32f);
         ImGui.BeginDisabled(blocked != null);
-        if (BigButton("Appliquer", reset > 0 ? wide - space - reset : wide, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        if (BigButton("Appliquer", wide - space - reset, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         ImGui.EndDisabled();
-        if (reset > 0)
+        ImGui.SameLine(0, space);
+        // Juste après un Reset, le même bouton rend ce qu'il a enlevé, jusqu'au prochain changement.
+        var undo = beforeReset != null && ReferenceEquals(skin, bare);
+        if (BigButton(undo ? "Annuler" : "Reset", reset, false))
         {
-            ImGui.SameLine(0, space);
-            ImGui.BeginDisabled(config.DraftOutfit.Gear.Count == 0);
-            if (BigButton("Reset", reset, false)) { config.DraftOutfit.Gear.Clear(); Keep(); }
-            ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Retire tous les vêtements choisis, teintures comprises.");
+            if (undo) { Load(beforeReset!); beforeReset = null; }
+            else Strip();
         }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(undo ? "Rend tout ce que le Reset vient d'enlever." : "Retire tout : vêtements, armes choisies, maquillage, coiffure, visage, couleurs et voix.\nLa race, le clan et le genre restent. En jeu, rien ne change avant « Appliquer ».");
 
         Ui.Note(blocked ?? disguise.Status);
         // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.
