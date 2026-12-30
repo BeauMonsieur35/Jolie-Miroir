@@ -35,4 +35,5 @@ public sealed class Look : IEquatable<Look>
 }
 
 // Ce que le personnage montre : apparence et tenue. Ne change plus une fois créé.
-public sealed record Skin(Look Look, Outfit Outfit);
+// Voice : numéro de voix du jeu ; 0 : la vraie.
+public sealed record Skin(Look Look, Outfit Outfit, byte Voice);

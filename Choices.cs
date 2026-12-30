@@ -12,6 +12,7 @@ public sealed class Choices
     public Pick[] Faces = [], Hair = [], Tails = [], Paints = [], Furs = [];
     public int Eyebrows, Eyes, Noses, Jaws, Mouths;
     public bool Muscle, Bust;
+    public byte[] Voices = []; // les 12 de la création de personnage
     public uint[][] Features = []; // par visage, dans l'ordre de Faces : les 7 traits
     public uint[] Skin = [], HairColors = [];
     public Dictionary<int, string> Names = new(); // nom donné par le jeu, par numéro d'octet
@@ -43,7 +44,7 @@ public sealed class ChoiceBook(ExcelModule excel, Func<string, byte[]?> read)
         var id = (uint)((tribe - 1) * 2 + sex);
         var row = excel.GetSheet<CharaMakeType>().GetRow(id);
         var icons = excel.GetSheet<CharaMakeCustomize>();
-        var result = new Choices();
+        var result = new Choices { Voices = row.VoiceStruct.Select(v => (byte)v).ToArray() };
 
         foreach (var menu in row.CharaMakeStruct)
         {

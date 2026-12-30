@@ -81,7 +81,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             if (skin == null) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
             else if (Look.Check(skin.Look))
             {
-                var next = new Skin(new Look(skin.Look), skin.Outfit.Copy());
+                var next = new Skin(new Look(skin.Look), skin.Outfit.Copy(), skin.Voice);
                 (worn, given) = (skin, next);
                 Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next));
             }

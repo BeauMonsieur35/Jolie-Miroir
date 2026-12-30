@@ -14,6 +14,7 @@ public sealed class Config : IPluginConfiguration
     // Apparence en préparation dans la fenêtre (26 octets) ; jamais appliquée toute seule.
     public byte[]? Draft { get; set; }
     public Outfit DraftOutfit { get; set; } = new();
+    public byte DraftVoice { get; set; } // 0 : la vraie
     public HashSet<uint> Favorites { get; set; } = new(); // objets marqués d'une étoile
     public List<SavedSkin> Skins { get; set; } = new();
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
@@ -29,4 +30,5 @@ public sealed class SavedSkin
     public string Name { get; set; } = string.Empty;
     public byte[] Look { get; set; } = [];
     public Outfit Outfit { get; set; } = new();
+    public byte Voice { get; set; } // 0 : la vraie
 }

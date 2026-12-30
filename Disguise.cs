@@ -47,6 +47,7 @@ public sealed unsafe class Disguise : IDisposable
         Plugin.Framework.RunOnFrameworkThread(() =>
         {
             Show();
+            KeepVoice(0);
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -183,8 +184,50 @@ public sealed unsafe class Disguise : IDisposable
         return gear == null ? 0 : gear.Main & 0xFFFFFF | (ulong)item->Stains[0] << 24 | (ulong)item->Stains[1] << 32;
     }
 
+    // Le jeu relit le numéro de voix de son personnage à chaque son : il suffit de le changer, et de le remettre.
+    private ushort trueVoice, voiceSet; // vraie voix, et celle qu'on a mise (0 : aucune)
+    private int sound;
+
+    private void KeepVoice(byte wanted)
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null) return;
+        ref var voice = ref player->Vfx.VoiceId;
+        if (voiceSet != 0 && voice != voiceSet) voiceSet = 0; // le jeu a remis la vraie (changement de zone)
+        if (wanted == 0)
+        {
+            if (voiceSet != 0) voice = trueVoice;
+            voiceSet = 0;
+        }
+        else if (voice != wanted)
+        {
+            if (voiceSet == 0) trueVoice = voice;
+            voice = voiceSet = wanted;
+        }
+    }
+
+    // Fait entendre une voix sur son personnage, sans la garder. Le son change à chaque fois.
+    public void Listen(byte wanted, bool battle)
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->DrawObject == null) return;
+        var before = player->Vfx.VoiceId;
+        try
+        {
+            player->Vfx.VoiceId = wanted != 0 ? wanted : voiceSet != 0 ? trueVoice : before;
+            // Numéros du jeu : 28 à 32 pour les cris de combat, à partir de 39 pour les emotes.
+            var number = battle ? 28 + sound % 5 : 39 + sound % 14;
+            sound++;
+            player->Vfx.LoadCharacterSound(number, 0, 0, 1, 0, -1, 0);
+        }
+        catch (Exception e) { Plugin.Log.Error(e, "Voix non jouée"); }
+        finally { player->Vfx.VoiceId = before; }
+    }
+
     private void Tick(IFramework framework)
     {
+        KeepVoice(Wanted?.Voice ?? 0);
+
         // L'arme a changé après les gants : on les remet d'accord.
         if (glovesLater && hidden == 0 && dress != null && Control.GetLocalPlayer() is var me && me != null && me->DrawObject != null)
         {

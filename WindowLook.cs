@@ -107,13 +107,57 @@ public sealed partial class Window
         if (c.Furs.Length > 0) Icons(Name(c, B.Lip, "Motif du pelage"), c.Furs, draft[B.Lip], v => Set(B.Lip, v));
         Ui.EndCard();
 
+        DrawVoice(c);
+
         // En dernier : la page en cours garde ses choix jusqu'au bout.
         if ((race, clan, sex) == before) return;
         draft[4] = (byte)(race * 2 - 1 + clan);
         draft[1] = (byte)sex;
         draft[12] = 0; // les signes distinctifs ne veulent plus rien dire sur un autre visage
         book.Fix(draft);
+        // Autre clan ou genre : la voix de même rang dans sa liste.
+        var rank = Array.IndexOf(c.Voices, config.DraftVoice);
+        var voices = book.Get(draft[4], draft[1]).Voices;
+        if (config.DraftVoice != 0) config.DraftVoice = rank >= 0 && rank < voices.Length ? voices[rank] : (byte)0;
         Keep();
+    }
+
+    private void DrawVoice(Choices c)
+    {
+        Ui.Card("Voix", "Cris de combat et sons des emotes. Toi seule l'entends. Un clic sur un numéro choisit la voix et la fait écouter.");
+        var index = Array.IndexOf(c.Voices, config.DraftVoice);
+        const int half = 6;
+        for (var line = 0; line * half < c.Voices.Length; line++)
+        {
+            var first = line * half;
+            var at = index >= first && index < first + half ? index - first : -1;
+            Ui.Row(line == 0 ? "Voix" : "##voix" + line);
+            if (Ui.Segments(ref at, Enumerable.Range(first + 1, Math.Min(half, c.Voices.Length - first)).Select(i => i.ToString()).ToArray(), 0, "voix" + line))
+            {
+                config.DraftVoice = c.Voices[first + at];
+                Keep();
+                Listen(true);
+            }
+
+            Ui.EndRow();
+        }
+
+        Ui.Row("##ecouter");
+        Ui.FromLeft = true;
+        if (Ui.PlaceButton("Cri de combat")) Listen(true);
+        if (Ui.PlaceButton("Emote")) Listen(false);
+        ImGui.BeginDisabled(config.DraftVoice == 0);
+        if (Ui.PlaceButton("Ma vraie voix")) { config.DraftVoice = 0; Keep(); }
+        ImGui.EndDisabled();
+        Ui.EndRow();
+        Ui.Note(config.DraftVoice == 0 ? "Ta vraie voix." : "Clique sur « Appliquer » pour la garder en jeu.");
+        Ui.EndCard();
+    }
+
+    private void Listen(bool battle)
+    {
+        var voice = config.DraftVoice;
+        Plugin.Framework.RunOnFrameworkThread(() => disguise.Listen(voice, battle));
     }
 
     private void DrawFace(Choices c)
@@ -202,7 +246,7 @@ public sealed partial class Window
         Ui.EndRow();
         Ui.Row("##depart");
         Ui.FromLeft = true;
-        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; config.DraftOutfit = new Outfit(); Keep(); }
+        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; config.DraftOutfit = new Outfit(); config.DraftVoice = 0; Keep(); }
         Ui.EndRow();
         Ui.Note(blocked ?? disguise.Status);
         if (Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded))
@@ -408,7 +452,7 @@ public sealed partial class Window
     }
 
     // Copie figée des réglages en cours, refaite seulement quand ils changent.
-    private Skin Draft() => ready ??= new Skin(new Look(draft!), config.DraftOutfit.Copy());
+    private Skin Draft() => ready ??= new Skin(new Look(draft!), config.DraftOutfit.Copy(), config.DraftVoice);
 
     private byte[]? Restore()
     {

@@ -160,7 +160,7 @@ public sealed partial class Window
         {
             var outfit = config.DraftOutfit.Copy();
             put(outfit, piece);
-            triedSkin = new Skin(Draft().Look, outfit);
+            triedSkin = new Skin(Draft().Look, outfit, config.DraftVoice);
             triedKey = (id, value, kind);
         }
 
@@ -422,7 +422,7 @@ public sealed partial class Window
         if (gone >= 0) { config.Skins.RemoveAt(gone); sure = -1; touched = true; }
     }
 
-    private SavedSkin Saved(string name) => new() { Name = name, Look = draft!.ToArray(), Outfit = config.DraftOutfit.Copy() };
+    private SavedSkin Saved(string name) => new() { Name = name, Look = draft!.ToArray(), Outfit = config.DraftOutfit.Copy(), Voice = config.DraftVoice };
 
     // Met un skin enregistré dans les réglages.
     public void Load(SavedSkin skin)
@@ -430,6 +430,7 @@ public sealed partial class Window
         if (!Look.Check(skin.Look)) return;
         draft = skin.Look.ToArray();
         config.DraftOutfit = skin.Outfit.Copy();
+        config.DraftVoice = skin.Voice;
         Keep();
     }
 
