@@ -1,4 +1,3 @@
-using Dalamud.Hooking;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
@@ -10,10 +9,7 @@ namespace JolieMiroir;
 // Le jeu y remet sans cesse le vrai équipement ; comme pour le vrai personnage, seul le dessin est remplacé.
 public sealed unsafe partial class Disguise
 {
-    private delegate float RatioOf(nint view, uint race, uint sex);
-
     private const uint SheetReady = 6;
-    private Hook<RatioOf>? ratio;
     private bool sheetOld; // il montre encore l'apparence d'avant
     private readonly FaceTry sheetFace = new();
 
@@ -40,25 +36,25 @@ public sealed unsafe partial class Disguise
         return view == null ? null : view->GetCharacter();
     }
 
-    // Le cadrage dépend de la race : celle du skin, sinon un grand personnage serait coupé.
-    private void WatchSheet()
+    // Le cadrage dépend du clan et du genre : ces zooms, homme puis femme pour chaque clan (le premier ne sert pas), sont ceux du jeu pour cette fenêtre.
+    private static readonly float[] Zooms =
     {
-        if (ratio != null) return;
-        var agents = AgentModule.Instance();
-        var agent = agents == null ? null : (AgentStatus*)agents->GetAgentByInternalId(AgentId.Status);
-        var table = agent == null ? null : *(nint**)&agent->CharaView;
-        if (table == null) return;
-        var at = table[12];
-        // Un saut au début : la fonction est déjà suivie (reste d'une mise à jour du plugin sans relancer le jeu).
-        if (*(uint*)at != 0xA8EC8148 && *(byte*)at != 0xE9 && *(ushort*)at != 0x25FF) { Plugin.Log.Warning("Fenêtre Personnage : cadrage laissé tel quel"); return; }
-        ratio = Plugin.GameInterop.HookFromAddress<RatioOf>(at, OnRatio);
-        ratio.Enable();
-    }
+        1f, 1f, 1.52f, 1.6f, 1.38f, 1.48f,
+        1.33f, 1.38f, 1.33f, 1.38f, 2.4f, 2.4f,
+        2.4f, 2.4f, 1.6f, 1.65f, 1.6f, 1.65f,
+        1.2f, 1.25f, 1.2f, 1.25f, 1.26f, 1.7f,
+        1.26f, 1.7f, 1.2f, 1.38f, 1.2f, 1.38f,
+        1.31f, 1.31f, 1.31f, 1.31f,
+    };
 
-    private float OnRatio(nint view, uint race, uint sex)
+    // Ceux du skin, sinon un grand personnage serait coupé quand le vrai est un Lalafell.
+    private void Frame(CharaView* view, Character* body)
     {
-        if (Wanted is { } skin && view == (nint)Sheet()) (race, sex) = ((uint)skin.Look.Race, skin.Look.Sex);
-        return ratio!.Original(view, race, sex);
+        var look = Wanted?.Look.Data ?? body->DrawData.CustomizeData;
+        var at = look.Tribe * 2 + look.Sex;
+        if (at >= Zooms.Length || view->ZoomRatio == Zooms[at]) return;
+        view->ZoomRatio = Zooms[at];
+        view->ResetPositions();
     }
 
     private void KeepSheet()
@@ -68,7 +64,9 @@ public sealed unsafe partial class Disguise
         if (view == null) { sheetOld = false; return; } // fermée : elle prendra la bonne apparence en s'ouvrant
         if (view->State != SheetReady) return;
         var body = view->GetCharacter();
-        if (body == null || body->DrawObject == null) return;
+        if (body == null) return;
+        Frame(view, body);
+        if (body->DrawObject == null) return;
         if (sheetOld)
         {
             // Sans dessin, le jeu recommence de lui-même son aperçu, en repassant par OnCreate.

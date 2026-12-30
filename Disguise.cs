@@ -57,7 +57,6 @@ public sealed unsafe partial class Disguise : IDisposable
             KeepVoice(0);
             KeepVisor(null);
             KeepFace(null);
-            ratio?.Dispose();
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -130,7 +129,6 @@ public sealed unsafe partial class Disguise : IDisposable
         if (Blocked(look) is { } reason) { Status = reason; return; }
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         sheetOld = true;
-        WatchSheet();
         silent = quiet;
         if (!auto && !quiet) Chosen?.Invoke(skin);
         if (!quiet) Changing?.Invoke(kind);
