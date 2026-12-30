@@ -10,12 +10,12 @@ public sealed class Config : IPluginConfiguration
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
     public bool Upgrade()
     {
-        if (Version >= 4) return false;
+        if (Version >= 5) return false;
         if (Version < 2) foreach (var skin in Skins.Where(s => s.Part == Part.Both).ToList()) Skins.AddRange([skin.Only(Part.Look), skin.Only(Part.Outfit)]);
         // Version 3 : la case des ombrelles et des ailes devient celle des lunettes ; ce qu'elle contenait ne veut plus rien dire.
         if (Version < 3) foreach (var outfit in Skins.Select(s => s.Outfit).Append(DraftOutfit)) outfit.Gear.Remove(ItemBook.Face);
-        LinkOld();
-        Version = 4;
+        if (Version < 4) LinkOld();
+        Version = 5; // seules des photos sont à refaire (voir Plugin)
         return true;
     }
 

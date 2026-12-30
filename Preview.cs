@@ -226,8 +226,9 @@ public sealed unsafe class Preview : IDisposable
         (focus, follow, aim, goal) = (before.Focus, before.Follow, false, before.Goal);
     }
 
-    // Le jeu agrandit les petites races (Lalafell) pour remplir l'image : la photo de leur tête doit être prise d'autant plus loin.
-    public float HeadRoom => view != null && float.IsFinite(view->ZoomRatio) ? Math.Clamp(view->ZoomRatio, 1, 1.8f) : 1;
+    // Le jeu agrandit les Lalafells pour remplir l'image : la photo de leur tête doit être prise d'autant plus loin.
+    // Seulement eux : un petit personnage d'une autre race garde le même cadrage que les grands.
+    public float HeadRoom => view != null && shown.CustomizeData.Race == 3 && float.IsFinite(view->ZoomRatio) ? Math.Clamp(view->ZoomRatio, 1, 1.8f) : 1;
 
     // Hauteur montrée par l'image entière.
     public float Span => height * crop;
