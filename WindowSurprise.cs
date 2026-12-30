@@ -12,6 +12,8 @@ public enum Blend { None = 0, Race = 1, Face = 2, Hair = 4, Makeup = 8, Gear = 1
 public sealed partial class Window
 {
     private const int Remembered = 20;
+    private static readonly int[] Spans = { 0, 5, 15, 30, 60 };
+    private static readonly string[] SpanNames = { "Sans limite", "5", "15", "30", "60" };
     private readonly List<SavedSkin> looks = new(); // ce qu'il y avait avant chaque surprise
 
     private void DrawSurprise()
@@ -29,6 +31,13 @@ public sealed partial class Window
         }
 
         ImGui.EndDisabled();
+        Ui.EndCard();
+
+        Ui.Card("Durée", "Pour le dé de la fenêtre des skins et la roulette. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
+        var span = Math.Max(0, Array.IndexOf(Spans, config.SurpriseMinutes));
+        Ui.Row("Minutes");
+        if (Ui.Segments(ref span, SpanNames, 0, "dureesurprise")) { config.SurpriseMinutes = Spans[span]; touched = true; }
+        Ui.EndRow();
         Ui.EndCard();
 
         var roulette = config.SurpriseRoulette;
@@ -79,7 +88,8 @@ public sealed partial class Window
 
         // Des réglages pas encore appliqués restent récupérables, avant ce qui était porté.
         if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
-        Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        var minutes = config.SurpriseMinutes;
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null); else disguise.Set(skin); });
         return null;
     }
 
