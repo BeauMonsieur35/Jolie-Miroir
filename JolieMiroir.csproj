@@ -8,7 +8,7 @@
   <ItemGroup>
     <EmbeddedResource Include="images\fleur.png" />
     <EmbeddedResource Include="images\fleur_grand.png" />
-    <EmbeddedResource Include="images\etoile.png" />
+    <EmbeddedResource Include="images\cadeau_ferme.png" />
     <EmbeddedResource Include="images\cadeau.png" />
     <EmbeddedResource Include="images\fond.jpg" />
     <EmbeddedResource Include="images\eclats.png" />
