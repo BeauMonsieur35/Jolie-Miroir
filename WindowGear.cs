@@ -31,11 +31,13 @@ public sealed partial class Window
         {
             var piece = outfit.Gear.GetValueOrDefault(slot);
             var worn = book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value);
-            if (Tile(slot, GearOrder.Length, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot]))
+            if (Tile(slot, GearOrder.Length, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], out var removed))
             {
                 gearSlot = slot;
                 preview.Look(Focus.Slot(slot));
             }
+
+            if (removed) { outfit.Gear.Remove(slot); Keep(); }
         }
 
         var real = player->DrawData.EquipmentModelIds[gearSlot].Value;
@@ -87,7 +89,8 @@ public sealed partial class Window
         for (var i = 0; i < kinds.Count; i++)
         {
             var piece = outfit.Weapons.GetValueOrDefault(kinds[i].Category);
-            if (Tile(i, columns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"))) weaponKind = kinds[i].Category;
+            if (Tile(i, columns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"), out var removed)) weaponKind = kinds[i].Category;
+            if (removed) { outfit.Weapons.Remove(kinds[i].Category); Keep(); }
         }
 
         var kind = weaponKind;
@@ -110,8 +113,9 @@ public sealed partial class Window
         return next;
     }
 
-    // Case de la rangée du haut : un emplacement ou un type d'arme. Contour doré : choisi par toi.
-    private static bool Tile(int index, int columns, float width, Gear? gear, bool changed, bool open, string name)
+    // Case de la rangée du haut : un emplacement ou un type d'arme. Contour doré : choisi par toi ;
+    // la croix rouge du coin enlève alors ce choix, teintures comprises.
+    private static bool Tile(int index, int columns, float width, Gear? gear, bool changed, bool open, string name, out bool removed)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var gap = 4 * scale;
@@ -124,8 +128,23 @@ public sealed partial class Window
         if (gear != null) Picture(draw, gear.Icon, at, side);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
         if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{name} : {gear?.Name ?? "rien"}");
-        return clicked;
+        var hovered = ImGui.IsItemHovered();
+        var onCross = false;
+        if (changed)
+        {
+            var radius = MathF.Max(6 * scale, side * 0.17f);
+            var middle = at + new Vector2(side - radius, radius);
+            onCross = hovered && Vector2.Distance(ImGui.GetIO().MousePos, middle) <= radius + 2 * scale;
+            draw.AddCircleFilled(middle, radius, ImGui.GetColorU32(onCross ? new Vector4(1, 0.3f, 0.3f, 1) : new Vector4(0.82f, 0.13f, 0.16f, 1)));
+            draw.AddCircle(middle, radius, 0xFF000000, 0, scale);
+            var arm = radius * 0.42f;
+            draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), 0xFFFFFFFF, 1.8f * scale);
+            draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), 0xFFFFFFFF, 1.8f * scale);
+        }
+
+        if (hovered) ImGui.SetTooltip(onCross ? $"{name} : remettre ma vraie apparence" : $"{name} : {gear?.Name ?? "rien"}");
+        removed = clicked && onCross;
+        return clicked && !onCross;
     }
 
     private static void Put<T>(Dictionary<T, Piece> to, T key, Piece piece) where T : notnull
