@@ -334,7 +334,7 @@ public sealed partial class Window
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
         ImGui.SameLine(0, space);
         var undo = back && !undressed;
-        if (BigButton(undo ? "Annuler" : "Reset", reset, false))
+        if (BigButton(undo ? "Annuler" : "Reset", reset, false, !undo))
         {
             if (undo) { Load(beforeReset!); beforeReset = null; }
             else Strip();
@@ -355,21 +355,21 @@ public sealed partial class Window
         Ui.EndCard();
     }
 
-    // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin.
-    private static bool BigButton(string label, float width, bool main)
+    // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin ; red : plein, en rouge.
+    private static bool BigButton(string label, float width, bool main, bool red = false)
     {
-        var fill = Ui.StripColor with { W = 1 };
-        if (main)
+        var fill = red ? new Vector4(0.82f, 0.2f, 0.22f, 1) : Ui.StripColor with { W = 1 };
+        if (main || red)
         {
             ImGui.PushStyleColor(ImGuiCol.Button, fill with { W = 0.85f });
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, fill);
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, fill with { W = 0.7f });
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.03f, 0.05f, 0.05f, 1));
+            ImGui.PushStyleColor(ImGuiCol.Text, red ? Vector4.One : new Vector4(0.03f, 0.05f, 0.05f, 1));
         }
 
         bool pressed;
         using (Ui.Heading()) pressed = ImGui.Button(label, new Vector2(width, MathF.Round(42 * ImGuiHelpers.GlobalScale)));
-        if (main) ImGui.PopStyleColor(4);
+        if (main || red) ImGui.PopStyleColor(4);
         return pressed;
     }
 
