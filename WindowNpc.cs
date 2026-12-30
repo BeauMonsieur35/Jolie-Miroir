@@ -19,12 +19,16 @@ public sealed partial class Window
         for (var i = 0; i < people.Count; i++)
         {
             var forms = people[i];
-            // Celle du menu ; sinon celle que montrent les réglages ; sinon la plus récente.
-            var skin = forms.Find(shown.Contains) ?? (set != null && forms.Contains(set) ? set : forms[^1]);
+            // Celle que montrent les réglages ; sinon la dernière choisie dans le menu ; sinon la plus récente.
+            var skin = (set != null && forms.Contains(set) ? set : forms.Find(shown.Contains)) ?? forms[^1];
             ImGui.PushID(i);
             var at = ImGui.GetCursorScreenPos();
             var side = MathF.Round(MathF.Max(84 * scale, ImGui.GetFrameHeight() * 3 + 8 * scale));
-            SavedSkin? over = null;
+            SavedSkin? over = null, picked = null;
+            // Un clic sur la photo le choisit. Le survol ne change rien : l'aperçu reste sur le PNJ choisi.
+            if (ImGui.InvisibleButton("##choisir", new Vector2(side))) picked = skin;
+            var hot = ImGui.IsItemHovered();
+            if (hot) ImGui.SetTooltip("Montrer ce PNJ dans l'aperçu");
             ImGui.SetCursorScreenPos(at + new Vector2(side + 8 * scale, 0));
             ImGui.BeginGroup();
             var wide = MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X);
@@ -40,13 +44,10 @@ public sealed partial class Window
             ImGui.BeginDisabled(forms.Count == 1);
             if (ImGui.BeginCombo("##tenue", skin.Version()))
             {
+                over = skin; // menu ouvert : l'aperçu montre déjà ce PNJ, pas celui des réglages
                 foreach (var form in forms)
                 {
-                    if (ImGui.Selectable($"{form.Version()}##{forms.IndexOf(form)}", form == skin))
-                    {
-                        shown.ExceptWith(forms);
-                        shown.Add(form);
-                    }
+                    if (ImGui.Selectable($"{form.Version()}##{forms.IndexOf(form)}", form == skin)) picked = form;
 
                     if (ImGui.IsItemHovered()) over = form; // l'aperçu la montre
                 }
@@ -55,8 +56,8 @@ public sealed partial class Window
             }
 
             ImGui.EndDisabled();
-            if (ImGui.Button("Charger")) Load(skin, Part.Npc);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Montre ce PNJ dans les réglages. Il ne se modifie pas.");
+            if (ImGui.Button("Choisir")) picked = skin;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Le montre dans l'aperçu. « Appliquer » le met en jeu.");
             ImGui.SameLine();
             ImGui.BeginDisabled(i == 0);
             if (ImGui.ArrowButton("##monter", ImGuiDir.Up)) up = i;
@@ -71,11 +72,17 @@ public sealed partial class Window
 
             ImGui.EndGroup();
             if (Thumb(over ?? skin) is { } face) ImGui.GetWindowDrawList().AddImageRounded(face, at, at + new Vector2(side), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
-            if (skin == seen || over != null) ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
+            if (skin == seen || over != null || hot) ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
             ImGui.SetCursorScreenPos(at);
             ImGui.Dummy(new Vector2(1, side + 6 * scale));
             if (over != null) pointed = over;
-            else if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side))) pointed = skin;
+            if (picked != null)
+            {
+                shown.ExceptWith(forms);
+                shown.Add(picked);
+                Load(picked, Part.Npc);
+            }
+
             ImGui.PopID();
         }
 

@@ -712,7 +712,7 @@ public sealed partial class Window
         Ui.Row("##listes");
         Ui.Segments(ref list, Lists, 0, "listes");
         Ui.EndRow();
-        Ui.Note(Locked ? "L'aperçu montre le PNJ en entier. Survole une ligne pour la voir." : part switch
+        Ui.Note(part == Part.Npc ? "Clique sur un PNJ, ou choisis une de ses tenues : l'aperçu reste dessus." : Locked ? "L'aperçu montre le PNJ en entier. Survole une ligne pour la voir." : part switch
         {
             Part.Look => "L'aperçu montre le personnage avec ton mirage actuel. Survole une ligne pour la voir.",
             Part.Outfit => "L'aperçu montre la tenue sur ton vrai personnage. Survole une ligne pour la voir.",
