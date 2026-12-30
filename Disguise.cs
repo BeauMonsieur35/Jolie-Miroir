@@ -127,6 +127,9 @@ public sealed unsafe partial class Disguise : IDisposable
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
+        // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
+        if (change == Change.Arm && Loan != null) auto = true;
+        else Loan = null;
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         sheetOld = true;
         silent = quiet;
@@ -168,6 +171,7 @@ public sealed unsafe partial class Disguise : IDisposable
     public void Forget()
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
+        Loan = null;
         (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
         Status = "Vraie apparence.";
     }
@@ -358,6 +362,7 @@ public sealed unsafe partial class Disguise : IDisposable
     private void Tick(IFramework framework)
     {
         Announce();
+        KeepLoan();
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
@@ -393,6 +398,7 @@ public sealed unsafe partial class Disguise : IDisposable
         {
             hidden = 0;
             Wanted = null;
+            Loan = null;
             sheetOld = true;
             Status = "Le jeu n'a pas redessiné le personnage : rien n'a changé.";
             Plugin.Log.Warning("Personnage non redessiné après 5 secondes");

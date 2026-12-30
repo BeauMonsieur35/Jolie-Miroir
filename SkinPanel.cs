@@ -40,7 +40,11 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.BeginGroup();
             DrawTiles();
             ImGui.EndGroup();
-            if (config.ShowSurpriseButton) DrawSurprise(ImGui.GetItemRectMax().X);
+            var right = ImGui.GetItemRectMax().X;
+            var below = ImGui.GetCursorScreenPos();
+            if (config.ShowSurpriseButton) DrawSurprise(right);
+            ImGui.SetCursorScreenPos(below);
+            DrawCopy(right);
         }
 
         ImGui.End();
@@ -67,6 +71,129 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Surprise ! Un look au hasard, mis tout de suite")) + "\nClic droit : choisir ce qui est mélangé");
         if (pressed && !nothing) refused = window.SurpriseNow();
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
+    }
+
+    private (SavedSkin Look, Part Part, DateTime At, string Note)? copied; // dernière copie, tant qu'elle est portée
+    private static readonly string[] Copies = { "Skin", "Personnage", "Tenue" }; // dans l'ordre de Part
+
+    // Sous les cases : prendre l'apparence du joueur ou du PNJ ciblé. La copie se met tout de suite ; elle n'est rangée dans les listes que sur demande.
+    private void DrawCopy(float right)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var room = right - ImGui.GetCursorScreenPos().X - (config.ShowSurpriseButton ? 54 * scale : 0); // place du dé
+        var target = Plugin.Targets.Target;
+        var refusal = target is null or Dalamud.Game.ClientState.Objects.Types.ICharacter ? Window.Uncopiable(target?.Address ?? 0) : "Seuls les joueurs et les PNJ peuvent être copiés.";
+        var name = target?.Name.TextValue ?? string.Empty;
+
+        ImGui.BeginGroup();
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.PushClipRect(at, at + new Vector2(room, ImGui.GetTextLineHeightWithSpacing()), true);
+        ImGui.TextColored(Ui.Muted, refusal == null ? "Copier" : "Copier la cible");
+        if (refusal == null) { ImGui.SameLine(); ImGui.TextColored(Ui.Gold, name); }
+        ImGui.PopClipRect();
+
+        var reason = refusal ?? (window.Book == null ? "Liste des objets en préparation…" : disguise.Blocked(disguise.Wanted?.Look));
+        for (var i = 0; i < Copies.Length; i++)
+        {
+            if (i > 0) ImGui.SameLine();
+            var part = (Part)i;
+            ImGui.BeginDisabled(reason != null);
+            var pressed = ImGui.Button(Copies[i] + "##copier");
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(reason ?? part switch
+            {
+                Part.Look => "Prend sa race, son visage, sa coiffure et sa voix. Ta tenue reste.",
+                Part.Outfit => "Prend ses vêtements et son arme, si ton job peut la tenir. Ton personnage reste.",
+                _ => "Prend tout : son personnage et sa tenue.",
+            } + "\nToi seule le vois.");
+            if (pressed && reason == null && target != null) Take(target.Address, name, part);
+        }
+
+        // Le délai se choisit avant de copier.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Ui.Muted, "Durée");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize(Span(0)).X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2);
+        if (ImGui.BeginCombo("##duree", Span(config.CopyMinutes)))
+        {
+            foreach (var minutes in new[] { 5, 15, 30, 60, 0 })
+                if (ImGui.Selectable(Span(minutes), minutes == config.CopyMinutes))
+                {
+                    config.CopyMinutes = minutes;
+                    Plugin.PluginInterface.SavePluginConfig(config);
+                }
+
+            ImGui.EndCombo();
+        }
+        else if (ImGui.IsItemHovered()) ImGui.SetTooltip("Durée de la prochaine copie. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
+
+        ImGui.EndGroup();
+        DrawCopied(right);
+
+        static string Span(int minutes) => minutes == 0 ? "Sans limite" : $"{minutes} min";
+    }
+
+    private void Take(nint address, string name, Part part)
+    {
+        if (window.Copy(address, name, part, disguise.Wanted?.Outfit, out var note) is not { } copy) return;
+        if (disguise.Blocked(part == Part.Outfit ? disguise.Wanted?.Look : new Look(copy.Look)) is { } blocked)
+        {
+            copied = null;
+            refusedCopy = (blocked, DateTime.UtcNow);
+            return;
+        }
+
+        refusedCopy = null;
+        copied = (copy, part, DateTime.UtcNow, note);
+        var next = After(copy, part);
+        window.Follow(next);
+        var change = part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin };
+        var minutes = config.CopyMinutes;
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, change, minutes); else disguise.Set(next, change); });
+    }
+
+    private (string Why, DateTime At)? refusedCopy; // pourquoi la dernière copie n'a pas pu se mettre
+
+    // Après une copie : de quoi l'enregistrer, et ce qui n'a pas pu être pris.
+    private void DrawCopied(float right)
+    {
+        if (refusedCopy is { } no)
+        {
+            if ((DateTime.UtcNow - no.At).TotalSeconds < 5) Wrapped(no.Why);
+            else refusedCopy = null;
+        }
+
+        if (disguise.Loan is { } loan)
+        {
+            var left = loan.Until - DateTime.UtcNow;
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Ui.Muted, left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
+            ImGui.SameLine();
+            if (ImGui.Button("Revenir")) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(disguise.Blocked(loan.Back?.Look) ?? "Remettre ton skin d'avant tout de suite");
+        }
+
+        if (copied is not { } last) return;
+        // Une autre apparence a été mise depuis : plus rien à enregistrer.
+        if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
+        if (last.Note.Length > 0) Wrapped(last.Note);
+        if (!Ui.GoldButton($"Enregistrer « {last.Look.Name} »")) return;
+        var kept = window.Store(last.Look, last.Part);
+        clicked[last.Part] = kept;
+        if (last.Part == Part.Both)
+            foreach (var half in new[] { Part.Look, Part.Outfit }) clicked[half] = config.Skins.Find(s => s.Part == half && s.With(kept));
+        (config.PanelList, config.PanelArms) = (last.Part, false); // sa liste s'ouvre : on l'y voit
+        Plugin.PluginInterface.SavePluginConfig(config);
+        copied = null;
+
+        void Wrapped(string text)
+        {
+            ImGui.PushTextWrapPos(right - ImGui.GetWindowPos().X);
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0.7f, 0.2f, 1));
+            ImGui.TextWrapped(text);
+            ImGui.PopStyleColor();
+            ImGui.PopTextWrapPos();
+        }
     }
 
     private void DrawTiles()

@@ -28,7 +28,7 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         var player = Control.GetLocalPlayer();
         if (!config.AutoSkins || player == null || player->ClassJob == 0) return false;
         var moment = Now();
-        var choice = moment != Moment.None ? config.MomentSkins[moment] : JobChoice(player->ClassJob);
+        var choice = moment != Moment.None ? config.MomentSkins[moment] : SetChoice(player->ClassJob);
         if (choice.Length == 0) return false;
         skin = Made(choice);
         return true;
@@ -41,7 +41,7 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         var player = Control.GetLocalPlayer();
         if (!Current(out var skin) || player == null) return;
         var moment = Now();
-        last = (player->ClassJob, moment, moment != Moment.None ? config.MomentSkins[moment] : JobChoice(player->ClassJob));
+        last = (player->ClassJob, moment, moment != Moment.None ? config.MomentSkins[moment] : SetChoice(player->ClassJob));
         (before, put) = (worn, skin);
     }
 
@@ -57,14 +57,14 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
 
         var moment = Now();
         var job = (uint)player->ClassJob;
-        var choice = moment != Moment.None ? config.MomentSkins[moment] : JobChoice(job);
+        var choice = moment != Moment.None ? config.MomentSkins[moment] : SetChoice(job);
         var now = (job, moment, choice);
         if (now != last)
         {
             var old = last?.Moment ?? Moment.None;
             last = now;
             pending = null;
-            if (old == Moment.None && moment != Moment.None) before = disguise.Wanted;
+            if (old == Moment.None && moment != Moment.None) before = disguise.Loan is { } loan ? loan.Back : disguise.Wanted; // une copie passagère ne revient pas
             // Le changement de job arrive un peu avant ses vêtements et son arme.
             var when = DateTime.UtcNow.AddMilliseconds(500);
             if (choice.Length > 0) pending = (Made(choice), when);
@@ -131,6 +131,9 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         if (row.ContentFinderCondition.RowId != 0) return Moment.Duty;
         return row.TerritoryIntendedUse.RowId is 0 or 2 or 13 or 14 ? Moment.Town : Moment.None; // villes, auberges, quartiers et maisons
     }
+
+    // Le skin de l'ensemble d'équipement mis ; sinon celui du job.
+    private string SetChoice(uint job) => Known(Gearsets.Choices(config).GetValueOrDefault(Gearsets.Current(job))) is { Length: > 0 } own ? own : JobChoice(job);
 
     private string JobChoice(uint job)
     {

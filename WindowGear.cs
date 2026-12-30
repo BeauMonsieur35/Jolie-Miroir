@@ -67,16 +67,7 @@ public sealed partial class Window
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
         if (ImGui.Button("Vêtements actuels"))
         {
-            foreach (var slot in GearOrder)
-            {
-                var model = player->DrawData.EquipmentModelIds[slot].Value;
-                if ((model & 0xFFFFFF) == 0) outfit.Gear[slot] = new Piece { Item = 0 };
-                else if (book.Worn(slot, model) is { } on) outfit.Gear[slot] = new Piece { Item = on.Id, Dye1 = (byte)(model >> 24), Dye2 = (byte)(model >> 32), Copied = 3 };
-                else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
-            }
-
-            outfit.Gear[face] = new Piece { Item = ItemBook.FaceId(disguise.OwnFace) };
-            (outfit.HatHidden, outfit.VisorUp) = (player->DrawData.IsHatHidden, player->DrawData.IsVisorToggled);
+            CopyGear(book, ref player->DrawData, outfit); // objet inconnu : la vraie pièce telle quelle
 
             Keep();
         }

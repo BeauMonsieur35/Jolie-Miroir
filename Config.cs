@@ -107,10 +107,12 @@ public sealed class Config : IPluginConfiguration
     public int SkinButtonSide { get; set; }
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
     public bool SheetSkin { get; set; } = true; // cette fenêtre montre le skin ; faux : le vrai personnage
+    public int CopyMinutes { get; set; } = 15; // durée d'une copie de la cible, avant le retour au skin d'avant ; 0 : sans limite
     public bool ShowSurpriseButton { get; set; } = true; // en bas à droite du panneau des skins
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
     public bool AutoSkins { get; set; }
     public Dictionary<uint, string> JobSkins { get; set; } = new();
+    public Dictionary<ulong, Dictionary<string, string>> SetSkins { get; set; } = new(); // par personnage, puis par ensemble d'équipement (voir Gearsets)
     public Dictionary<Moment, string> MomentSkins { get; set; } = new();
     public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part == Part.Both && s.Group == choice && JolieMiroir.Look.Check(s.Look));
     // Effet joué sur le personnage quand son apparence change.

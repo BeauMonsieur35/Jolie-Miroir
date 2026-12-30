@@ -20,6 +20,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
     [PluginService] internal static ISigScanner Scanner { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
@@ -79,6 +80,7 @@ public sealed class Plugin : IDalamudPlugin
         disguise.Changing = change => { if (config.Sparkle && config.EffectOf(change) == Burst.File) sparkle.Burst.Start(); };
         disguise.Changed = change => { if (config.Sparkle && config.EffectOf(change) != Burst.File) sparkle.Play(config.EffectOf(change)); };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
+        disguise.Returned = window.FollowAuto;
         auto = new Auto(config, disguise, window);
         keep = new Keep(config, disguise, window, auto, Items);
         Framework.Update += keep.Tick; // avant auto : il attend que le skin soit remis

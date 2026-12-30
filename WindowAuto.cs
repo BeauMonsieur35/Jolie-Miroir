@@ -33,12 +33,13 @@ public sealed partial class Window
             MomentRow("Nuit", Moment.Night, "De 18 h à 6 h, heure d'Éorzéa : environ 35 minutes sur 70.");
             MomentRow("Ville", Moment.Town, "Villes, auberges, quartiers résidentiels et maisons.");
             Ui.EndCard();
+            DrawSets();
             for (var role = 0; role < Roles.Length; role++)
             {
                 if (role == 3) Ui.SecondColumn();
                 Ui.Card(Roles[role]);
                 foreach (var job in jobs)
-                    if (job.Role == role) JobRow(job.Id, job.Name, job.Icon);
+                    if (job.Role == role && JobRow("job" + job.Id, job.Name, job.Icon, config.JobSkins.GetValueOrDefault(job.Id)) is { } choice) { config.JobSkins[job.Id] = choice; touched = true; }
                 Ui.EndCard();
             }
 
@@ -66,17 +67,40 @@ public sealed partial class Window
         Ui.EndRow();
     }
 
-    private void JobRow(uint id, string name, uint icon)
+    // Un job qui n'a qu'un ensemble se règle par son job : seuls les autres sont montrés, et ceux déjà réglés.
+    private void DrawSets()
+    {
+        Ui.Card("Ensembles d'équipement", "Passe avant le job, et après le lieu et le moment. Le réglage suit le numéro de l'ensemble : si tu changes leur ordre, refais-le.");
+        var all = Gearsets.All();
+        var choices = Gearsets.Choices(config);
+        var some = false;
+        foreach (var set in all)
+        {
+            var now = choices.GetValueOrDefault(set.Key);
+            if (string.IsNullOrEmpty(now) && all.Count(s => s.Job == set.Job) < 2) continue;
+            some = true;
+            if (JobRow("ensemble" + set.Key, $"{set.Number}. {set.Name}", 62000 + set.Job, now) is { } choice) { Gearsets.Choices(config, true)[set.Key] = choice; touched = true; }
+        }
+
+        Ui.Note(some ? "Pour les jobs qui ont plusieurs ensembles." : "Aucun job n'a plusieurs ensembles : le skin du job suffit.");
+        Ui.EndCard();
+    }
+
+    private string? JobRow(string id, string name, uint icon, string? now)
     {
         var at = ImGui.GetCursorScreenPos();
         var high = ImGui.GetFrameHeight();
         var em = ImGui.GetFontSize();
-        Ui.Row("##job" + id);
+        Ui.Row("##" + id);
         var draw = ImGui.GetWindowDrawList();
         Picture(draw, icon, at, high);
+        var width = MathF.Max(em * 5, Ui.Right - at.X - high - em * 9.5f);
+        draw.PushClipRect(at, new Vector2(Ui.Right - width - em * 0.4f, at.Y + high), true); // un nom trop long s'arrête avant le menu
         draw.AddText(at + new Vector2(high + em * 0.4f, (high - em) / 2), ImGui.GetColorU32(ImGuiCol.Text), name);
-        if (SkinChoice(config.JobSkins.GetValueOrDefault(id) ?? string.Empty, MathF.Max(em * 5, Ui.Right - at.X - high - em * 9.5f)) is { } choice) { config.JobSkins[id] = choice; touched = true; }
+        draw.PopClipRect();
+        var choice = SkinChoice(now ?? string.Empty, width);
         Ui.EndRow();
+        return choice;
     }
 
     // Menu des skins, avec leur photo. Rend le nouveau choix : vide pour ne rien changer, sinon « moi » ou le numéro du skin.
