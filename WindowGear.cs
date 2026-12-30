@@ -60,7 +60,7 @@ public sealed partial class Window
 
         var place = gearSlot;
         var own = place == trinkets ? carried : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
-        Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed));
+        Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed), () => DyeAll(book, place));
 
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
         if (ImGui.Button("Vêtements actuels"))
@@ -235,7 +235,7 @@ public sealed partial class Window
     }
 
     // Sous les images : le nom de la pièce choisie, et ses teintures.
-    private void Selected(string id, string label, Piece? piece, Gear? real, ItemBook book, Action<Outfit, Piece> put)
+    private void Selected(string id, string label, Piece? piece, Gear? real, ItemBook book, Action<Outfit, Piece> put, Action? all = null)
     {
         void Change(Piece next) { put(config.DraftOutfit, next); Keep(); }
 
@@ -249,10 +249,13 @@ public sealed partial class Window
         var dye = MathF.Round(24 * scale);
         var dyes = Math.Min(gear?.Dyes ?? 0, 2);
         var high = MathF.Max(dye, line * 2);
+        const string allWords = "À tout";
+        var allSize = new Vector2(ImGui.CalcTextSize(allWords).X + ImGui.GetStyle().FramePadding.X * 2, dye);
+        var end = width - (all != null && dyes > 0 ? allSize.X + 6 * scale : 0); // fin des carrés de teinture
         var draw = ImGui.GetWindowDrawList();
         var words = dyes == 0 ? string.Empty : dyes == 1 ? "Teinture :" : "Teintures :";
         var wordsWide = dyes == 0 ? 0 : ImGui.CalcTextSize(words).X + 4 * scale;
-        var wordsAt = at + new Vector2(width - dyes * (dye + 6 * scale) - wordsWide, (high - line) / 2);
+        var wordsAt = at + new Vector2(end - dyes * (dye + 6 * scale) - wordsWide, (high - line) / 2);
         if (dyes > 0) draw.AddText(wordsAt, ImGui.GetColorU32(Ui.Cream), words);
         draw.PushClipRect(at, new Vector2(wordsAt.X - 6 * scale, at.Y + high), true);
         draw.AddText(at, ImGui.GetColorU32(Ui.Muted), label);
@@ -262,7 +265,7 @@ public sealed partial class Window
         // Teintures : seulement si la pièce en accepte.
         for (var i = 0; i < dyes; i++)
         {
-            var corner = at + new Vector2(width - (dyes - i) * (dye + 6 * scale) + 6 * scale, (high - dye) / 2);
+            var corner = at + new Vector2(end - (dyes - i) * (dye + 6 * scale) + 6 * scale, (high - dye) / 2);
             ImGui.SetCursorScreenPos(corner);
             var open = ImGui.InvisibleButton("##teinture" + i, new Vector2(dye));
             var value = i == 0 ? piece?.Dye1 : piece?.Dye2;
@@ -275,9 +278,40 @@ public sealed partial class Window
             DyeList(i, book, value, picked => Change(With(piece, kind, picked)), over => Try(id, over, kind, With(piece, kind, over), put));
         }
 
+        if (all != null && dyes > 0)
+        {
+            ImGui.SetCursorScreenPos(at + new Vector2(width - allSize.X, (high - dye) / 2));
+            if (ImGui.Button(allWords, allSize)) all();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(dyes == 1 ? "Met cette teinture sur toute la tenue." : "Met ces deux teintures sur toute la tenue.\nUne pièce qui n'en accepte qu'une prend la première.");
+        }
+
         ImGui.SetCursorScreenPos(at);
         ImGui.Dummy(new Vector2(width, high));
         ImGui.PopID();
+    }
+
+    // Les teintures d'une pièce, telles qu'on les voit, sur tous les vêtements qui se teignent. Une pièce à une teinture ne change pas la seconde des autres.
+    private unsafe void DyeAll(ItemBook book, int from)
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null) return;
+        var gear = config.DraftOutfit.Gear;
+        var model = player->DrawData.EquipmentModelIds[from].Value;
+        var source = gear.GetValueOrDefault(from);
+        var count = Shown(book, source, book.Worn(from, model))?.Dyes ?? 0;
+        if (count < 1) return;
+        var (one, two) = (source?.Dye1 ?? (byte)(model >> 24), source?.Dye2 ?? (byte)(model >> 32));
+        foreach (var slot in GearOrder)
+        {
+            var piece = gear.GetValueOrDefault(slot);
+            var dyes = Shown(book, piece, book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value))?.Dyes ?? 0;
+            if (dyes < 1) continue;
+            piece = With(piece, 1, one);
+            if (dyes > 1 && count > 1) piece = With(piece, 2, two);
+            gear[slot] = piece;
+        }
+
+        Keep();
     }
 
     // Pièce qui se teint : une goutte par teinture possible, dans le coin bas gauche.
