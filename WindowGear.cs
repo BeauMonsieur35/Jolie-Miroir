@@ -613,6 +613,12 @@ public sealed partial class Window
         Ui.Row("##listes");
         Ui.Segments(ref list, Lists, 0, "listes");
         Ui.EndRow();
+        Ui.Note(part switch
+        {
+            Part.Look => "L'aperçu montre le personnage avec ton mirage actuel. Survole une ligne pour la voir.",
+            Part.Outfit => "L'aperçu montre la tenue sur ton vrai personnage. Survole une ligne pour la voir.",
+            _ => "L'aperçu montre le personnage et sa tenue. Survole une ligne pour la voir.",
+        });
         if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
@@ -650,6 +656,7 @@ public sealed partial class Window
             ImGui.EndGroup();
             ImGui.SetCursorScreenPos(at);
             ImGui.Dummy(new Vector2(1, side + 6 * scale));
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side))) pointed = skin;
             ImGui.PopID();
         }
 

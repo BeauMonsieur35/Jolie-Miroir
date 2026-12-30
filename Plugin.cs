@@ -41,7 +41,11 @@ public sealed class Plugin : IDalamudPlugin
         {
             config = saved;
             upgraded = config.Version < 3; // une ombrelle mise par la 0.1.9 ou la 0.1.10 est à ranger
-            if (config.Upgrade()) PluginInterface.SavePluginConfig(config);
+            if (config.Upgrade())
+            {
+                config.Skins.Where(s => s.Part == Part.Outfit).ToList().ForEach(Window.DropPhoto); // à refaire sur le vrai personnage
+                PluginInterface.SavePluginConfig(config);
+            }
         }
         else
         {

@@ -415,6 +415,29 @@ public sealed partial class Window
         return pressed;
     }
 
+    private SavedSkin? pointed; // enregistrement survolé dans la liste
+    private (object From, Part Part, Look? Own) listedKey;
+    private Skin? listed;
+
+    // Page des enregistrements : celui survolé, sinon les réglages en cours. Skins : tout. Personnages : avec le vrai mirage du moment.
+    // Tenues : sur le vrai personnage. Le même choix garde le même objet : l'aperçu ne repart pas à chaque image.
+    private Skin Listed()
+    {
+        var part = (Part)list;
+        var from = pointed is { } saved && Look.Check(saved.Look) ? saved : null;
+        var own = part == Part.Outfit ? disguise.OwnLook : null;
+        var key = ((object?)from ?? Draft(), part, own);
+        if (listed != null && ReferenceEquals(listedKey.From, key.Item1) && listedKey.Part == part && Equals(listedKey.Own, own)) return listed;
+        listedKey = key;
+        var full = from == null ? Draft() : new Skin(new Look(from.Look.ToArray()), from.Outfit.Copy(), from.Voice);
+        return listed = part switch
+        {
+            Part.Look => full with { Outfit = new Outfit() },
+            Part.Outfit => full with { Look = own ?? full.Look, Voice = 0 },
+            _ => full,
+        };
+    }
+
     private void DrawPreview()
     {
         var photo = Pose();
@@ -431,9 +454,10 @@ public sealed partial class Window
 
         // Objet survolé dans une liste : montré sans être choisi.
         if (photo != null) preview.Ask(photo, false, false);
-        else preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
+        else preview.Ask(tried ?? (page == SkinPage ? Listed() : Draft()), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
         if (tried == null) triedKey = default;
         tried = null;
+        pointed = null;
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;

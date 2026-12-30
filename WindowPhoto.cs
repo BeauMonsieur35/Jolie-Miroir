@@ -29,7 +29,8 @@ public sealed partial class Window
         if (posing == null && page == SkinPage && framed == page && (Myself(false) ?? Myself(true) ?? config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look))) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
-            pose = new Skin(new Look(next.Look.ToArray()), next.Outfit.Copy(), next.Voice);
+            // Une tenue est photographiée sur le vrai personnage, comme dans l'aperçu.
+            pose = new Skin(next.Part == Part.Outfit && disguise.OwnLook is { Valid: true } own ? own : new Look(next.Look.ToArray()), next.Outfit.Copy(), next.Voice);
             if (next.Part == Part.Look && HoodedTop()) pose.Outfit.Gear[1] = new Piece { Item = 0 };
             preview.StartPose(next.Part == Part.Outfit);
         }
@@ -143,7 +144,7 @@ public sealed partial class Window
 
     private static unsafe ulong OwnId() => PlayerState.Instance()->ContentId;
 
-    private static void DropPhoto(SavedSkin skin)
+    internal static void DropPhoto(SavedSkin skin)
     {
         if (skin.Photo.Length == 0) return;
         try { File.Delete(PhotoPath(skin.Photo)); }
