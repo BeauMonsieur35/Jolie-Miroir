@@ -670,7 +670,12 @@ public sealed partial class Window
             ImGui.EndGroup();
             ImGui.SetCursorScreenPos(at);
             ImGui.Dummy(new Vector2(1, side + 6 * scale));
-            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side))) pointed = skin;
+            if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, new Vector2(Ui.Right, at.Y + side)))
+            {
+                pointed = skin;
+                ImGui.GetWindowDrawList().AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale); // celui que montre l'aperçu
+            }
+
             ImGui.PopID();
         }
 
