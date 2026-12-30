@@ -15,6 +15,8 @@ public sealed partial class Window
     private Skin? ready;
     private float actionsHigh = 190;
     private int framed = -1;
+    private bool glamourer;
+    private DateTime glamourerAt;
     private Skin? tried, triedSkin;
     private (string, uint?, int) triedKey;
 
@@ -31,7 +33,7 @@ public sealed partial class Window
 
         // Réglages en haut, boutons d'application toujours visibles en bas ; l'aperçu a toute la hauteur.
         ImGui.BeginGroup();
-        if (ImGui.BeginChild("reglages", new Vector2(left, MathF.Max(120 * scale, room.Y - actionsHigh))))
+        if (ImGui.BeginChild("reglages", new Vector2(left, MathF.Max(120 * scale, room.Y - actionsHigh)), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
             var c = book.Get(draft[4], draft[1]);
@@ -46,6 +48,8 @@ public sealed partial class Window
                 case WeaponPage: DrawWeapons(); break;
                 default: DrawSkins(); break;
             }
+
+            Ui.SmoothScroll();
         }
 
         ImGui.EndChild();
@@ -208,7 +212,7 @@ public sealed partial class Window
         if ((draft![7] & 0x80) != 0) Colour("Couleur des mèches", book.Highlights, 11);
         Ui.EndCard();
         Ui.Card(Name(c, B.Hair, "Coupe de cheveux"), "Toutes les coiffures du jeu, même celles que tu n'as pas débloquées.");
-        Icons(string.Empty, c.HairFor(draft[B.Face]).ToArray(), draft[B.Hair], v => Set(B.Hair, v));
+        Icons(string.Empty, c.HairFor(draft[B.Face]).ToArray(), draft[B.Hair], v => Set(B.Hair, v), 5); // de grandes images : les coiffures se ressemblent
         Ui.EndCard();
     }
 
@@ -249,7 +253,14 @@ public sealed partial class Window
         if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; config.DraftOutfit = new Outfit(); config.DraftVoice = 0; Keep(); }
         Ui.EndRow();
         Ui.Note(blocked ?? disguise.Status);
-        if (Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded))
+        // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.
+        if (DateTime.UtcNow > glamourerAt)
+        {
+            glamourerAt = DateTime.UtcNow.AddSeconds(2);
+            glamourer = Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded);
+        }
+
+        if (glamourer)
             Ui.Note("Glamourer est activé : désactive-le, il change aussi l'apparence.", new Vector4(1, 0.7f, 0.2f, 1));
         Ui.EndCard();
     }
@@ -364,19 +375,18 @@ public sealed partial class Window
     // Images par rangée, partout : agrandir la fenêtre agrandit les images, sans en changer le nombre.
     private const int GridColumns = 9;
 
-    private void Icons(string label, Pick[] picks, byte value, Action<byte> pick)
+    private void Icons(string label, Pick[] picks, byte value, Action<byte> pick, int columns = GridColumns)
     {
         if (label.Length > 0) { Ui.Row(label); Ui.EndRow(); }
-        Grid(label, picks, p => p.Value == value, p => pick(p.Value));
+        Grid(label, picks, p => p.Value == value, p => pick(p.Value), columns);
     }
 
-    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick)
+    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick, int columns = GridColumns)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var gap = MathF.Round(4 * scale);
         var width = Ui.Right - at.X;
-        const int columns = GridColumns;
         var side = MathF.Floor((width - gap * (columns - 1)) / columns);
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushID("grille" + id);

@@ -29,6 +29,12 @@ public sealed class Outfit
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
 public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks)
 {
+    // Nom sans majuscule ni accent, préparé d'avance pour la recherche.
+    public string Plain { get; } = Flat(Name);
+
+    public static string Flat(string text) => string.Concat(text.Normalize(System.Text.NormalizationForm.FormD)
+        .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)).ToLowerInvariant().Replace("œ", "oe").Replace("æ", "ae");
+
     // Armes de moine portées comme des gants : Sub est la paire de gants, la main gauche a le numéro de la droite plus 50.
     public bool IsGloves => Slot < 0 && (Main & 0xFFFF) is >= 1600 and < 1650;
     public ulong OffHand => IsGloves ? Main + 50 : Sub;

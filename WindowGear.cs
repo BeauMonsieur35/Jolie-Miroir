@@ -240,13 +240,14 @@ public sealed partial class Window
         var fresh = found == null || foundKey != key;
         if (fresh)
         {
-            found = choices().Where(g => (!favorites || config.Favorites.Contains(g.Id)) && Matches(g.Name, search)).ToList();
+            var words = Gear.Flat(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            found = choices().Where(g => (!favorites || config.Favorites.Contains(g.Id)) && words.All(w => g.Plain.Contains(w, StringComparison.Ordinal))).ToList();
             foundKey = key;
         }
 
         var list = found!;
         var size = new Vector2(Ui.Right - ImGui.GetCursorScreenPos().X, MathF.Max(170 * scale, ImGui.GetContentRegionAvail().Y - 4 * scale));
-        if (ImGui.BeginChild("grille", size))
+        if (ImGui.BeginChild("grille", size, false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             if (fresh) ImGui.SetScrollY(0);
             const int columns = GridColumns;
@@ -304,10 +305,18 @@ public sealed partial class Window
             ImGui.SetCursorPos(top);
             if (list.Count == 0) ImGui.TextDisabled(favorites ? "Aucun favori ici : clique sur l'étoile d'une image." : "Aucun résultat");
             else ImGui.Dummy(new Vector2(1, rows * step));
+
+            // Images des rangées voisines demandées d'avance : elles sont prêtes en défilant.
+            for (var i = Math.Max(0, (first - 3) * columns); i < Math.Min(list.Count, last + 3 * columns); i++)
+                if ((i < first * columns || i >= last) && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(list[i].Icon), out var next)) next.GetWrapOrDefault();
+            Ui.SmoothScroll(fresh);
         }
 
         ImGui.EndChild();
     }
+
+    // Les 10 points d'une étoile de rayon 1, calculés une seule fois.
+    private static readonly Vector2[] Tips = Enumerable.Range(0, 10).Select(i => new Vector2(MathF.Sin(i * MathF.PI / 5), -MathF.Cos(i * MathF.PI / 5)) * (i % 2 == 0 ? 1 : 0.45f)).ToArray();
 
     private static void Star(ImDrawListPtr draw, Vector2 middle, float radius, Vector4 color)
     {
@@ -317,11 +326,7 @@ public sealed partial class Window
                 draw.AddTriangleFilled(middle, Point(i, r), Point(i + 1, r), c);
         }
 
-        Vector2 Point(int i, float r)
-        {
-            var (sin, cos) = MathF.SinCos(i * MathF.PI / 5);
-            return middle + new Vector2(sin, -cos) * (i % 2 == 0 ? r : r * 0.45f);
-        }
+        Vector2 Point(int i, float r) => middle + Tips[i % 10] * r;
 
         Shape(radius * 1.3f, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f * color.W)));
         Shape(radius, ImGui.GetColorU32(color));
@@ -336,7 +341,7 @@ public sealed partial class Window
         if (ImGui.Selectable("Celle de ma vraie pièce", value == null)) pick(null);
         if (ImGui.Selectable("Aucune", value == 0)) pick(0);
         ImGui.Separator();
-        if (ImGui.BeginChild("liste", new Vector2(300, 340) * scale))
+        if (ImGui.BeginChild("liste", new Vector2(300, 340) * scale, false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             var draw = ImGui.GetWindowDrawList();
             var side = ImGui.GetTextLineHeight();
@@ -348,6 +353,8 @@ public sealed partial class Window
                 draw.AddRectFilled(at, at + new Vector2(side * 1.6f, side), colour, 3 * scale);
                 draw.AddText(at + new Vector2(side * 1.6f + 8 * scale, 0), ImGui.GetColorU32(Ui.Cream), name);
             }
+
+            Ui.SmoothScroll();
         }
 
         ImGui.EndChild();

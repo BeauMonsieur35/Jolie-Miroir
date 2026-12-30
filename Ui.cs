@@ -75,6 +75,36 @@ internal static partial class Ui
         ImGui.PushStyleColor(slot, r == g && g == b ? Night(r, a) : new Vector4(r, g, b, a));
 
     // À appeler avant Begin ; PopStyle après End.
+    private static readonly Dictionary<uint, (float Now, float Goal)> Scrolls = new();
+    private static int wheelFrame;
+
+    // Molette douce, à appeler juste avant EndChild dans une zone ouverte avec NoScrollWithMouse.
+    // reset : le contenu a changé, on repart de là où est la zone.
+    public static void SmoothScroll(bool reset = false)
+    {
+        var id = ImGui.GetID("##defilement");
+        if (reset) { Scrolls.Remove(id); return; }
+        var (at, max) = (ImGui.GetScrollY(), ImGui.GetScrollMaxY());
+        var (now, goal) = Scrolls.GetValueOrDefault(id, (at, at));
+        if (MathF.Abs(at - now) > 1.5f) now = goal = at; // barre de défilement tirée
+        var io = ImGui.GetIO();
+        // Une zone dans une autre : celle du dedans passe d'abord, et garde la molette.
+        if (io.MouseWheel != 0 && max > 0 && wheelFrame != ImGui.GetFrameCount() && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
+        {
+            wheelFrame = ImGui.GetFrameCount();
+            goal -= io.MouseWheel * ImGui.GetFontSize() * 5;
+        }
+
+        goal = Math.Clamp(goal, 0, max);
+        if (MathF.Abs(goal - now) > 0.5f)
+        {
+            now += (goal - now) * (1 - MathF.Exp(-io.DeltaTime * 16));
+            ImGui.SetScrollY(now);
+        }
+
+        Scrolls[id] = (now, goal);
+    }
+
     public static void PushStyle()
     {
         Color(ImGuiCol.WindowBg, 0.065f, 0.065f, 0.065f, BackColor.W);

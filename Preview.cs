@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
@@ -45,7 +46,9 @@ public sealed unsafe class Preview : IDisposable
     private Skin? asked;
     private bool armed;
     private DateTime askedAt, changedAt, comparedAt;
-    private bool broken, placed, drawn;
+    private bool broken, placed, pending;
+    private DateTime startedAt;
+    private readonly delegate* unmanaged<void*, void> hold; // remet l'arme en place dans la main après un changement
     // Hauteur visible, dans l'unité du jeu : 3 au départ, de 0,5 (tout près) à 5. Un cran de molette vaut 0,2.
     public const float Far = 5, Near = 0.5f;
     private const float Start0 = 3, Notch = 0.2f, Mouse = 0.01f;
@@ -61,6 +64,8 @@ public sealed unsafe class Preview : IDisposable
     public Preview(Func<ItemBook?> items)
     {
         this.items = items;
+        if (Plugin.Scanner.TryScanText("E8 ?? ?? ?? ?? 41 F6 86 7E 0D 00 00 40", out var at)) hold = (delegate* unmanaged<void*, void>)at;
+        else Plugin.Log.Warning("Aperçu : l'arme se changera en rechargeant le personnage");
         Plugin.Framework.Update += Tick;
     }
 
@@ -76,7 +81,7 @@ public sealed unsafe class Preview : IDisposable
     public void Ask(Skin skin, bool withWeapon)
     {
         var now = DateTime.UtcNow;
-        if (!ReferenceEquals(skin, asked) || armed != withWeapon) changedAt = now;
+        if (!ReferenceEquals(skin, asked) || armed != withWeapon) (changedAt, pending) = (now, true);
         (asked, armed, askedAt) = (skin, withWeapon, now);
     }
 
@@ -179,9 +184,9 @@ public sealed unsafe class Preview : IDisposable
     public void ResetView()
     {
         (focus, follow, aim) = (Focus.Body, true, false);
-        (yaw, height, pan) = (0, Start0, Vector2.Zero);
-        shown = default; // repart de zéro au prochain contrôle
-        comparedAt = DateTime.MinValue;
+        Turn(-yaw);
+        SetScale(1, Vector2.Zero);
+        Shift(-pan);
     }
 
     private bool Shown => view != null && view->State == Ready;
@@ -203,8 +208,8 @@ public sealed unsafe class Preview : IDisposable
             var player = Control.GetLocalPlayer();
             if (asked is not { Look.Valid: true } skin || (now - askedAt).TotalSeconds > 0.5 || player == null || player->DrawObject == null || !Safe()) { Stop(); return; }
 
-            // Nouvelle race : tout de suite après le dernier choix. Nouvelle tenue : vérifiée une fois par seconde.
-            if (view == null || changedAt > comparedAt && (now - changedAt).TotalMilliseconds > 150 || (now - comparedAt).TotalSeconds > 1)
+            // Un choix : montré presque aussitôt. Vraie tenue : vérifiée une fois par seconde.
+            if (view == null || pending && (now - comparedAt).TotalMilliseconds > 50 || (now - comparedAt).TotalSeconds > 1)
             {
                 comparedAt = now;
                 var data = new CharaViewModelData();
@@ -222,7 +227,16 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
-                if (view == null || !Same(data, shown)) Start(data);
+                if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
+                // Il charge encore : la nouvelle pièce attend, plutôt que de tout reprendre.
+                else if (view != null && !Loaded && Light(data) && (now - startedAt).TotalSeconds < 4) pending = true;
+                else if (view == null || (now - changedAt).TotalMilliseconds > 150)
+                {
+                    pending = false;
+                    startedAt = now;
+                    Start(data);
+                }
+                else pending = true;
             }
 
             if (view != null) view->Render(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->FrameCounter);
@@ -232,13 +246,12 @@ public sealed unsafe class Preview : IDisposable
                 if (yaw != 0) view->SetCameraYawAndPitch(yaw, 0);
                 if (height != Start0) view->SetCameraDistance((height - Start0) / Notch);
                 Push(pan);
-                drawn = false;
                 aim = follow && focus.Bone != null;
             }
-            else if (Shown && !view->CharacterDataCopied && !view->CharacterLoaded) // les deux à faux : le personnage est fini de charger
+            else if (Loaded)
             {
-                // Avant ce moment, le jeu ignore la demande de sortir l'arme.
-                if (armed && drawn != Drawn) { drawn = Drawn; view->ToggleDrawWeapon(drawn); }
+                // Le jeu refuse parfois (arme pas encore chargée, demande trop récente) : redemandé tant que ce n'est pas fait.
+                if (armed && view->GetCharacter() is var body && body != null && body->IsWeaponDrawn != Drawn) view->ToggleDrawWeapon(Drawn);
                 if (aim) Aim();
             }
         }
@@ -247,6 +260,66 @@ public sealed unsafe class Preview : IDisposable
             broken = true;
             Plugin.Log.Error(e, "Aperçu arrêté");
         }
+    }
+
+    // Les deux à faux : le personnage est fini de charger.
+    private bool Loaded => Shown && !view->CharacterDataCopied && !view->CharacterLoaded;
+
+    // Vrai si seuls les traits, les vêtements ou les armes changent : pas besoin de refaire le personnage.
+    private bool Light(CharaViewModelData data)
+    {
+        var (a, b) = (shown.CustomizeData, data.CustomizeData);
+        if (a.Race != b.Race || a.Sex != b.Sex || a.BodyType != b.BodyType || a.Tribe != b.Tribe || a.Face != b.Face) return false;
+        var other = shown;
+        other.CustomizeData = b;
+        for (var i = 0; i < 10; i++) other.EquipmentModelIds[i] = data.EquipmentModelIds[i];
+        for (var i = 0; i < 2; i++) other.WeaponModelIds[i] = data.WeaponModelIds[i];
+        return Same(data, other);
+    }
+
+    // Change sur place ce qui est différent : l'image reste, le personnage ne se recharge pas.
+    private bool Adjust(CharaViewModelData data)
+    {
+        if (!Loaded || !Light(data)) return false;
+        var body = view->GetCharacter();
+        var human = body == null ? null : (Human*)body->DrawObject;
+        if (human == null || ((CharacterBase*)human)->GetModelType() != CharacterBase.ModelType.Human) return false;
+        var weapons = data.WeaponModelIds[0].Value != shown.WeaponModelIds[0].Value || data.WeaponModelIds[1].Value != shown.WeaponModelIds[1].Value;
+        if (weapons && hold == null) return false;
+
+        var (before, after) = (shown.CustomizeData, data.CustomizeData);
+        if (!new Span<byte>(&before, sizeof(CustomizeData)).SequenceEqual(new Span<byte>(&after, sizeof(CustomizeData))))
+        {
+            var draw = new Human.DrawData();
+            *(CustomizeData*)&draw = after;
+            human->HairId = 0; // sinon le jeu croit la coiffure déjà en place
+            if (!human->UpdateDrawData(&draw, true)) return false;
+            body->DrawData.CustomizeData = after;
+        }
+
+        if (weapons)
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                if (data.WeaponModelIds[i].Value == shown.WeaponModelIds[i].Value) continue;
+                body->DrawData.LoadWeapon((DrawDataContainer.WeaponSlot)i, data.WeaponModelIds[i], 1, 0, 0, 0, false);
+                // Comme le jeu : l'arme va dans la scène de l'aperçu, pas dans le monde.
+                var weapon = body->DrawData.WeaponData[i].Weapon;
+                if (weapon != null) ((delegate* unmanaged<void*, nint, void>)(*(void***)weapon)[31])(weapon, view->CameraManager);
+            }
+
+            hold(&body->Timeline);
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            var model = data.EquipmentModelIds[i];
+            if (model.Value != shown.EquipmentModelIds[i].Value || weapons && i == ItemBook.Hands) body->DrawData.LoadEquipment((DrawDataContainer.EquipmentSlot)i, &model, true);
+        }
+
+        view->SetModelData(&data);
+        shown = data;
+        return true;
     }
 
     private static bool Same(CharaViewModelData a, CharaViewModelData b) =>
