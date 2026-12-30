@@ -560,10 +560,11 @@ public sealed partial class Window
 
     private static readonly string[] Lists = { "Skins", "Modèles", "Tenues" }; // dans l'ordre de Part
     private int list; // liste ouverte
+    private string already = string.Empty; // réponse au dernier « Enregistrer », s'il n'a rien ajouté
 
     private void DrawSkins()
     {
-        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son modèle et sa tenue, dans leurs listes. Ensuite chacun est indépendant : le supprimer ou le changer ne touche pas aux autres.");
+        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son modèle et sa tenue, dans leurs listes, s'ils n'y sont pas déjà. Ensuite chacun est indépendant : le supprimer ou le changer ne touche pas aux autres.");
         ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
         ImGui.InputTextWithHint("##nom", "Nom", ref skinName, 30);
         var space = ImGui.GetStyle().ItemSpacing.X;
@@ -573,6 +574,7 @@ public sealed partial class Window
         Save("Modèle", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
         ImGui.SameLine();
         Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de visage.");
+        if (already.Length > 0) Ui.Note(already, Warm);
         Ui.EndCard();
         DrawSaved((Part)list);
 
@@ -582,10 +584,20 @@ public sealed partial class Window
             {
                 var name = skinName.Trim();
                 var made = Saved(name.Length > 0 ? name : $"{word} {config.Skins.Count(s => s.Part == part) + 1}");
-                if (part == Part.Both) config.Skins.AddRange([made, made.Only(Part.Look), made.Only(Part.Outfit)]);
-                else config.Skins.Add(made.Only(part));
+                if (part != Part.Both) made = made.Only(part);
+                var twin = config.Skins.Find(made.Same);
+                already = twin == null ? string.Empty : $"Déjà enregistré sous le nom « {twin.Name} ».";
+                if (twin == null)
+                {
+                    config.Skins.Add(made);
+                    skinName = string.Empty;
+                    // Un modèle ou une tenue déjà dans sa liste n'y est pas remis.
+                    if (part == Part.Both)
+                        foreach (var half in new[] { made.Only(Part.Look), made.Only(Part.Outfit) })
+                            if (!config.Skins.Exists(half.Same)) config.Skins.Add(half);
+                }
+
                 list = (int)part;
-                skinName = string.Empty;
                 touched = true;
             }
 

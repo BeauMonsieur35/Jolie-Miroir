@@ -59,6 +59,11 @@ public sealed class SavedSkin
         Voice = part == Part.Outfit ? (byte)0 : Voice,
     };
 
+    // Remet exactement la même chose : inutile de l'enregistrer deux fois. Le nom ne compte pas.
+    public bool Same(SavedSkin other) => Part == other.Part
+        && (Part == Part.Outfit || Voice == other.Voice && Look.AsSpan().SequenceEqual(other.Look))
+        && (Part == Part.Look || Outfit.Same(other.Outfit));
+
     // Ni coiffe ni lunettes : on voit le visage.
     public static Outfit BareHead() => new() { Gear = { [0] = new Piece { Item = 0 }, [ItemBook.Face] = new Piece { Item = 0 } } };
 
