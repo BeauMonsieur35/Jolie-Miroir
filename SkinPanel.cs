@@ -176,8 +176,16 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Ui.Muted, left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
             ImGui.SameLine();
-            if (ImGui.Button("Revenir")) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(disguise.Blocked(loan.Back?.Look) ?? "Remettre ton skin d'avant tout de suite");
+            // Le même rouge que « Reset ».
+            var red = new Vector4(0.82f, 0.2f, 0.22f, 1);
+            ImGui.PushStyleColor(ImGuiCol.Button, red with { W = 0.85f });
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, red);
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, red with { W = 0.7f });
+            ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
+            var remove = ImGui.Button("Supprimer");
+            ImGui.PopStyleColor(4);
+            if (remove) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(disguise.Blocked(loan.Back?.Look) ?? "Retirer cette apparence et remettre ton skin d'avant tout de suite");
         }
 
         if (copied is not { } last) return;
