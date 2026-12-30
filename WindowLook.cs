@@ -230,7 +230,7 @@ public sealed partial class Window
         Ui.Card(Name(c, B.Paint, "Maquillage"));
         Colour(Name(c, 25, "Couleur du maquillage"), book.PaintColors, 25, toned: true);
         Flag("Inversé", B.Paint);
-        Icons(string.Empty, c.Paints, (byte)(draft![B.Paint] & 0x7F), v => Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | v)));
+        Icons(string.Empty, c.Paints, (byte)(draft![B.Paint] & 0x7F), v => Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | v)), 3);
         Ui.EndCard();
     }
 
@@ -372,8 +372,8 @@ public sealed partial class Window
         if (Ui.Toggle(label, ref on)) Set(index, (byte)(draft[index] ^ 0x80));
     }
 
-    // Images par rangée, sauf coiffures (3), vêtements et armes (6) : agrandir la fenêtre agrandit les images, sans en changer le nombre.
-    private const int GridColumns = 9;
+    // Images par rangée, sauf coiffures et maquillage (3), vêtements et armes (6) : agrandir la fenêtre agrandit les images, sans en changer le nombre.
+    private const int GridColumns = 4;
 
     private void Icons(string label, Pick[] picks, byte value, Action<byte> pick, int columns = GridColumns)
     {
