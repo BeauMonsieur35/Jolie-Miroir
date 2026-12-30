@@ -31,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Mixes mixes;
     private readonly Window window;
     private readonly SkinPanel panel;
+    private readonly Sparkle sparkle;
     private readonly Auto auto;
     private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
 
@@ -69,7 +70,8 @@ public sealed class Plugin : IDalamudPlugin
         preview = new Preview(Items);
         mixes = new Mixes(config);
         Framework.Update += Mix;
-        var sparkle = new Sparkle();
+        sparkle = new Sparkle();
+        Framework.Update += sparkle.Tick;
         disguise.Changed = change => { if (config.Sparkle) sparkle.Play(config.EffectOf(change)); };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
         auto = new Auto(config, disguise, window);
@@ -93,6 +95,8 @@ public sealed class Plugin : IDalamudPlugin
         Commands.RemoveHandler(Command);
         Framework.Update -= Mix;
         Framework.Update -= auto.Tick;
+        Framework.Update -= sparkle.Tick;
+        Framework.RunOnFrameworkThread(sparkle.Settle).Wait(2000);
         Framework.RunOnFrameworkThread(preview.Dispose).Wait(2000);
         disguise.Dispose();
         Framework.RunOnFrameworkThread(mixes.Dispose).Wait(2000);
