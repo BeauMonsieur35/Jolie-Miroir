@@ -62,8 +62,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var hot = ImGui.IsItemHovered();
         var nothing = config.SurpriseMix == Blend.None;
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
-        draw.AddImage(wand, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : hot ? 1f : 0.9f)));
+        draw.AddImage(wand, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : hot ? 1f : 0.8f)));
         if (!hot) { refused = null; return; }
         ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Surprise ! Un look au hasard, mis tout de suite")) + "\nClic droit : choisir ce qui est mélangé");
         if (pressed && !nothing) refused = window.SurpriseNow();
