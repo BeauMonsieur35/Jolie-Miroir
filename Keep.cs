@@ -66,14 +66,14 @@ public sealed unsafe class Keep
     private Origin From() => auto.Current(out _) ? Origin.Skin : config.WornFrom.GetValueOrDefault(current);
 
     // Un skin mis à la main ; null : retour au vrai personnage.
-    private void Remember(Skin? skin)
+    private void Remember(Skin? skin, Origin from)
     {
         if (current == 0) return;
         auto.Hold = waiting = false;
         if (skin == null) { if (!config.Worn.Remove(current)) return; }
         else config.Worn[current] = new SavedSkin { Look = skin.Look.Bytes, Outfit = skin.Outfit.Copy(), Voice = skin.Voice };
-        if (skin == null || disguise.From == Origin.Skin) config.WornFrom.Remove(current);
-        else config.WornFrom[current] = disguise.From;
+        if (skin == null || from == Origin.Skin) config.WornFrom.Remove(current);
+        else config.WornFrom[current] = from;
         Plugin.PluginInterface.SavePluginConfig(config);
     }
 }

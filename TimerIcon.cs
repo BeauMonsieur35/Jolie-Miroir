@@ -105,7 +105,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
             ImGui.EndTooltip();
         }
 
-        if (clicked) Plugin.Framework.RunOnFrameworkThread(() => { if (disguise.Loan != null) disguise.GiveBack(); else disguise.Set(null); });
+        if (clicked) Plugin.Framework.RunOnFrameworkThread(() => disguise.Remove());
     }
 
     // Signe infini, dessiné : toutes les polices ne l'ont pas.

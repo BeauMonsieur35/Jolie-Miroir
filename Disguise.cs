@@ -32,7 +32,7 @@ public sealed unsafe partial class Disguise : IDisposable
     public Preview? Mannequin { get; set; } // l'aperçu : son visage de PNJ lui est rendu au moment du dessin
     public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
     public Action<Change>? Changing { get; set; } // le changement commence
-    public Action<Skin?>? Chosen { get; set; } // changement accepté, sauf ceux faits tout seuls
+    public Action<Skin?, Origin>? Chosen { get; set; } // changement accepté, sauf ceux faits tout seuls
     private bool silent; // remis à la connexion : ni effet ni annonce
     public string Status { get; private set; } = "Vraie apparence.";
 
@@ -130,14 +130,15 @@ public sealed unsafe partial class Disguise : IDisposable
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
+        KeepArms(skin, change, from);
         // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
-        if (change == Change.Arm && Loan != null) auto = true;
+        if (change == Change.Arm && Loan is { } loan) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
         else Loan = null;
         if (change != Change.Arm) From = from; // une autre arme : toujours la même copie, ou la même surprise
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         sheetOld = true;
         silent = quiet;
-        if (!auto && !quiet) Chosen?.Invoke(skin);
+        if (!auto && !quiet) Chosen?.Invoke(skin, From);
         if (!quiet) Changing?.Invoke(kind);
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
