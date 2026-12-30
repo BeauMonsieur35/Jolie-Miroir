@@ -98,18 +98,16 @@ public sealed partial class Window
         if (off is { TwoHands: true } || off?.Category == main?.Category) off = null; // seulement un bouclier ou un outil secondaire
         var outfit = config.DraftOutfit;
 
-        // L'arme en main, la main gauche, puis les choix déjà faits pour d'autres jobs.
-        var kinds = new List<(uint Category, Gear? Real)>();
+        // L'arme en main et la main gauche. Les choix faits pour d'autres jobs restent gardés, sans être montrés.
+        var kinds = new List<(uint Category, Gear Real)>();
         if (main != null) kinds.Add((main.Category, main));
         if (off != null) kinds.Add((off.Category, off));
-        foreach (var category in outfit.Weapons.Keys.Order())
-            if (category != main?.Category && category != off?.Category) kinds.Add((category, null));
 
         // Changement de job : la grille passe à la nouvelle arme.
         if ((main?.Category ?? 0) != mainKind) weaponKind = mainKind = main?.Category ?? 0;
         if (kinds.Count > 0 && kinds.All(k => k.Category != weaponKind)) weaponKind = kinds[0].Category;
 
-        Ui.Card("Armes", "Seules les armes du job en cours sont proposées. Un choix est retenu par type d'arme : change de job pour choisir les autres. Survole une arme pour l'essayer dans l'aperçu, clique pour la choisir.");
+        Ui.Card("Armes", "Seulement celles du job en cours. Chaque job retrouve l'arme que tu lui as choisie. Survole une arme pour l'essayer dans l'aperçu, clique pour la choisir.");
         if (main == null) Ui.Note("Aucune arme reconnue en main.");
         if (kinds.Count == 0) { Ui.EndCard(); return; }
         var width = Ui.Right - ImGui.GetCursorScreenPos().X;
@@ -123,7 +121,6 @@ public sealed partial class Window
         var kind = weaponKind;
         var real = kinds.First(k => k.Category == kind).Real;
         Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, (to, changed) => Put(to.Weapons, kind, changed));
-        if (real == null) Ui.Note("Arme d'un autre job : elle s'affichera quand tu le prendras, l'aperçu ne peut pas la montrer maintenant.");
         Ui.EndCard();
         Grid("arme" + kind, Draft().Look, () => book.ByCategory.GetValueOrDefault(kind) ?? [], outfit.Weapons.GetValueOrDefault(kind), real, (to, changed) => Put(to.Weapons, kind, changed));
     }
