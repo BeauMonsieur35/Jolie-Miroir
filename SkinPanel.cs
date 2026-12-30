@@ -98,9 +98,10 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f));
             draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
             // « Moi » : la photo de ta vraie tête ; la fleur tant qu'elle n'est pas prise.
-            var image = saved != null ? window.Thumb(saved) : part == Part.Outfit ? Icon(ItemBook.EmptyIcons[1]) : window.Me is { } me ? window.Thumb(me) : null;
+            var mine = part == Part.Look ? window.MyFace : window.Me; // un modèle se montre sans coiffe
+            var image = saved != null ? window.Thumb(saved) : part == Part.Outfit ? Icon(ItemBook.EmptyIcons[1]) : mine != null ? window.Thumb(mine) : null;
             if (image is { } face) draw.AddImageRounded(face, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, tint, 5 * scale);
-            else if (saved == null && part != Part.Outfit && window.Me == null && Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint);
+            else if (saved == null && part != Part.Outfit && mine == null && Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint);
             if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
 
             var name = saved?.Name ?? (part == Part.Outfit ? "La mienne" : "Moi");

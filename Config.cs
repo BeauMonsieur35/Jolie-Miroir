@@ -32,6 +32,7 @@ public sealed class Config : IPluginConfiguration
     public HashSet<uint> Favorites { get; set; } = new(); // objets marqués d'une étoile
     public List<SavedSkin> Skins { get; set; } = new();
     public Dictionary<ulong, SavedSkin> Selves { get; set; } = new(); // photo de la vraie tête de chaque personnage, pour « Moi »
+    public Dictionary<ulong, SavedSkin> SelfFaces { get; set; } = new(); // la même sans coiffe, pour « Moi » dans les modèles
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
     public bool SkinPanel { get; set; }
     public Part PanelList { get; set; } // liste ouverte dans le panneau
@@ -54,9 +55,12 @@ public sealed class SavedSkin
     public SavedSkin Only(Part part) => new()
     {
         Name = Name, Part = part, Look = Look.ToArray(),
-        Outfit = part == Part.Look ? new Outfit { Gear = { [0] = new Piece { Item = 0 } } } : Outfit.Copy(),
+        Outfit = part == Part.Look ? BareHead() : Outfit.Copy(),
         Voice = part == Part.Outfit ? (byte)0 : Voice,
     };
+
+    // Ni coiffe ni lunettes : on voit le visage.
+    public static Outfit BareHead() => new() { Gear = { [0] = new Piece { Item = 0 }, [ItemBook.Face] = new Piece { Item = 0 } } };
 
     public byte[] Look { get; set; } = [];
     public Outfit Outfit { get; set; } = new();

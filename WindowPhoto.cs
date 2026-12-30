@@ -26,23 +26,32 @@ public sealed partial class Window
     private Skin? Pose()
     {
         if (posing != null && (page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
-        if (posing == null && page == SkinPage && framed == page && (Myself() ?? config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look))) is { } next)
+        if (posing == null && page == SkinPage && framed == page && (Myself(false) ?? Myself(true) ?? config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look))) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
             pose = new Skin(new Look(next.Look.ToArray()), next.Outfit.Copy(), next.Voice);
+            if (next.Part == Part.Look && HoodedTop()) pose.Outfit.Gear[1] = new Piece { Item = 0 };
             preview.StartPose(next.Part == Part.Outfit);
         }
 
         return posing == null ? null : pose;
     }
 
-    private string triedSelf = string.Empty; // dernier état photographié ou essayé : pas de nouvel essai
+    private string triedSelf = string.Empty, triedFace = string.Empty; // dernier état photographié ou essayé : pas de nouvel essai
+
+    // Le haut porté en ce moment cache la tête (costume entier).
+    private unsafe bool HoodedTop()
+    {
+        var player = Control.GetLocalPlayer();
+        return player != null && items()?.Worn(1, player->DrawData.EquipmentModelIds[1].Value) is { } top && (top.Blocks & 1) != 0;
+    }
 
     // « Moi » : la photo enregistrée du personnage en cours ; null : pas encore prise.
     public SavedSkin? Me => config.Selves.GetValueOrDefault(OwnId());
+    public SavedSkin? MyFace => config.SelfFaces.GetValueOrDefault(OwnId()); // sans coiffe
 
-    // Le vrai personnage, avec son propre mirage, s'il a changé depuis sa dernière photo ; null sinon.
-    private unsafe SavedSkin? Myself()
+    // Le vrai personnage, avec son propre mirage, s'il a changé depuis sa dernière photo ; null sinon. bare : sans coiffe.
+    private unsafe SavedSkin? Myself(bool bare)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || PlayerState.Instance()->ContentId == 0) return null;
@@ -50,10 +59,11 @@ public sealed partial class Window
         var look = worn.CustomizeData.Data.ToArray();
         if (!Look.Check(look)) return null;
         // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut.
-        var now = $"{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
-        if (now == triedSelf || Me is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
-        triedSelf = now;
-        return new SavedSkin { Name = "Moi", Look = look, Of = now };
+        var now = $"{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
+        if (now == (bare ? triedFace : triedSelf) || (bare ? MyFace : Me) is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
+        if (bare) triedFace = now;
+        else triedSelf = now;
+        return new SavedSkin { Name = "Moi", Look = look, Of = now, Part = bare ? Part.Look : Part.Both, Outfit = bare ? SavedSkin.BareHead() : new Outfit() };
     }
 
     private void StopPose()
@@ -118,8 +128,9 @@ public sealed partial class Window
                     if (skin.Of.Length > 0)
                     {
                         // La nouvelle photo de « Moi » remplace l'ancienne.
-                        if (config.Selves.GetValueOrDefault(owner) is { } old) DropPhoto(old);
-                        config.Selves[owner] = skin;
+                        var mine = skin.Part == Part.Look ? config.SelfFaces : config.Selves;
+                        if (mine.GetValueOrDefault(owner) is { } old) DropPhoto(old);
+                        mine[owner] = skin;
                         Plugin.PluginInterface.SavePluginConfig(config);
                     }
                     else if (config.Skins.Contains(skin)) Plugin.PluginInterface.SavePluginConfig(config);
