@@ -64,6 +64,7 @@ public sealed partial class Window
 
         ImGui.EndChild();
         ImGui.EndGroup();
+        Remember();
         ImGui.SameLine(0, gap);
         if (ImGui.BeginChild("apercu", new Vector2(room.X - left - gap, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
@@ -266,7 +267,7 @@ public sealed partial class Window
         byte[] next = value == 0 ? [] : parts.Contains(value) ? parts.Where(p => p != value).ToArray() : mixes.Ready ? [.. parts, value] : [value];
         if (!mixes.Ready && next.Length > 1) next = [value];
         // Les numéros des skins enregistrés et de ce qui est affiché ne sont pas repris.
-        var used = config.Skins.Concat(config.Worn.Values).Where(s => Look.Check(s.Look)).Select(s => s.Look[B.Paint]).Append(now).Append(disguise.Wanted?.Look.Bytes[B.Paint] ?? 0).Select(p => (byte)(p & 0x7F));
+        var used = config.Skins.Concat(config.Worn.Values).Where(s => Look.Check(s.Look)).Select(s => s.Look[B.Paint]).Append(now).Append(disguise.Wanted?.Look.Bytes[B.Paint] ?? 0).Append(disguise.Loan?.Back?.Look.Bytes[B.Paint] ?? 0).Concat(past.Concat(future).Select(s => s.Look.Bytes[B.Paint])).Select(p => (byte)(p & 0x7F));
         if (mixes.Value(next, used) is { } number) Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | number));
     }
 
@@ -463,6 +464,10 @@ public sealed partial class Window
         var at = ImGui.GetCursorScreenPos();
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
         var area = new Vector2(MathF.Max(80, Ui.Right - at.X), MathF.Max(200 * scale, bottom - at.Y));
+        var arrow = MathF.Round(28 * scale);
+        var spot = at + new Vector2(6 * scale);
+        var undo = photo != null || covered ? default : UndoButton(spot, arrow);
+        ImGui.SetCursorScreenPos(at);
         ImGui.InvisibleButton("##vue", area, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
         ImGuiP.SetItemUsingMouseWheel(); // la molette zoome sans faire défiler la page
         var draw = ImGui.GetWindowDrawList();
@@ -508,6 +513,7 @@ public sealed partial class Window
         draw.PushClipRect(at, at + area, true);
         draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
         draw.PopClipRect();
+        if (undo.Shown) DrawUndo(draw, spot, arrow, undo.Hot, past.Count > 0);
     }
 
     // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
