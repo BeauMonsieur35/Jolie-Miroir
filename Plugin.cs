@@ -31,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Mixes mixes;
     private readonly Window window;
     private readonly SkinPanel panel;
+    private readonly SheetLabel label;
     private readonly Sparkle sparkle;
     private readonly Auto auto;
     private readonly Keep keep;
@@ -83,6 +84,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += keep.Tick; // avant auto : il attend que le skin soit remis
         Framework.Update += auto.Tick;
         panel = new SkinPanel(config, disguise, window);
+        label = new SheetLabel(disguise);
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
             if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();
@@ -109,6 +111,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.RunOnFrameworkThread(mixes.Dispose).Wait(2000);
         window.Dispose();
         panel.Dispose();
+        label.Dispose();
         warmup.Dispose();
         foreach (var picture in pictures) picture.ContinueWith(p => { if (p.IsCompletedSuccessfully) p.Result.Dispose(); else _ = p.Exception; });
     }
@@ -132,6 +135,7 @@ public sealed class Plugin : IDalamudPlugin
         var (opened, skins) = MapButton.Draw(config);
         if (opened) window.IsOpen = !window.IsOpen;
         if (skins) panel.Toggle();
+        label.Draw();
         window.Draw();
         panel.Draw();
         Escape.Draw();
