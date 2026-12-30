@@ -31,8 +31,9 @@ public sealed class Outfit
 
     // Rien de changé : la vraie tenue.
     public bool IsEmpty() => HatHidden == null && VisorUp == null && Gear.Count == 0 && Weapons.Count == 0;
-    public bool Same(Outfit other) => HatHidden == other.HatHidden && VisorUp == other.VisorUp && Gear.Count == other.Gear.Count && Weapons.Count == other.Weapons.Count
-        && Gear.All(p => p.Value.Same(other.Gear.GetValueOrDefault(p.Key))) && Weapons.All(p => p.Value.Same(other.Weapons.GetValueOrDefault(p.Key)));
+    // weapons faux : les armes ne comptent pas, elles se changent à part dans le panneau.
+    public bool Same(Outfit other, bool weapons = true) => HatHidden == other.HatHidden && VisorUp == other.VisorUp && Gear.Count == other.Gear.Count && (!weapons || Weapons.Count == other.Weapons.Count)
+        && Gear.All(p => p.Value.Same(other.Gear.GetValueOrDefault(p.Key))) && (!weapons || Weapons.All(p => p.Value.Same(other.Weapons.GetValueOrDefault(p.Key))));
     public Outfit Copy() => new() { HatHidden = HatHidden, VisorUp = VisorUp, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
 }
 

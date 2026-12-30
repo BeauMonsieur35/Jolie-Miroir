@@ -21,6 +21,7 @@ public sealed unsafe class Disguise : IDisposable
     private DateTime hiddenAt;
     private nint hidden; // personnage caché le temps d'être redessiné
     private bool drawn;
+    private bool festive;
     private bool glovesLater;
     private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
@@ -104,12 +105,13 @@ public sealed unsafe class Disguise : IDisposable
     }
 
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
-    public void Set(Skin? skin)
+    // festive faux : sans l'effet de transformation (simple changement d'arme).
+    public void Set(Skin? skin, bool festive = true)
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
-        Wanted = skin;
+        (Wanted, this.festive) = (skin, festive);
         if (skin != null) FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect(1); // celui de <se.1>
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
@@ -125,7 +127,7 @@ public sealed unsafe class Disguise : IDisposable
         {
             Refresh(player);
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            Changed?.Invoke();
+            if (festive) Changed?.Invoke();
             return;
         }
 
@@ -320,7 +322,7 @@ public sealed unsafe class Disguise : IDisposable
             hidden = 0;
             if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            Changed?.Invoke();
+            if (festive) Changed?.Invoke();
         }
         else if (since.TotalSeconds > 5)
         {

@@ -140,7 +140,7 @@ public sealed partial class Window
     // Objet montré pour un choix ; null : rien.
     private static Gear? Shown(ItemBook book, Piece? piece, Gear? real) => piece?.Item is { } id ? book.ById.GetValueOrDefault(id) : real;
 
-    private static Piece With(Piece? piece, int kind, uint? value)
+    internal static Piece With(Piece? piece, int kind, uint? value)
     {
         var next = piece?.Copy() ?? new Piece();
         if (kind == 0)

@@ -40,7 +40,7 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
             var when = DateTime.UtcNow.AddMilliseconds(500);
             if (choice.Length > 0) pending = (Made(choice), when);
             // On quitte un lieu et rien n'est choisi pour le job : ce qui était porté avant, sauf si on a changé de skin à la main.
-            else if (old != Moment.None && moment == Moment.None && ReferenceEquals(disguise.Wanted, put)) pending = (before, when);
+            else if (old != Moment.None && moment == Moment.None && Same(disguise.Wanted, put, false)) pending = (before, when);
         }
 
         if (pending is not { } next || DateTime.UtcNow < next.From) return;
@@ -87,5 +87,5 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
 
     private Skin? Made(string choice) => config.SkinOf(choice) is { } saved ? new Skin(new Look(saved.Look), saved.Outfit.Copy(), saved.Voice) : null;
 
-    private static bool Same(Skin? a, Skin? b) => a == null || b == null ? a == b : a.Voice == b.Voice && a.Look.Equals(b.Look) && a.Outfit.Same(b.Outfit);
+    private static bool Same(Skin? a, Skin? b, bool weapons = true) => a == null || b == null ? a == b : a.Voice == b.Voice && a.Look.Equals(b.Look) && a.Outfit.Same(b.Outfit, weapons);
 }

@@ -100,6 +100,7 @@ public sealed class Config : IPluginConfiguration
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
     public bool SkinPanel { get; set; }
     public Part PanelList { get; set; } // liste ouverte dans le panneau
+    public bool PanelArms { get; set; } // ou celle des armes favorites
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.

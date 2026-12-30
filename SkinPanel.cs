@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 
 namespace JolieMiroir;
 
@@ -45,12 +46,91 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             if (i > 0) ImGui.SameLine();
             var part = (Part)i;
-            if (!(part == config.PanelList ? Ui.GoldButton(Lists[i]) : ImGui.Button(Lists[i])) || part == config.PanelList) continue;
-            config.PanelList = part;
+            var on = !config.PanelArms && part == config.PanelList;
+            if (!(on ? Ui.GoldButton(Lists[i]) : ImGui.Button(Lists[i])) || on) continue;
+            (config.PanelList, config.PanelArms) = (part, false);
             Plugin.PluginInterface.SavePluginConfig(config);
         }
 
-        DrawList(config.PanelList);
+        ImGui.SameLine();
+        const string arms = "Armes favorites";
+        if ((config.PanelArms ? Ui.GoldButton(arms) : ImGui.Button(arms)) && !config.PanelArms)
+        {
+            config.PanelArms = true;
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+
+        if (config.PanelArms) DrawArms();
+        else DrawList(config.PanelList);
+    }
+
+    // Armes marquées d'une étoile, pour le job en cours. Un clic change l'arme et garde tout le reste.
+    private unsafe void DrawArms()
+    {
+        var player = Control.GetLocalPlayer();
+        if (window.Book is not { } book || player == null) { ImGui.TextDisabled("Liste des armes en préparation…"); return; }
+        var main = book.Weapon(player->DrawData.WeaponData[0].ModelId.Value);
+        var off = book.Weapon(player->DrawData.WeaponData[1].ModelId.Value);
+        if (off is { TwoHands: true } || off?.Category == main?.Category) off = null; // seulement un bouclier ou un outil secondaire
+        if (main == null) ImGui.TextDisabled("Aucune arme reconnue en main.");
+        foreach (var real in new[] { main, off })
+        {
+            if (real == null) continue;
+            if (off != null) ImGui.TextColored(Ui.Gold, book.CategoryNames.GetValueOrDefault(real.Category, "Arme"));
+            ArmRow(book, real);
+        }
+    }
+
+    private void ArmRow(ItemBook book, Gear real)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var side = MathF.Round(76 * scale);
+        var cell = new Vector2(MathF.Round(92 * scale), side + 4 * scale + ImGui.GetTextLineHeight());
+        var gap = MathF.Round(8 * scale);
+        var start = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var now = disguise.Wanted;
+        var piece = now?.Outfit.Weapons.GetValueOrDefault(real.Category);
+        var shape = piece?.Item is { } id ? book.ById.GetValueOrDefault(id)?.Shape : null;
+        var blocked = disguise.Blocked(now?.Look);
+        // La vraie arme d'abord, puis les favorites, une seule par apparence.
+        var tiles = (book.ByCategory.GetValueOrDefault(real.Category) ?? []).Where(g => config.Favorites.Contains(g.Id)).DistinctBy(g => g.Shape).Prepend(null).ToList();
+        ImGui.PushID((int)real.Category);
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            var gear = tiles[i];
+            var at = start + new Vector2(i % Columns * (cell.X + gap), i / Columns * (cell.Y + gap));
+            ImGui.SetCursorScreenPos(at);
+            var pressed = ImGui.InvisibleButton("##arme" + i, cell);
+            var hot = ImGui.IsItemHovered();
+            var on = gear == null ? piece == null : gear.Shape == shape;
+            var from = at + new Vector2(MathF.Round((cell.X - side) / 2), 0);
+            var to = from + new Vector2(side);
+            draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
+            if (Icon((gear ?? real).Icon) is { } image)
+                draw.AddImageRounded(image, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f)), 5 * scale);
+            if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
+
+            var name = gear?.Name ?? "La mienne";
+            var wide = ImGui.CalcTextSize(name).X;
+            draw.PushClipRect(at, at + cell, true);
+            draw.AddText(new Vector2(at.X + MathF.Max(0, MathF.Round((cell.X - wide) / 2)), to.Y + 4 * scale), ImGui.GetColorU32(on ? Ui.Gold : Ui.Cream), name);
+            draw.PopClipRect();
+            if (hot) ImGui.SetTooltip(blocked ?? (gear == null ? $"Remettre ma vraie arme : {real.Name}" : name));
+            if (!pressed || blocked != null || (now?.Look ?? disguise.OwnLook) is not { } look) continue;
+            var outfit = now?.Outfit.Copy() ?? new Outfit();
+            if (gear == null) outfit.Weapons.Remove(real.Category);
+            else outfit.Weapons[real.Category] = Window.With(piece, 0, gear.Id);
+            var next = new Skin(look, outfit, now?.Voice ?? 0);
+            if (next.Voice == 0 && outfit.IsEmpty() && look.Equals(disguise.OwnLook)) next = null;
+            window.FollowAuto(now, next);
+            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, false));
+        }
+
+        ImGui.PopID();
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(Math.Min(tiles.Count, Columns) * (cell.X + gap) - gap, (tiles.Count + Columns - 1) / Columns * (cell.Y + gap) - gap));
+        if (tiles.Count == 1) ImGui.TextDisabled("Aucune favorite : clique sur l'étoile d'une arme, dans la page « Armes ».");
     }
 
     private static readonly string[] Lists = { "Skins", "Personnages", "Tenues" }; // dans l'ordre de Part
@@ -73,12 +153,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private readonly Dictionary<Part, SavedSkin?> clicked = new(); // dernière case cliquée de chaque liste
 
     // Ce que cette case remet est ce qui est porté. saved null : la première case.
-    private bool Worn(SavedSkin? saved, Part part)
+    // weapons faux : même si l'arme a été changée depuis.
+    private bool Worn(SavedSkin? saved, Part part, bool weapons = true)
     {
         var now = disguise.Wanted;
         return saved == null
             ? now == null || part == Part.Outfit && now.Outfit.IsEmpty() || part == Part.Look && now.Voice == 0 && now.Look.Equals(disguise.OwnLook)
-            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit));
+            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit, weapons));
     }
 
     private void DrawList(Part part)
@@ -92,6 +173,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var tiles = config.Skins.Where(s => s.Part == part && Look.Check(s.Look)).Prepend(null).ToList();
         // Une seule case allumée, même si plusieurs sont identiques : la dernière cliquée, sinon la première.
         var lit = clicked.TryGetValue(part, out var last) && tiles.Contains(last) && Worn(last, part) ? tiles.IndexOf(last) : tiles.FindIndex(t => Worn(t, part));
+        if (lit < 0) lit = last != null && Worn(last, part, false) ? tiles.IndexOf(last) : tiles.FindIndex(t => Worn(t, part, false));
 
         ImGui.PushID((int)part);
         for (var i = 0; i < tiles.Count; i++)

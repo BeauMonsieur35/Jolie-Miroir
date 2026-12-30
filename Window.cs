@@ -30,6 +30,7 @@ public sealed partial class Window : IDisposable
     private bool touched;
 
     public bool IsOpen;
+    internal ItemBook? Book => items();
 
     public Window(Config config, Disguise disguise, Preview preview, Mixes mixes, Sparkle sparkle, Func<ItemBook?> items)
     {
