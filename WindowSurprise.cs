@@ -1,11 +1,12 @@
 using Dalamud.Bindings.ImGui;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using B = JolieMiroir.ChoiceBook;
 
 namespace JolieMiroir;
 
 // Ce que le bouton Surprise a le droit de changer.
 [Flags]
-public enum Blend { None = 0, Race = 1, Face = 2, Hair = 4, Makeup = 8, Gear = 16, Dyes = 32, All = 63 }
+public enum Blend { None = 0, Race = 1, Face = 2, Hair = 4, Makeup = 8, Gear = 16, Dyes = 32, Arm = 64, All = 127 }
 
 // Page Surprise : un look au hasard dans les réglages. Rien ne change en jeu avant « Appliquer ».
 public sealed partial class Window
@@ -35,7 +36,8 @@ public sealed partial class Window
         Choice("Visage et corps", Blend.Face);
         Choice("Cheveux", Blend.Hair);
         Choice("Maquillage", Blend.Makeup);
-        Choice("Vêtements", Blend.Gear, "Les armes ne changent pas.");
+        Choice("Vêtements", Blend.Gear);
+        Choice("Arme", Blend.Arm, "Une arme au hasard, du même type que celle du job en cours.");
         Choice("Teintures", Blend.Dyes, "Les mêmes couleurs sur toute la tenue. Sans « Vêtements », seules les pièces déjà choisies sont teintes.");
         Ui.EndCard();
 
@@ -117,6 +119,7 @@ public sealed partial class Window
         if (items() is { } all)
         {
             if (mix.HasFlag(Blend.Gear)) MixGear(all, look);
+            if (mix.HasFlag(Blend.Arm)) MixArm(all);
             if (mix.HasFlag(Blend.Dyes)) MixDyes(all);
         }
 
@@ -167,6 +170,19 @@ public sealed partial class Window
         if (Chance(20) && all.ForSlot(ItemBook.Face) is { Count: > 0 } glasses) worn[ItemBook.Face] = new Piece { Item = glasses[Random.Shared.Next(glasses.Count)].Id };
         config.DraftOutfit.Gear = worn;
         config.DraftOutfit.HatHidden = false; // sinon la coiffe tirée ne se verrait pas
+    }
+
+    // Arme principale, et bouclier ou outil secondaire s'il y en a un. Une chance égale par apparence.
+    private unsafe void MixArm(ItemBook all)
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null) return;
+        var main = all.Weapon(player->DrawData.WeaponData[0].ModelId.Value);
+        var off = all.Weapon(player->DrawData.WeaponData[1].ModelId.Value);
+        if (off is { TwoHands: true } || off?.Category == main?.Category) off = null;
+        foreach (var real in new[] { main, off })
+            if (real != null && all.ByCategory.GetValueOrDefault(real.Category) is { } arms && One(arms.DistinctBy(g => g.Shape).ToArray()) is { } arm)
+                config.DraftOutfit.Weapons[real.Category] = new Piece { Item = arm.Id };
     }
 
     private void MixDyes(ItemBook all)

@@ -54,7 +54,7 @@ public sealed class Plugin : IDalamudPlugin
             if (config.Upgrade())
             {
                 // À refaire : les tenues, sur le vrai personnage (avant la version 4) ; les têtes prises de trop loin, sauf celles des Lalafells (avant la 5).
-                config.Skins.Where(s => s.Part == Part.Outfit ? old < 4 : !Look.Check(s.Look) || new Look(s.Look).Race != 3).ToList().ForEach(Window.DropPhoto);
+                if (old < 5) config.Skins.Where(s => s.Part == Part.Outfit ? old < 4 : !Look.Check(s.Look) || new Look(s.Look).Race != 3).ToList().ForEach(Window.DropPhoto);
                 PluginInterface.SavePluginConfig(config);
             }
         }
