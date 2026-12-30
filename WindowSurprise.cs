@@ -52,14 +52,18 @@ public sealed partial class Window
         Choice("Maquillage", Blend.Makeup);
         Choice("Vêtements", Blend.Gear);
         Choice("Arme", Blend.Arm, "Une arme au hasard, du même type que celle du job en cours.");
-        Choice("Teintures", Blend.Dyes, "Les mêmes couleurs sur toute la tenue. Sans « Vêtements », seules les pièces déjà choisies sont teintes.");
+        Choice("Teintures", Blend.Dyes, "Les mêmes couleurs sur toute la tenue, sauf avec « Chaos ». Sans « Vêtements », seules les pièces déjà choisies sont teintes.");
         Ui.EndCard();
 
         Ui.Card("Vêtements");
+        var chaos = config.SurpriseChaos;
+        if (Ui.Toggle("Chaos", ref chaos, "Chaque pièce et chaque teinture est tirée à part : ni tenue, ni couleurs assorties. Aussi dans la fenêtre des skins.")) { config.SurpriseChaos = chaos; touched = true; }
+        ImGui.BeginDisabled(config.SurpriseChaos);
         var loose = config.SurpriseLoose ? 1 : 0;
         Ui.Row("Tenue");
         if (Ui.Segments(ref loose, new[] { "Ensemble", "Dépareillée" })) { config.SurpriseLoose = loose == 1; touched = true; }
         Ui.EndRow();
+        ImGui.EndDisabled();
         Ui.EndCard();
 
         void Choice(string name, Blend part, string help = "")
@@ -170,7 +174,7 @@ public sealed partial class Window
     private void MixGear(ItemBook all, byte[] look)
     {
         var worn = NoGear();
-        if (config.SurpriseLoose)
+        if (config.SurpriseLoose || config.SurpriseChaos)
             for (var slot = 0; slot <= 4; slot++)
             {
                 var fit = all.ForSlot(slot).Where(g => all.Allows(g, (look[4] + 1) / 2, look[1])).ToArray();
@@ -194,25 +198,35 @@ public sealed partial class Window
         config.DraftOutfit.HatHidden = false; // sinon la coiffe tirée ne se verrait pas
     }
 
-    // Arme principale, et bouclier ou outil secondaire s'il y en a un. Une chance égale par apparence.
-    private unsafe void MixArm(ItemBook all)
+    // Arme principale, et bouclier ou outil secondaire s'il y en a un.
+    private static unsafe List<Gear> Held(ItemBook all)
     {
         var player = Control.GetLocalPlayer();
-        if (player == null) return;
+        if (player == null) return [];
         var main = all.Weapon(player->DrawData.WeaponData[0].ModelId.Value);
         var off = all.Weapon(player->DrawData.WeaponData[1].ModelId.Value);
         if (off is { TwoHands: true } || off?.Category == main?.Category) off = null;
-        foreach (var real in new[] { main, off })
-            if (real != null && all.ByCategory.GetValueOrDefault(real.Category) is { } arms && One(arms.DistinctBy(g => g.Shape).ToArray()) is { } arm)
+        return new[] { main, off }.OfType<Gear>().ToList();
+    }
+
+    // Une chance égale par apparence.
+    private void MixArm(ItemBook all)
+    {
+        foreach (var real in Held(all))
+            if (all.ByCategory.GetValueOrDefault(real.Category) is { } arms && One(arms.DistinctBy(g => g.Shape).ToArray()) is { } arm)
                 config.DraftOutfit.Weapons[real.Category] = new Piece { Item = arm.Id };
     }
 
     private void MixDyes(ItemBook all)
     {
         if (all.Dyes.Count == 0) return;
-        var (one, two) = (all.Dyes[Random.Shared.Next(all.Dyes.Count)].Id, all.Dyes[Random.Shared.Next(all.Dyes.Count)].Id);
-        foreach (var piece in config.DraftOutfit.Gear.Values)
+        byte Dye() => all.Dyes[Random.Shared.Next(all.Dyes.Count)].Id;
+        var (one, two) = (Dye(), Dye());
+        IEnumerable<Piece> pieces = config.DraftOutfit.Gear.Values;
+        if (config.SurpriseChaos) pieces = pieces.Concat(Held(all).Select(g => config.DraftOutfit.Weapons.GetValueOrDefault(g.Category)).OfType<Piece>()).ToList();
+        foreach (var piece in pieces)
         {
+            if (config.SurpriseChaos) (one, two) = (Dye(), Dye()); // chacune les siennes
             if (piece.Item is not { } id || !all.ById.TryGetValue(id, out var gear)) continue;
             (piece.Dye1, piece.Dye2, piece.Copied) = (gear.Dyes >= 1 ? one : null, gear.Dyes >= 2 ? two : null, 0);
         }

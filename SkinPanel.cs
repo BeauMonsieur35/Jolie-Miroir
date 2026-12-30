@@ -234,6 +234,31 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
         else refused = null;
 
+        // Chaos : l'interrupteur et son nom se cliquent ensemble.
+        ImGui.SameLine(0, 12 * scale);
+        var from = ImGui.GetCursorScreenPos();
+        var size = new Vector2(MathF.Round(40 * scale), MathF.Round(22 * scale));
+        var high = ImGui.GetFrameHeight();
+        var chaos = config.SurpriseChaos;
+        if (ImGui.InvisibleButton("##chaos", new Vector2(size.X + 6 * scale + ImGui.CalcTextSize("Chaos").X, high)))
+        {
+            config.SurpriseChaos = chaos = !chaos;
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip("Chaque pièce et chaque teinture est tirée à part :\nni tenue, ni couleurs assorties.\nCompte aussi pour la roulette.");
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        var track = new Vector2(from.X, MathF.Round(from.Y + (high - size.Y) / 2));
+        var radius = size.Y / 2;
+        draw.AddRectFilled(track, track + size, ImGui.GetColorU32(chaos ? Ui.Gold : Ui.Night(0.25f)), radius);
+        draw.AddCircleFilled(new Vector2(chaos ? track.X + size.X - radius : track.X + radius, track.Y + radius), radius - 3 * scale, ImGui.GetColorU32(chaos ? Ui.Night(0.06f) : Ui.Cream), 20);
+        draw.AddText(new Vector2(from.X + size.X + 6 * scale, MathF.Round(from.Y + (high - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(chaos ? Ui.Gold : Ui.Muted), "Chaos");
+
         Duration("Durée", config.SurpriseMinutes, v => { config.SurpriseMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour la surprise et la roulette. " + Ends);
     }
 
