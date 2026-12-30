@@ -109,13 +109,13 @@ public sealed partial class Window
         Ui.Split();
         var on = config.Sparkle;
         if (Ui.Card("Effet de transformation", ref on, "Joué sur ton personnage quand son apparence change. Toi seule le vois.")) { config.Sparkle = on; touched = true; }
-        ImGui.BeginDisabled(!on || !sparkle.Ready);
+        ImGui.BeginDisabled(!on);
         EffectRow("Skin", Change.Skin, "Un skin entier, avec son personnage et sa tenue.");
         EffectRow("Personnage", Change.Look, "Seulement le personnage ou la voix.");
         EffectRow("Tenue", Change.Outfit, "Seulement les vêtements.");
         EffectRow("Arme", Change.Arm, "Seulement l'arme.");
         ImGui.EndDisabled();
-        Ui.Note(sparkle.Ready ? "« Essayer » joue l'effet tout de suite sur ton personnage, en jeu. Avec « Appliquer », l'effet suit ce qui a changé." : "Cet effet n'est pas disponible avec cette version du jeu.");
+        Ui.Note("« Essayer » joue l'effet tout de suite sur ton personnage, en jeu. Avec « Appliquer », l'effet suit ce qui a changé.");
         Ui.EndCard();
         Ui.Join();
     }

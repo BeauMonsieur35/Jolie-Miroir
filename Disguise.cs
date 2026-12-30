@@ -11,7 +11,7 @@ namespace JolieMiroir;
 
 // Remplace l'apparence au moment où le jeu dessine le personnage (principe repris de Glamourer).
 // Les vraies données du personnage ne sont jamais modifiées : seul le dessin change.
-public sealed unsafe class Disguise : IDisposable
+public sealed unsafe partial class Disguise : IDisposable
 {
     private readonly Hook<CharacterBase.Delegates.Create> create;
     private readonly Hook<Human.Delegates.UpdateDrawData> update;
@@ -23,12 +23,14 @@ public sealed unsafe class Disguise : IDisposable
     private bool drawn;
     private Change kind;
     private DateTime? changedAt, readyAt; // nouvelle apparence en place, puis entièrement chargée
+    private bool onSpot; // changé sans refaire le personnage
     private bool glovesLater;
     private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
     public Skin? Wanted { get; private set; }
     public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
+    public Action<Change>? Changing { get; set; } // le changement commence
     public string Status { get; private set; } = "Vraie apparence.";
 
     public Disguise(Func<ItemBook?> items)
@@ -53,13 +55,14 @@ public sealed unsafe class Disguise : IDisposable
             KeepVoice(0);
             KeepVisor(null);
             KeepFace(null);
+            ratio?.Dispose();
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
             create.Dispose();
             // Nos fonctions sont retirées : un redessin rend la vraie apparence. Sans Penumbra, elle revient à la prochaine zone.
             if (armsChanged) Rearm();
-            if (Wanted != null && Control.GetLocalPlayer() != null) AskPenumbra();
+            if (Wanted != null) { sheetOld = true; Wanted = null; KeepSheet(); if (Control.GetLocalPlayer() != null) AskPenumbra(); }
         }).Wait(2000);
     }
 
@@ -123,6 +126,9 @@ public sealed unsafe class Disguise : IDisposable
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
+        sheetOld = true;
+        WatchSheet();
+        Changing?.Invoke(kind);
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
@@ -137,7 +143,7 @@ public sealed unsafe class Disguise : IDisposable
         {
             Refresh(player);
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            (changedAt, readyAt) = (DateTime.UtcNow, null);
+            (changedAt, readyAt, onSpot) = (DateTime.UtcNow, null, true);
             return;
         }
 
@@ -241,9 +247,14 @@ public sealed unsafe class Disguise : IDisposable
     // Accessoire de visage : seul le dessin change, le vrai numéro reste dans les données du personnage.
     public ushort OwnFace => Control.GetLocalPlayer() is var player && player != null ? player->DrawData.GlassesIds[0] : (ushort)0;
     private bool faceSet; // celui du skin est affiché
-    private (nint Body, ulong Model) faceTried;
-    private int faceTries;
-    private DateTime faceAt;
+    private readonly FaceTry ownFace = new();
+
+    private sealed class FaceTry
+    {
+        public (nint Body, ulong Model) Last;
+        public int Count;
+        public DateTime At;
+    }
 
     // Modèle d'un numéro ; null : rien de demandé, ou numéro inconnu.
     private ulong? FaceModel(ushort? number) => number switch
@@ -261,14 +272,19 @@ public sealed unsafe class Disguise : IDisposable
         if (FaceModel(wanted ?? OwnFace) is not { } value) return;
         var human = (Human*)player->DrawObject;
         faceSet = wanted != null;
-        if ((human->GlassesModels[0].Value & 0xFFFFFF) == value) { faceTries = 0; return; }
+        PutFace(human, value, ownFace);
+    }
+
+    private static void PutFace(Human* human, ulong value, FaceTry tries)
+    {
+        if ((human->GlassesModels[0].Value & 0xFFFFFF) == value) { tries.Count = 0; return; }
 
         // Le jeu en cache parfois sous un casque : cinq essais au plus, sans insister à chaque image.
         var now = ((nint)human, value);
-        if (faceTried != now) (faceTried, faceTries, faceAt) = (now, 0, default);
-        if (faceTries >= 5 || (DateTime.UtcNow - faceAt).TotalMilliseconds < 400) return;
-        faceTries++;
-        faceAt = DateTime.UtcNow;
+        if (tries.Last != now) (tries.Last, tries.Count, tries.At) = (now, 0, default);
+        if (tries.Count >= 5 || (DateTime.UtcNow - tries.At).TotalMilliseconds < 400) return;
+        tries.Count++;
+        tries.At = DateTime.UtcNow;
         var model = new EquipmentModelId { Value = value };
         human->SetGlassesSlotModel(0, &model);
     }
@@ -284,6 +300,11 @@ public sealed unsafe class Disguise : IDisposable
         var human = (Human*)player->DrawObject;
         var up = wanted ?? player->DrawData.IsVisorToggled;
         visorSet = wanted != null;
+        PutVisor(human, up);
+    }
+
+    private static void PutVisor(Human* human, bool up)
+    {
         if (human->VisorToggled == up) return;
         human->StateFlags |= (CharacterBase.StateFlag)0x40000000; // demandé par le jeu pour certaines coiffes
         human->VisorToggled = up;
@@ -314,7 +335,7 @@ public sealed unsafe class Disguise : IDisposable
         var ready = body != null && (late || (player->RenderFlags & VisibilityFlags.Model) == 0 && body->IsVisible && body->HasModelInSlotLoaded == 0 && body->HasModelFilesInSlotLoaded == 0);
         if (!ready) { readyAt = null; return; }
         readyAt ??= now;
-        if ((now - readyAt.Value).TotalMilliseconds < 150) return;
+        if (!onSpot && !late && (now - readyAt.Value).TotalMilliseconds < 20) return; // une image ou deux, le temps qu'il soit à l'écran
         changedAt = null;
         Plugin.Log.Information($"Nouvelle apparence prête en {(now - since).TotalMilliseconds:0} ms");
         Changed?.Invoke(kind);
@@ -326,6 +347,7 @@ public sealed unsafe class Disguise : IDisposable
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
+        KeepSheet();
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
 
@@ -351,12 +373,13 @@ public sealed unsafe class Disguise : IDisposable
             hidden = 0;
             if (armsChanged || Wanted is { Outfit.Weapons.Count: > 0 }) Rearm();
             Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
-            (changedAt, readyAt) = (DateTime.UtcNow, null);
+            (changedAt, readyAt, onSpot) = (DateTime.UtcNow, null, false);
         }
         else if (since.TotalSeconds > 5)
         {
             hidden = 0;
             Wanted = null;
+            sheetOld = true;
             Status = "Le jeu n'a pas redessiné le personnage : rien n'a changé.";
             Plugin.Log.Warning("Personnage non redessiné après 5 secondes");
         }
@@ -462,11 +485,13 @@ public sealed unsafe class Disguise : IDisposable
     private bool OnDress(CharacterBase* body, uint slot, EquipmentModelId* model)
     {
         var player = Control.GetLocalPlayer();
-        if (Wanted is not { } skin || model == null || slot >= Slots || player == null || body == null || (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
+        if (Wanted is not { } skin || model == null || slot >= Slots || player == null || body == null || !Mine() || hidden != 0 || items() is not { } book)
             return dress!.Original(body, slot, model);
         var shown = *model;
         shown.Value = Shown(book, (int)slot, model->Value, skin);
         return dress!.Original(body, slot, &shown);
+
+        bool Mine() => (nint)player->DrawObject == (nint)body || SheetBody() is var other && other != null && (nint)other->DrawObject == (nint)body;
     }
 
     // Armes : le jeu charge d'abord la vraie, puis on ne remplace que le dessin (skipGameObject à 1).
@@ -476,8 +501,9 @@ public sealed unsafe class Disguise : IDisposable
         var player = Control.GetLocalPlayer();
         if (Wanted is not { } skin || player == null || weapon.Value == 0 || items() is not { } book) return;
         var copy = container != &player->DrawData;
-        if (copy && (slot > Slot.OffHand || !IsCopy(container, player) || weapon.Value != player->DrawData.Weapon(slot).ModelId.Value)) return;
-        var main = copy ? player->DrawData.Weapon(Slot.MainHand).ModelId.Value : slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
+        var sheet = copy && SheetBody() is var other && other != null && container == &other->DrawData;
+        if (copy && (slot > Slot.OffHand || !sheet && (!IsCopy(container, player) || weapon.Value != player->DrawData.Weapon(slot).ModelId.Value))) return;
+        var main = copy && !sheet ? player->DrawData.Weapon(Slot.MainHand).ModelId.Value : slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
         if (!copy && slot == Slot.MainHand && skin.Outfit.Weapons.Count > 0) glovesLater = true;
         // Troisième place : le jeu y remet parfois l'arme principale (Sage).
         if (slot == Slot.System && weapon.Value != main) return;

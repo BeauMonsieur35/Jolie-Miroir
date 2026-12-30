@@ -73,7 +73,9 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += Mix;
         sparkle = new Sparkle();
         Framework.Update += sparkle.Tick;
-        disguise.Changed = change => { if (config.Sparkle) sparkle.Play(config.EffectOf(change)); };
+        // L'explosion part avec le changement, qu'elle cache ; les effets du jeu attendent que le personnage soit là.
+        disguise.Changing = change => { if (config.Sparkle && config.EffectOf(change) == Burst.File) sparkle.Burst.Start(); };
+        disguise.Changed = change => { if (config.Sparkle && config.EffectOf(change) != Burst.File) sparkle.Play(config.EffectOf(change)); };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
         auto = new Auto(config, disguise, window);
         Framework.Update += auto.Tick;
@@ -120,6 +122,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         var (opened, skins) = MapButton.Draw(config);

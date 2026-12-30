@@ -15,6 +15,7 @@ public sealed unsafe class Sparkle
     {
         ("Transformation de Mog", "mog_transform0f"), ("Changement de classe", "classchng_sp1t"), ("Passage de niveau", "levelup1f"),
         ("Paillettes", "itm_kira_01f"), ("Étoiles", "itm_star_g0f"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
+        ("Explosion colorée", Burst.File), // dessinée par nous
     };
 
     // Un effet encore en accéléré reprend sa vitesse tout de suite.
@@ -28,7 +29,7 @@ public sealed unsafe class Sparkle
     }
 
     // Mog : un peu plus petit que dans le jeu.
-    private static float SizeOf(string file) => file == "mog_transform0f" ? 0.75f : 1;
+    private static float SizeOf(string file) => file == "mog_transform0f" ? 0.55f : 1;
 
     // Secondes d'attente au début du fichier : 24 images sur 30 pour le passage de niveau. Elles passent en accéléré, puis l'effet reprend sa vitesse.
     private static float WaitOf(string file) => file == "levelup1f" ? 0.8f : 0;
@@ -46,7 +47,7 @@ public sealed unsafe class Sparkle
     // chemin, lanceur, cible, vitesse (négative : celle du jeu), puis trois options laissées à zéro, comme le fait le jeu.
     private readonly delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint> create;
 
-    public bool Ready => create != null;
+    public Burst Burst { get; } = new();
 
     public Sparkle()
     {
@@ -111,6 +112,7 @@ public sealed unsafe class Sparkle
     // file : un des noms de All ; vide ou inconnu : aucun effet.
     public void Play(string file)
     {
+        if (file == Burst.File) { Burst.Start(); return; }
         if (!All.Any(e => e.File == file)) return;
         var player = Control.GetLocalPlayer();
         if (create == null || player == null || player->DrawObject == null) return;
