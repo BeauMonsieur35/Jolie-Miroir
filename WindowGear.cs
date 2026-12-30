@@ -558,20 +558,20 @@ public sealed partial class Window
 
     // --- Skins enregistrés.
 
-    private static readonly string[] Lists = { "Skins", "Modèles", "Tenues" }; // dans l'ordre de Part
+    private static readonly string[] Lists = { "Skins", "Personnages", "Tenues" }; // dans l'ordre de Part
     private int list; // liste ouverte
     private string already = string.Empty; // réponse au dernier « Enregistrer », s'il n'a rien ajouté
 
     private void DrawSkins()
     {
-        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son modèle et sa tenue, dans leurs listes, s'ils n'y sont pas déjà. Ensuite chacun est indépendant : le supprimer ou le changer ne touche pas aux autres.");
+        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son personnage et sa tenue, sous le même nom, dans leurs listes. Les trois restent liés : en remplacer ou en renommer un change aussi les autres. Supprimer n'enlève que celui choisi.");
         ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
         ImGui.InputTextWithHint("##nom", "Nom", ref skinName, 30);
         var space = ImGui.GetStyle().ItemSpacing.X;
         var third = new Vector2(MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3), 0);
-        Save("Skin", Part.Both, "Le modèle et la tenue ensemble, plus chacun dans sa liste.");
+        Save("Skin", Part.Both, "Le personnage et la tenue ensemble, plus chacun dans sa liste.");
         ImGui.SameLine();
-        Save("Modèle", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
+        Save("Personnage", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
         ImGui.SameLine();
         Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de visage.");
         if (already.Length > 0) Ui.Note(already, Warm);
@@ -583,18 +583,16 @@ public sealed partial class Window
             if (ImGui.Button(word + "##enregistrer", third))
             {
                 var name = skinName.Trim();
-                var made = Saved(name.Length > 0 ? name : $"{word} {config.Skins.Count(s => s.Part == part) + 1}");
+                for (var n = 1; name.Length == 0 || skinName.Trim().Length == 0 && Taken(name) != null; n++) name = $"{word} {n}";
+                var made = Saved(name);
                 if (part != Part.Both) made = made.Only(part);
-                var twin = config.Skins.Find(made.Same);
-                already = twin == null ? string.Empty : $"Déjà enregistré sous le nom « {twin.Name} ».";
-                if (twin == null)
+                already = config.Skins.Find(made.Same) is { } twin ? $"Déjà enregistré sous le nom « {twin.Name} »."
+                    : Taken(name) is { } other ? $"« {other.Name} » existe déjà : clique sur « Remplacer » pour le modifier, ou choisis un autre nom."
+                    : string.Empty;
+                if (already.Length == 0)
                 {
-                    config.Skins.Add(made);
+                    config.Add(made);
                     skinName = string.Empty;
-                    // Un modèle ou une tenue déjà dans sa liste n'y est pas remis.
-                    if (part == Part.Both)
-                        foreach (var half in new[] { made.Only(Part.Look), made.Only(Part.Outfit) })
-                            if (!config.Skins.Exists(half.Same)) config.Skins.Add(half);
                 }
 
                 list = (int)part;
@@ -602,17 +600,20 @@ public sealed partial class Window
             }
 
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(more);
+
+            // Un skin prend son nom dans les trois listes.
+            SavedSkin? Taken(string name) => config.Skins.Find(s => (part == Part.Both || s.Part == part) && s.Name.Trim().Equals(name, StringComparison.CurrentCultureIgnoreCase));
         }
     }
 
     private void DrawSaved(Part part)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        Ui.Card("Enregistrés", "Les trois listes sont aussi dans le panneau, à côté de la mini-carte. Mettre un modèle garde la tenue ; mettre une tenue garde le modèle.");
+        Ui.Card("Enregistrés", "Les trois listes sont aussi dans le panneau, à côté de la mini-carte. Mettre un personnage garde la tenue ; mettre une tenue garde le personnage.");
         Ui.Row("##listes");
         Ui.Segments(ref list, Lists, 0, "listes");
         Ui.EndRow();
-        if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun modèle pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
+        if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
         for (var i = 0; i < config.Skins.Count; i++)
@@ -627,12 +628,12 @@ public sealed partial class Window
             ImGui.BeginGroup();
             ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X));
             var name = skin.Name;
-            if (ImGui.InputText("##renommer", ref name, 30)) { skin.Name = name; touched = true; }
+            if (ImGui.InputText("##renommer", ref name, 30)) { config.Rename(skin, name); touched = true; }
             if (ImGui.Button("Charger")) Load(skin, part);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce modèle dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au modèle.", _ => "Remet ce skin dans les réglages, pour le modifier." });
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(part switch { Part.Look => "Remet ce personnage dans les réglages, sans toucher à la tenue.", Part.Outfit => "Remet cette tenue dans les réglages, sans toucher au personnage.", _ => "Remet ce skin dans les réglages, pour le modifier." });
             ImGui.SameLine();
-            if (ImGui.Button("Remplacer")) { DropPhoto(skin); config.Skins[i] = part == Part.Both ? Saved(skin.Name) : Saved(skin.Name).Only(part); touched = true; }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Le remplace par les réglages en cours. Les autres listes ne changent pas.");
+            if (ImGui.Button("Remplacer")) { config.Replace(skin, Saved(skin.Name)).ForEach(DropPhoto); touched = true; }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(skin.Group.Length == 0 ? "Le remplace par les réglages en cours." : part switch { Part.Look => "Le remplace par les réglages en cours, dans son skin aussi.", Part.Outfit => "La remplace par les réglages en cours, dans son skin aussi.", _ => "Le remplace par les réglages en cours, avec son personnage et sa tenue." });
             ImGui.SameLine();
             var above = i == 0 ? -1 : config.Skins.FindLastIndex(i - 1, s => s.Part == part);
             ImGui.BeginDisabled(above < 0);

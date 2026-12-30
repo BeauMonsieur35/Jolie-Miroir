@@ -40,8 +40,8 @@ public sealed class Plugin : IDalamudPlugin
         if (PluginInterface.GetPluginConfig() is Config saved)
         {
             config = saved;
-            upgraded = config.Upgrade();
-            if (upgraded) PluginInterface.SavePluginConfig(config);
+            upgraded = config.Version < 3; // une ombrelle mise par la 0.1.9 ou la 0.1.10 est à ranger
+            if (config.Upgrade()) PluginInterface.SavePluginConfig(config);
         }
         else
         {

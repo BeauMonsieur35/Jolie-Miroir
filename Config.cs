@@ -10,12 +10,76 @@ public sealed class Config : IPluginConfiguration
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
     public bool Upgrade()
     {
-        if (Version >= 3) return false;
+        if (Version >= 4) return false;
         if (Version < 2) foreach (var skin in Skins.Where(s => s.Part == Part.Both).ToList()) Skins.AddRange([skin.Only(Part.Look), skin.Only(Part.Outfit)]);
-        Version = 3;
         // Version 3 : la case des ombrelles et des ailes devient celle des lunettes ; ce qu'elle contenait ne veut plus rien dire.
-        foreach (var outfit in Skins.Select(s => s.Outfit).Append(DraftOutfit)) outfit.Gear.Remove(ItemBook.Face);
+        if (Version < 3) foreach (var outfit in Skins.Select(s => s.Outfit).Append(DraftOutfit)) outfit.Gear.Remove(ItemBook.Face);
+        LinkOld();
+        Version = 4;
         return true;
+    }
+
+    // Version 4 : chaque skin est relié à son personnage et à sa tenue. On les retrouve par leur nom, sinon par leur contenu.
+    private void LinkOld()
+    {
+        var skins = Skins.Where(s => s.Part == Part.Both && s.Group.Length == 0).ToList();
+        foreach (var skin in skins) skin.Group = Guid.NewGuid().ToString("N");
+        foreach (var byName in new[] { true, false })
+            foreach (var skin in skins)
+                foreach (var part in new[] { Part.Look, Part.Outfit })
+                {
+                    if (Skins.Exists(s => s.Part == part && s.Group == skin.Group)) continue;
+                    var right = skin.Only(part);
+                    var free = Skins.Where(s => s.Part == part && s.Group.Length == 0).ToList();
+                    if ((byName ? free.Where(s => s.Name == skin.Name).OrderByDescending(right.Same).FirstOrDefault() : free.Find(right.Same)) is { } half)
+                    {
+                        if (right.Same(half)) (half.Group, half.Name) = (skin.Group, skin.Name);
+                        else
+                        {
+                            // Le skin a changé depuis : son contenu l'emporte, l'ancien reste à part.
+                            Skins.Insert(Skins.IndexOf(half), right);
+                            half.Name += " (avant)";
+                        }
+                    }
+                    else if (!byName) Skins.Add(right);
+                }
+    }
+
+    // Enregistre un skin, avec son personnage et sa tenue ; ou un personnage ou une tenue seuls.
+    public void Add(SavedSkin made)
+    {
+        Skins.Add(made);
+        if (made.Part != Part.Both) return;
+        made.Group = Guid.NewGuid().ToString("N");
+        Skins.AddRange([made.Only(Part.Look), made.Only(Part.Outfit)]);
+    }
+
+    // Met made à la place de old, et la même chose dans ce qui lui est relié. Rend ceux qui ne servent plus.
+    public List<SavedSkin> Replace(SavedSkin old, SavedSkin made)
+    {
+        var gone = new List<SavedSkin>();
+        for (var i = 0; i < Skins.Count; i++)
+        {
+            var one = Skins[i];
+            if (!one.With(old)) continue;
+            // Une tenue ne dit rien du personnage, et un personnage rien de la tenue.
+            if (old.Part == Part.Outfit && one.Part == Part.Look) continue;
+            var look = old.Part == Part.Outfit && one.Group.Length > 0 ? one : made;
+            var next = new SavedSkin
+            {
+                Name = one.Name, Group = one.Group, Look = look.Look.ToArray(), Voice = look.Voice,
+                Outfit = (old.Part == Part.Look ? one : made).Outfit.Copy(),
+            };
+            Skins[i] = one.Part == Part.Both ? next : next.Only(one.Part);
+            gone.Add(one);
+        }
+
+        return gone;
+    }
+
+    public void Rename(SavedSkin skin, string name)
+    {
+        foreach (var one in Skins.Where(s => s.With(skin)).ToList()) one.Name = name;
     }
 
     // Bouton fixé à la mini-carte : taille et décalage (depuis son coin bas droit), à l'échelle de la carte.
@@ -40,7 +104,7 @@ public sealed class Config : IPluginConfiguration
     public int SkinButtonSide { get; set; }
 }
 
-// Ce qu'un enregistrement remet : un skin, tout ; un modèle, l'apparence et la voix ; une tenue, les vêtements et les armes.
+// Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.
 // C'est aussi le numéro de sa liste.
 public enum Part { Both, Look, Outfit }
 
@@ -50,11 +114,13 @@ public sealed class SavedSkin
 {
     public string Name { get; set; } = string.Empty;
     public Part Part { get; set; }
+    public string Group { get; set; } = string.Empty; // le même pour un skin, son personnage et sa tenue ; vide : seul
+    public bool With(SavedSkin other) => this == other || Group.Length > 0 && Group == other.Group;
 
-    // Le modèle seul (photo sans coiffe) ou la tenue seule (l'apparence du moment sert de mannequin), indépendant de l'original.
+    // Le personnage seul (photo sans coiffe) ou la tenue seule (l'apparence du moment sert de mannequin), relié à l'original.
     public SavedSkin Only(Part part) => new()
     {
-        Name = Name, Part = part, Look = Look.ToArray(),
+        Name = Name, Part = part, Group = Group, Look = Look.ToArray(),
         Outfit = part == Part.Look ? BareHead() : Outfit.Copy(),
         Voice = part == Part.Outfit ? (byte)0 : Voice,
     };

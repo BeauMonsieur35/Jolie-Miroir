@@ -53,7 +53,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         DrawList(config.PanelList);
     }
 
-    private static readonly string[] Lists = { "Skins", "Modèles", "Tenues" }; // dans l'ordre de Part
+    private static readonly string[] Lists = { "Skins", "Personnages", "Tenues" }; // dans l'ordre de Part
 
     // Ce que donnerait un clic dans une liste. saved null : la première case, son propre personnage.
     private Skin? After(SavedSkin? saved, Part part)
@@ -121,10 +121,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             draw.AddText(new Vector2(at.X + MathF.Max(0, MathF.Round((cell.X - wide) / 2)), to.Y + 4 * scale), ImGui.GetColorU32(on ? Ui.Gold : Ui.Cream), name);
             draw.PopClipRect();
             if (hot) ImGui.SetTooltip(blocked ?? (saved == null
-                ? part switch { Part.Look => "Remettre mon vrai modèle, en gardant la tenue", Part.Outfit => "Remettre ma vraie tenue, en gardant le modèle", _ => "Revenir à mon vrai personnage" }
-                : name + part switch { Part.Look => "\nChange seulement le modèle", Part.Outfit => "\nChange seulement la tenue", _ => string.Empty }));
+                ? part switch { Part.Look => "Remettre mon vrai personnage, en gardant la tenue", Part.Outfit => "Remettre ma vraie tenue, en gardant le personnage", _ => "Revenir à mon vrai personnage" }
+                : name + part switch { Part.Look => "\nChange seulement le personnage", Part.Outfit => "\nChange seulement la tenue", _ => string.Empty }));
             if (!pressed || blocked != null) continue;
             clicked[part] = saved;
+            // Un skin allume aussi son personnage et sa tenue dans leurs listes.
+            if (part == Part.Both)
+                foreach (var half in new[] { Part.Look, Part.Outfit }) clicked[half] = saved == null ? null : config.Skins.Find(s => s.Part == half && s.With(saved));
             var next = After(saved, part);
             window.Follow(next);
             Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next));
