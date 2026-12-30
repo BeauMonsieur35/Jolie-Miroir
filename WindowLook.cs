@@ -364,7 +364,7 @@ public sealed partial class Window
         }
 
         // Objet survolé dans une liste : montré sans être choisi.
-        preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn);
+        preview.Ask(tried ?? Draft(), page == WeaponPage || preview.Drawn, tried != null && page == GearPage && gearSlot == 0);
         if (tried == null) triedKey = default;
         tried = null;
         var scale = ImGuiHelpers.GlobalScale;

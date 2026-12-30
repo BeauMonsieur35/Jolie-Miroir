@@ -33,7 +33,7 @@ public sealed unsafe class Preview : IDisposable
     private CharaViewModelData shown;
     private readonly Func<ItemBook?> items;
     private Skin? asked;
-    private bool armed;
+    private bool armed, hatTried;
     private DateTime askedAt, changedAt, comparedAt;
     private bool broken, placed, pending;
     private DateTime startedAt;
@@ -54,7 +54,7 @@ public sealed unsafe class Preview : IDisposable
 
     // Chapeau masqué et visière levée, dans l'aperçu seulement. Tant qu'on n'y touche pas : comme le vrai personnage.
     private bool? hatHidden, visorUp;
-    public bool HatHidden { get => hatHidden ?? shown.HeadgearHidden; set => (hatHidden, changedAt, pending) = (value, DateTime.UtcNow, true); }
+    public bool HatHidden { get => hatHidden ?? (!hatTried && shown.HeadgearHidden); set => (hatHidden, changedAt, pending) = (value, DateTime.UtcNow, true); }
     public bool VisorUp { get => visorUp ?? shown.VisorClosed; set => (visorUp, changedAt, pending) = (value, DateTime.UtcNow, true); }
 
     public Preview(Func<ItemBook?> items)
@@ -74,12 +74,12 @@ public sealed unsafe class Preview : IDisposable
     }
 
     // Demandé à chaque image tant que la page est ouverte ; sans demande, l'aperçu s'arrête.
-    // withWeapon : montre aussi les armes.
-    public void Ask(Skin skin, bool withWeapon)
+    // withWeapon : montre aussi les armes. withHat : montre la coiffe même si le chapeau est masqué (coiffe survolée).
+    public void Ask(Skin skin, bool withWeapon, bool withHat)
     {
         var now = DateTime.UtcNow;
-        if (!ReferenceEquals(skin, asked) || armed != withWeapon) (changedAt, pending) = (now, true);
-        (asked, armed, askedAt) = (skin, withWeapon, now);
+        if (!ReferenceEquals(skin, asked) || armed != withWeapon || hatTried != withHat) (changedAt, pending) = (now, true);
+        (asked, armed, hatTried, askedAt) = (skin, withWeapon, withHat, now);
     }
 
     // Image et taille ; null tant qu'elle n'est pas prête.
@@ -247,7 +247,7 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
-                data.HeadgearHidden = hatHidden ?? data.HeadgearHidden;
+                data.HeadgearHidden = !hatTried && (hatHidden ?? data.HeadgearHidden);
                 data.VisorClosed = visorUp ?? data.VisorClosed;
                 if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
                 // Il charge encore : la nouvelle pièce attend, plutôt que de tout reprendre.
