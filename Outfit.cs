@@ -27,7 +27,7 @@ public sealed class Outfit
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
-public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks, int Level, int Era)
+public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks, int Level, int Era, int Need, uint Jobs)
 {
     // Nom sans majuscule ni accent, préparé d'avance pour la recherche.
     public string Plain { get; } = Flat(Name);
@@ -39,6 +39,9 @@ public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Catego
     public bool IsGloves => Slot < 0 && (Main & 0xFFFF) is >= 1600 and < 1650;
     public ulong OffHand => IsGloves ? Main + 50 : Sub;
 }
+
+// Tenue complète : l'objet de chaque emplacement. Name : vide si le jeu ne la nomme pas.
+public sealed record Ensemble(string Name, IReadOnlyDictionary<int, uint> Pieces);
 
 // Objets du jeu qui se portent, et règles pour les afficher.
 public sealed class ItemBook
@@ -58,6 +61,7 @@ public sealed class ItemBook
     private readonly Dictionary<uint, int> starter = new(); // tenue de départ : objet → sorte de pièce
     private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
 
+    private readonly Dictionary<uint, List<Ensemble>> ensembles = new();
     public static readonly string[] Eras = { "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
 
     // Premier numéro d'objet de chaque extension, relevé dans les données du jeu.
@@ -91,7 +95,7 @@ public sealed class ItemBook
             if (slot == 9) slot = 8; // les anneaux vont aux deux mains
             var blocks = 0;
             for (var i = 0; i < places.Length; i++) if (places[i] == -1) blocks |= 1 << i;
-            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks, (int)item.LevelItem.RowId, EraOf(item.LevelEquip, item.RowId));
+            var gear = new Gear(item.RowId, name, item.Icon, slot, item.ItemUICategory.RowId, weapon && where.OffHand == -1, item.ModelMain, item.ModelSub, item.EquipRestriction.RowId, item.DyeCount, blocks, (int)item.LevelItem.RowId, EraOf(item.LevelEquip, item.RowId), item.LevelEquip, item.ClassJobCategory.RowId);
             ById[gear.Id] = gear;
             if (weapon)
             {
@@ -106,6 +110,17 @@ public sealed class ItemBook
             }
         }
 
+        // Tenues complètes connues du jeu.
+        foreach (var row in excel.GetSheet<MirageStoreSetItem>())
+        {
+            var ids = new[] { row.Head.RowId, row.Body.RowId, row.Hands.RowId, row.Legs.RowId, row.Feet.RowId, row.Earrings.RowId, row.Necklace.RowId, row.Bracelets.RowId, row.Ring.RowId };
+            var pieces = new Dictionary<int, uint>();
+            for (var i = 0; i < ids.Length; i++) if (ById.TryGetValue(ids[i], out var piece) && piece.Slot == i) pieces[i] = ids[i];
+            if (pieces.Count < 2) continue;
+            var set = new Ensemble(excel.GetSheet<Item>().GetRowOrDefault(row.RowId)?.Name.ExtractText() ?? "Tenue", pieces);
+            foreach (var id in pieces.Values) Add(ensembles, id, set);
+        }
+
         // Le plus haut niveau d'objet d'abord ; à égalité, par nom.
         foreach (var list in BySlot.Values.Concat(ByCategory.Values))
             list.Sort((a, b) => a.Level != b.Level ? b.Level.CompareTo(a.Level) : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
@@ -113,14 +128,57 @@ public sealed class ItemBook
             // Couleur du jeu en rouge-vert-bleu, remise dans l'ordre d'ImGui.
             .Select(s => ((byte)s.RowId, s.Name.ExtractText(), 0xFF000000 | (s.Color & 0xFF) << 16 | s.Color & 0xFF00 | s.Color >> 16 & 0xFF)));
 
-        static void Add<T>(Dictionary<T, List<Gear>> to, T key, Gear gear) where T : notnull
+        static void Add<T, V>(Dictionary<T, List<V>> to, T key, V what) where T : notnull
         {
             if (!to.TryGetValue(key, out var list)) to[key] = list = new();
-            list.Add(gear);
+            list.Add(what);
         }
     }
 
     private static int Shelf(int slot) => slot == 9 ? 8 : slot;
+    // Les tenues complètes d'une pièce : celles du jeu ; sinon celle que forment les pièces voisines, si elles vont vraiment ensemble.
+    public IReadOnlyList<Ensemble> Ensembles(Gear gear)
+    {
+        if (gear.Slot < 0) return [];
+        if (!ensembles.TryGetValue(gear.Id, out var list)) ensembles[gear.Id] = list = Around(gear) is { } guess ? [guess] : [];
+        return list;
+    }
+
+    // Une pièce au nom ou au modèle un peu à part ne trouve pas toujours sa tenue : celle d'une voisine qui la contient compte aussi.
+    private Ensemble? Around(Gear gear)
+    {
+        var best = Guess(gear);
+        if (gear.Slot > 4) return best;
+        for (var id = gear.Id > 8 ? gear.Id - 8 : 1; id <= gear.Id + 8; id++)
+            if (id != gear.Id && ById.TryGetValue(id, out var other) && other.Slot is >= 0 and <= 4 && Guess(other) is { } set && set.Pieces.Values.Contains(gear.Id) && set.Pieces.Count > (best?.Pieces.Count ?? 0)) best = set;
+        return best;
+    }
+
+    // Les pièces d'une tenue se suivent dans les données du jeu, avec le même niveau, les mêmes jobs, le même modèle et la même fin de nom.
+    private Ensemble? Guess(Gear gear)
+    {
+        const int far = 8, near = 4;
+        if (gear.Slot > 4) return null;
+        var end = End(gear);
+        if (end.Length == 0) return null;
+        var around = new List<Gear>();
+        for (var id = gear.Id > far ? gear.Id - far : 1; id <= gear.Id + far; id++)
+            if (ById.TryGetValue(id, out var other) && other.Slot is >= 0 and <= 4 && other.Slot != gear.Slot && other.Level == gear.Level && other.Need == gear.Need && other.Jobs == gear.Jobs && other.Restriction == gear.Restriction) around.Add(other);
+        around.Sort((a, b) => Away(a).CompareTo(Away(b)));
+
+        var pieces = new Dictionary<int, uint> { [gear.Slot] = gear.Id };
+        foreach (var other in around) if (Model(other) && Named(other)) pieces.TryAdd(other.Slot, other.Id);
+        if (pieces.Count < 3) return null;
+        // Tenue reconnue : ce qui manque peut n'avoir que le modèle ou que le nom en commun, tout à côté.
+        foreach (var other in around) if (Away(other) <= near && (Model(other) || Named(other))) pieces.TryAdd(other.Slot, other.Id);
+        return new Ensemble(string.Empty, pieces);
+
+        long Away(Gear other) => Math.Abs((long)other.Id - gear.Id);
+        bool Model(Gear other) => (other.Main & 0xFFFF) == (gear.Main & 0xFFFF);
+        bool Named(Gear other) => End(other) == end;
+        static string End(Gear g) => g.Plain.Split([' ', '\'', '’'], StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } words ? words[^1].TrimEnd('s', 'e', 'x') : string.Empty;
+    }
+
     public IReadOnlyList<Gear> ForSlot(int slot) => BySlot.GetValueOrDefault(Shelf(slot)) ?? [];
     public Gear? Worn(int slot, ulong model) => worn.GetValueOrDefault((Shelf(slot), model & EquipMask))?[0];
     public Gear? Weapon(ulong model) => armed.GetValueOrDefault(model & WeaponMask);

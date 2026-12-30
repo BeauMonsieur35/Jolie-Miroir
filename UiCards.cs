@@ -556,11 +556,30 @@ internal static partial class Ui
         return changed;
     }
 
-    public static void Search(ref string text, string hint, float width)
+    // Champ de recherche, avec une croix à droite pour l'effacer dès qu'il contient du texte.
+    public static void Search(string id, ref string text, float width)
     {
-        Take(width, ImGui.GetFrameHeight());
-        ImGui.SetNextItemWidth(width);
-        ImGui.InputTextWithHint("##recherche", hint, ref text, 40);
+        var side = ImGui.GetFrameHeight();
+        var at = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + new Vector2(width, side), ImGui.GetColorU32(ImGuiCol.FrameBg), ImGui.GetStyle().FrameRounding);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, 0);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, 0);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgActive, 0);
+        ImGui.SetNextItemWidth(width - side);
+        ImGui.InputTextWithHint(id, "Rechercher…", ref text, 60);
+        ImGui.PopStyleColor(3);
+        ImGui.SameLine(0, 0);
+        if (text.Length == 0) { ImGui.Dummy(new Vector2(side)); return; }
+        var clear = ImGui.InvisibleButton(id + "effacer", new Vector2(side));
+        var hovered = ImGui.IsItemHovered();
+        var ink = ImGui.GetColorU32(hovered ? Vector4.One : Muted);
+        var middle = at + new Vector2(width - side / 2, side / 2);
+        var arm = side * 0.18f;
+        draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), ink, 1.6f);
+        draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), ink, 1.6f);
+        if (hovered) ImGui.SetTooltip("Effacer");
+        if (clear) text = string.Empty;
     }
 
     // Champ de texte à poser dans une ligne de condition.

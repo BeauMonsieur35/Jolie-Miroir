@@ -107,6 +107,7 @@ public sealed unsafe class Disguise : IDisposable
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
         Wanted = skin;
+        if (skin != null) FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect(1); // celui de <se.1>
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
