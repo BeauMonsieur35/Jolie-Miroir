@@ -37,7 +37,7 @@ public sealed partial class Window
         Ui.EndCard();
 
         Ui.Card("À mélanger", "Ce qui est éteint reste comme maintenant.");
-        Choice("Race et genre", Blend.Race);
+        Choice("Race et genre", Blend.Race, "La voix suit : une de celles de la race et du genre tirés.");
         Choice("Visage et corps", Blend.Face);
         Choice("Cheveux", Blend.Hair);
         Choice("Maquillage", Blend.Makeup);
@@ -98,7 +98,6 @@ public sealed partial class Window
             (look[4], look[1]) = ((byte)Random.Shared.Next(1, 17), (byte)Random.Shared.Next(2));
             look[12] = 0; // les signes distinctifs dépendent du visage
             book.Fix(look);
-            if (config.DraftVoice != 0) config.DraftVoice = One(book.Get(look[4], look[1]).Voices);
         }
 
         var c = book.Get(look[4], look[1]);
@@ -125,6 +124,10 @@ public sealed partial class Window
 
         book.Fix(look);
         draft = look;
+        // Une voix de sa race et de son genre : tirée avec eux, ou si celle du moment ne leur va pas.
+        var voices = c.Voices.Where(v => v != 0).ToArray();
+        var voice = config.DraftVoice != 0 ? config.DraftVoice : disguise.Own.Voice;
+        if (voices.Length > 0 && (mix.HasFlag(Blend.Race) || !voices.Contains(voice))) config.DraftVoice = One(voices);
         if (items() is { } all)
         {
             if (mix.HasFlag(Blend.Gear)) MixGear(all, look);
