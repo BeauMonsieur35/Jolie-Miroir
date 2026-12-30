@@ -462,12 +462,16 @@ public sealed unsafe partial class Disguise : IDisposable
 
     private CharacterBase* OnCreate(uint model, CustomizeData* customize, EquipmentModelId* equipment, byte unknown)
     {
-        if (model != 0 || customize == null || !IsMine(customize)) return create.Original(model, customize, equipment, unknown);
-        drawn = true;
+        if (model != 0 || customize == null) return create.Original(model, customize, equipment, unknown);
+        var mine = IsMine(customize);
+        var sheet = SheetBody() is var other && other != null && other->DrawObject == null && IsSheet(customize, other);
+        if (!mine && !sheet) return create.Original(model, customize, equipment, unknown);
+        if (mine) drawn = true;
         if (Wanted is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
 
         // Copie : le jeu garde ses propres données intactes.
         var changed = skin.Look.Data;
+        if (!mine) changed.Data[HeightAt] = SheetHeight;
         if (equipment == null) return create.Original(model, &changed, equipment, unknown);
         var before = stackalloc ulong[Slots];
         Dress(equipment, before, skin);
@@ -478,7 +482,10 @@ public sealed unsafe partial class Disguise : IDisposable
     // Changement de tenue : le jeu redonne la vraie race au dessin ; sans remplacement, il le referait à chaque fois.
     private bool OnUpdate(Human* human, Human.DrawData* data, bool skipEquipment)
     {
-        if (Wanted is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex || !IsMine((CustomizeData*)data))
+        if (Wanted is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
+            return update.Original(human, data, skipEquipment);
+        var mine = IsMine((CustomizeData*)data);
+        if (!mine && !(SheetBody() is var body && body != null && (nint)body->DrawObject == (nint)human && IsSheet((CustomizeData*)data, body)))
             return update.Original(human, data, skipEquipment);
 
         var real = *(CustomizeData*)data;
@@ -486,6 +493,7 @@ public sealed unsafe partial class Disguise : IDisposable
         var before = stackalloc ulong[Slots];
         Dress(equipment, before, skin);
         *(CustomizeData*)data = skin.Look.Data;
+        if (!mine) ((CustomizeData*)data)->Data[HeightAt] = SheetHeight;
         var face = data->Glasses[0];
         if (FaceModel(ItemBook.FaceOf(skin.Outfit)) is { } other) data->Glasses[0].Value = other;
         try { return update.Original(human, data, skipEquipment); }

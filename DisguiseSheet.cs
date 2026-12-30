@@ -24,6 +24,16 @@ public sealed unsafe partial class Disguise
         return agent == null || agent->CharaView.State == 0 ? null : (CharaView*)&agent->CharaView;
     }
 
+    // Le jeu y donne la même taille à tout le monde : ce n'est donc pas tout à fait l'apparence du vrai personnage.
+    private const int HeightAt = 3;
+    private const byte SheetHeight = 50;
+
+    private static bool IsSheet(CustomizeData* customize, Character* body)
+    {
+        var mine = customize->Data;
+        return mine[HeightAt] == SheetHeight && mine.SequenceEqual(body->DrawData.CustomizeData.Data);
+    }
+
     private static Character* SheetBody()
     {
         var view = Sheet();
@@ -39,7 +49,8 @@ public sealed unsafe partial class Disguise
         var table = agent == null ? null : *(nint**)&agent->CharaView;
         if (table == null) return;
         var at = table[12];
-        if (*(uint*)at != 0xA8EC8148) { Plugin.Log.Warning("Fenêtre Personnage : cadrage laissé tel quel"); return; }
+        // Un saut au début : la fonction est déjà suivie (reste d'une mise à jour du plugin sans relancer le jeu).
+        if (*(uint*)at != 0xA8EC8148 && *(byte*)at != 0xE9 && *(ushort*)at != 0x25FF) { Plugin.Log.Warning("Fenêtre Personnage : cadrage laissé tel quel"); return; }
         ratio = Plugin.GameInterop.HookFromAddress<RatioOf>(at, OnRatio);
         ratio.Enable();
     }
