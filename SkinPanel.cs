@@ -70,6 +70,17 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         return next.Voice == 0 && next.Outfit.IsEmpty() && next.Look.Equals(disguise.OwnLook) ? null : next; // plus rien de changé
     }
 
+    private readonly Dictionary<Part, SavedSkin?> clicked = new(); // dernière case cliquée de chaque liste
+
+    // Ce que cette case remet est ce qui est porté. saved null : la première case.
+    private bool Worn(SavedSkin? saved, Part part)
+    {
+        var now = disguise.Wanted;
+        return saved == null
+            ? now == null || part == Part.Outfit && now.Outfit.IsEmpty() || part == Part.Look && now.Voice == 0 && now.Look.Equals(disguise.OwnLook)
+            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit));
+    }
+
     private void DrawList(Part part)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -79,6 +90,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
         var tiles = config.Skins.Where(s => s.Part == part && Look.Check(s.Look)).Prepend(null).ToList();
+        // Une seule case allumée, même si plusieurs sont identiques : la dernière cliquée, sinon la première.
+        var lit = clicked.TryGetValue(part, out var last) && tiles.Contains(last) && Worn(last, part) ? tiles.IndexOf(last) : tiles.FindIndex(t => Worn(t, part));
 
         ImGui.PushID((int)part);
         for (var i = 0; i < tiles.Count; i++)
@@ -90,9 +103,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.SetCursorScreenPos(at);
             var pressed = ImGui.InvisibleButton("##skin" + i, cell);
             var hot = ImGui.IsItemHovered();
-            var on = saved == null
-                ? now == null || part == Part.Outfit && now.Outfit.IsEmpty() || part == Part.Look && now.Voice == 0 && now.Look.Equals(disguise.OwnLook)
-                : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit));
+            var on = i == lit;
             var from = at + new Vector2(MathF.Round((cell.X - side) / 2), 0);
             var to = from + new Vector2(side);
             var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f));
@@ -113,6 +124,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
                 ? part switch { Part.Look => "Remettre mon vrai modèle, en gardant la tenue", Part.Outfit => "Remettre ma vraie tenue, en gardant le modèle", _ => "Revenir à mon vrai personnage" }
                 : name + part switch { Part.Look => "\nChange seulement le modèle", Part.Outfit => "\nChange seulement la tenue", _ => string.Empty }));
             if (!pressed || blocked != null) continue;
+            clicked[part] = saved;
             var next = After(saved, part);
             window.Follow(next);
             Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next));
