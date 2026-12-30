@@ -19,6 +19,7 @@ public sealed partial class Window
         var player = Control.GetLocalPlayer();
         if (items() is not { } book || player == null) { Ui.Note("Liste des objets en préparation…"); return; }
         var look = Draft().Look;
+        var main = player->DrawData.WeaponData[0].ModelId.Value;
         Ui.Card("Vêtements", "Visible seulement sur ton écran. Les pièces proposées sont celles que la race et le genre choisis peuvent porter.");
         foreach (var slot in GearOrder)
         {
@@ -29,7 +30,8 @@ public sealed partial class Window
                 changed => Put(config.DraftOutfit.Gear, slot, changed));
 
             // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
-            book.Dress(slot, real, config.DraftOutfit, look.Race, look.Sex, out var refused, out var instead);
+            book.Dress(slot, real, main, config.DraftOutfit, look.Race, look.Sex, out var refused, out var instead);
+            if (slot == ItemBook.Hands && book.Chosen(main, config.DraftOutfit) is { Gear.IsGloves: true } fists) Ui.Note($"Cachés par ton arme : {fists.Gear.Name}.");
             if (refused != null) Ui.Note($"{refused.Name} : impossible pour cette race ou ce genre. {(instead != null ? $"Remplacé par {instead.Name}." : "Pièce retirée, choisis-en une autre.")}", Warm);
         }
 

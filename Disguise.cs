@@ -21,6 +21,7 @@ public sealed unsafe class Disguise : IDisposable
     private DateTime hiddenAt;
     private nint hidden; // personnage caché le temps d'être redessiné
     private bool drawn;
+    private bool glovesLater;
     private bool armsChanged; // une arme affichée n'est pas la vraie
     private bool byPenumbra; // Penumbra s'occupe de cacher puis remontrer le personnage
 
@@ -56,22 +57,46 @@ public sealed unsafe class Disguise : IDisposable
         }).Wait(2000);
     }
 
-    // Pourquoi on ne peut pas redessiner maintenant ; null si tout va bien.
-    public string? Blocked()
+    // Pourquoi on ne peut pas mettre cette apparence maintenant (null : la vraie) ; null si tout va bien.
+    public string? Blocked(Look? look)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || player->DrawObject == null) return "Personnage pas encore chargé.";
         if (hidden != 0) return "Changement en cours…";
         if (player->ModelContainer.ModelCharaId != 0) return "Impossible pendant une transformation.";
         var c = Plugin.Condition;
-        if (c[ConditionFlag.InCombat]) return "Impossible en combat.";
-        if (c[ConditionFlag.Mounted] || c[ConditionFlag.Mounting] || c[ConditionFlag.Mounting71] || c[ConditionFlag.RidingPillion] || c[ConditionFlag.InFlight]) return "Descends d'abord de ta monture.";
         if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51]) return "Impossible pendant un chargement.";
         if (c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78]) return "Impossible pendant une cinématique.";
         if (c[ConditionFlag.CreatingCharacter]) return "Impossible chez l'esthéticien.";
         if (c[ConditionFlag.EditingPortrait] || Plugin.ClientState.IsGPosing) return "Ferme d'abord le mode pose ou le portrait.";
+
+        // Comme Glamourer : pas de redessin si la race, le genre et le visage restent ; sinon Penumbra s'en charge, même en combat ou sur une monture.
+        if (!NeedsRedraw(player, look) || HasPenumbra()) return null;
+        if (c[ConditionFlag.InCombat]) return "Changer de race ou de visage en combat demande Penumbra.";
+        if (c[ConditionFlag.Mounted] || c[ConditionFlag.Mounting] || c[ConditionFlag.Mounting71] || c[ConditionFlag.RidingPillion] || c[ConditionFlag.InFlight]) return "Changer de race ou de visage sur une monture demande Penumbra.";
         if (c[ConditionFlag.Casting] || c[ConditionFlag.Occupied] || c[ConditionFlag.OccupiedInEvent]) return "Impossible pendant une action.";
         return null;
+    }
+
+    private bool penumbra;
+    private DateTime penumbraAt;
+
+    // Relu une fois par seconde : la question est posée à chaque image.
+    private bool HasPenumbra()
+    {
+        if (DateTime.UtcNow < penumbraAt) return penumbra;
+        penumbraAt = DateTime.UtcNow.AddSeconds(1);
+        return penumbra = Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Penumbra" && p.IsLoaded);
+    }
+
+    // Race, genre, clan, corps ou visage différents de ce qui est dessiné : le jeu doit refaire le personnage.
+    private static bool NeedsRedraw(BattleChara* player, Look? look)
+    {
+        var body = (CharacterBase*)player->DrawObject;
+        if (body->GetModelType() != CharacterBase.ModelType.Human) return true;
+        var next = look?.Data ?? player->DrawData.CustomizeData;
+        ref var now = ref ((Human*)body)->Customize;
+        return next.Race != now.Race || next.Sex != now.Sex || next.BodyType != now.BodyType || next.Tribe != now.Tribe || next.Face != now.Face;
     }
 
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
@@ -79,9 +104,10 @@ public sealed unsafe class Disguise : IDisposable
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
-        if (Blocked() is { } reason) { Status = reason; return; }
+        if (Blocked(look) is { } reason) { Status = reason; return; }
         Wanted = skin;
         var player = Control.GetLocalPlayer();
+        var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
         if (dress == null && body->GetModelType() == CharacterBase.ModelType.Human)
         {
@@ -89,7 +115,14 @@ public sealed unsafe class Disguise : IDisposable
             dress.Enable();
         }
 
-        Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}");
+        Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}, {(redraw ? "redessin" : "sur place")}");
+        if (!redraw && dress != null)
+        {
+            Refresh(player);
+            Status = Wanted == null ? "Vraie apparence." : "Apparence changée.";
+            return;
+        }
+
         drawn = false;
         hidden = (nint)player;
         hiddenAt = DateTime.UtcNow;
@@ -100,8 +133,65 @@ public sealed unsafe class Disguise : IDisposable
         player->RenderFlags |= VisibilityFlags.Model;
     }
 
+    // Applique tout sur le personnage déjà dessiné : traits et couleurs, puis chaque pièce, puis les armes.
+    private void Refresh(BattleChara* player)
+    {
+        var human = (Human*)player->DrawObject;
+        var data = new Human.DrawData();
+        *(CustomizeData*)&data = Wanted?.Look.Data ?? player->DrawData.CustomizeData;
+        human->HairId = 0; // sinon le jeu croit la coiffure déjà en place
+        if (!update.Original(human, &data, true)) Plugin.Log.Information("Le jeu n'a pas tout mis à jour sur place");
+        for (var i = 0; i < Slots; i++) Redress(player, i);
+        Rearm();
+        glovesLater = false;
+    }
+
+    // Remet une pièce à partir de la vraie.
+    private void Redress(BattleChara* player, int slot)
+    {
+        var model = player->DrawData.EquipmentModelIds[slot];
+        if (slot == 0 && player->DrawData.IsHatHidden) model.Value = 0;
+        if (Wanted is { } skin && items() is { } book) model.Value = Shown(book, slot, model.Value, skin);
+        dress!.Original((CharacterBase*)player->DrawObject, (uint)slot, &model);
+    }
+
+    // Pièce à montrer. En cas d'erreur, la vraie : rien ne doit remonter jusque dans le jeu.
+    private static ulong Shown(ItemBook book, int slot, ulong real, Skin skin)
+    {
+        try
+        {
+            var player = Control.GetLocalPlayer();
+            var main = player == null ? 0 : player->DrawData.Weapon(Slot.MainHand).ModelId.Value;
+            if (slot == ItemBook.Hands && (real & 0xFFFF) is >= 8800 and < 8900 && book.HidesGloves(main, skin.Outfit)) real = OwnGloves(book);
+            return book.Dress(slot, real, main, skin.Outfit, skin.Look.Race, skin.Look.Sex);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Error(e, "Pièce non remplacée");
+            return real;
+        }
+    }
+
+    // Gants portés sous une arme de moine : le jeu ne les donne que dans l'équipement.
+    private static ulong OwnGloves(ItemBook book)
+    {
+        var manager = FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance();
+        var worn = manager == null ? null : manager->GetInventoryContainer(FFXIVClientStructs.FFXIV.Client.Game.InventoryType.EquippedItems);
+        var item = worn == null ? null : worn->GetInventorySlot(4);
+        if (item == null || item->ItemId == 0) return 0;
+        var gear = book.ById.GetValueOrDefault(item->GlamourId != 0 ? item->GlamourId : item->ItemId);
+        return gear == null ? 0 : gear.Main & 0xFFFFFF | (ulong)item->Stains[0] << 24 | (ulong)item->Stains[1] << 32;
+    }
+
     private void Tick(IFramework framework)
     {
+        // L'arme a changé après les gants : on les remet d'accord.
+        if (glovesLater && hidden == 0 && dress != null && Control.GetLocalPlayer() is var me && me != null && me->DrawObject != null)
+        {
+            glovesLater = false;
+            if (((CharacterBase*)me->DrawObject)->GetModelType() == CharacterBase.ModelType.Human) Redress(me, ItemBook.Hands);
+        }
+
         if (hidden == 0) return;
         var since = DateTime.UtcNow - hiddenAt;
         var player = Control.GetLocalPlayer();
@@ -171,7 +261,7 @@ public sealed unsafe class Disguise : IDisposable
         try
         {
             if (items() is not { } book) return;
-            for (var i = 0; i < Slots; i++) equipment[i].Value = book.Dress(i, before[i], skin.Outfit, skin.Look.Race, skin.Look.Sex);
+            for (var i = 0; i < Slots; i++) equipment[i].Value = Shown(book, i, before[i], skin);
         }
         catch (Exception e)
         {
@@ -227,8 +317,7 @@ public sealed unsafe class Disguise : IDisposable
         if (Wanted is not { } skin || model == null || slot >= Slots || player == null || body == null || (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
             return dress!.Original(body, slot, model);
         var shown = *model;
-        try { shown.Value = book.Dress((int)slot, model->Value, skin.Outfit, skin.Look.Race, skin.Look.Sex); }
-        catch (Exception e) { Plugin.Log.Error(e, "Pièce non remplacée"); }
+        shown.Value = Shown(book, (int)slot, model->Value, skin);
         return dress!.Original(body, slot, &shown);
     }
 
@@ -239,6 +328,7 @@ public sealed unsafe class Disguise : IDisposable
         var player = Control.GetLocalPlayer();
         if (Wanted is not { } skin || player == null || container != &player->DrawData || weapon.Value == 0 || items() is not { } book) return;
         var main = slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
+        if (slot == Slot.MainHand && skin.Outfit.Weapons.Count > 0) glovesLater = true;
         // Troisième place : le jeu y remet parfois l'arme principale (Sage).
         if (slot == Slot.System && weapon.Value != main) return;
         var shown = weapon;

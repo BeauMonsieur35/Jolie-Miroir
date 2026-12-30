@@ -104,9 +104,9 @@ public sealed unsafe class Preview : IDisposable
                 if (items() is { } book)
                 {
                     var worn = player->DrawData.EquipmentModelIds;
-                    if (skin.Outfit.Gear.GetValueOrDefault(0)?.Item is > 0) data.HeadgearHidden = false; // une coiffe choisie se montre
-                    for (var i = 0; i < worn.Length; i++) data.EquipmentModelIds[i].Value = book.Dress(i, worn[i].Value, skin.Outfit, skin.Look.Race, skin.Look.Sex);
                     var main = data.WeaponModelIds[0].Value;
+                    if (skin.Outfit.Gear.GetValueOrDefault(0)?.Item is > 0) data.HeadgearHidden = false; // une coiffe choisie se montre
+                    for (var i = 0; i < worn.Length; i++) data.EquipmentModelIds[i].Value = book.Dress(i, worn[i].Value, main, skin.Outfit, skin.Look.Race, skin.Look.Sex);
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 

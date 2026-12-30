@@ -174,12 +174,14 @@ public sealed partial class Window
     private void DrawActions()
     {
         var skin = Draft();
-        var blocked = disguise.Blocked();
+        var (blocked, back) = (disguise.Blocked(skin.Look), disguise.Blocked(null));
         Ui.Card("Mon personnage");
         Ui.Row("##actions");
         Ui.FromLeft = true;
         ImGui.BeginDisabled(blocked != null);
         if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        ImGui.EndDisabled();
+        ImGui.BeginDisabled(back != null);
         if (Ui.PlaceButton("Vraie apparence")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
         ImGui.EndDisabled();
         Ui.EndRow();

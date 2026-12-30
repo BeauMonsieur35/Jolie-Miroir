@@ -27,7 +27,12 @@ public sealed class Outfit
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
-public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks);
+public sealed record Gear(uint Id, string Name, uint Icon, int Slot, uint Category, bool TwoHands, ulong Main, ulong Sub, uint Restriction, int Dyes, int Blocks)
+{
+    // Armes de moine portées comme des gants : Sub est la paire de gants, la main gauche a le numéro de la droite plus 50.
+    public bool IsGloves => Slot < 0 && (Main & 0xFFFF) is >= 1600 and < 1650;
+    public ulong OffHand => IsGloves ? Main + 50 : Sub;
+}
 
 // Objets du jeu qui se portent, et règles pour les afficher.
 public sealed class ItemBook
@@ -78,8 +83,7 @@ public sealed class ItemBook
             {
                 armed.TryAdd(gear.Main & WeaponMask, gear);
                 CategoryNames.TryAdd(gear.Category, item.ItemUICategory.ValueNullable?.Name.ExtractText() ?? string.Empty);
-                // Les ceps d'armes portés comme des gants changent aussi les mains : non proposés.
-                if ((gear.Main & 0xFFFF) is < 1600 or >= 1700) Add(ByCategory, gear.Category, gear);
+                Add(ByCategory, gear.Category, gear);
             }
             else
             {
@@ -114,12 +118,21 @@ public sealed class ItemBook
     }
 
     // Pièce affichée à un emplacement. real : la vraie, au format du jeu. Refaire le calcul sur son résultat ne change rien.
-    public ulong Dress(int slot, ulong real, Outfit outfit, int race, int sex) => Dress(slot, real, outfit, race, sex, out _, out _);
+    // main : la vraie arme principale, dont dépendent parfois les gants.
+    public ulong Dress(int slot, ulong real, ulong main, Outfit outfit, int race, int sex) => Dress(slot, real, main, outfit, race, sex, out _, out _);
 
     // refused : la pièce que cette race ou ce genre ne peut pas porter ; instead : son équivalent, s'il existe.
-    public ulong Dress(int slot, ulong real, Outfit outfit, int race, int sex, out Gear? refused, out Gear? instead)
+    public ulong Dress(int slot, ulong real, ulong main, Outfit outfit, int race, int sex, out Gear? refused, out Gear? instead)
     {
         refused = instead = null;
+        // Arme de moine portée comme des gants : ses gants passent avant tout le reste.
+        if (slot == Hands && Chosen(main, outfit) is { Gear: { IsGloves: true } fists, Piece: var with })
+        {
+            var one = fists.Dyes < 1 ? (byte)0 : with.Dye1 ?? (byte)(real >> 24);
+            var two = fists.Dyes < 2 ? (byte)0 : with.Dye2 ?? (byte)(real >> 32);
+            return fists.Sub & EquipMask | (ulong)one << 24 | (ulong)two << 32;
+        }
+
         foreach (var (at, other) in outfit.Gear)
             if (at != slot && other.Item is { } id && ById.TryGetValue(id, out var wide) && (wide.Blocks & 1 << slot) != 0 && Wearable(at, wide, race, sex)) return 0;
 
@@ -147,6 +160,15 @@ public sealed class ItemBook
         return model | (ulong)dye1 << 24 | (ulong)dye2 << 32;
     }
 
+    public const int Hands = 2;
+
+    // Arme choisie pour le type d'arme en main.
+    public (Gear Gear, Piece Piece)? Chosen(ulong main, Outfit outfit) =>
+        Weapon(main) is { } real && outfit.Weapons.TryGetValue(real.Category, out var piece) && piece.Item is { } id && ById.TryGetValue(id, out var gear) && gear.Category == real.Category ? (gear, piece) : null;
+
+    // Vraie arme-gant cachée par une arme normale : ses gants doivent disparaître aussi.
+    public bool HidesGloves(ulong main, Outfit outfit) => Weapon(main) is { IsGloves: true } && Chosen(main, outfit) is { Gear.IsGloves: false };
+
     private bool Wearable(int slot, Gear gear, int race, int sex) => worn.GetValueOrDefault((Shelf(slot), gear.Main & EquipMask))?.Any(g => Allows(g, race, sex)) ?? true;
 
     // Seules les tenues de départ ont un équivalent connu du jeu pour chaque race et chaque genre.
@@ -164,7 +186,7 @@ public sealed class ItemBook
 
         var model = real & WeaponMask;
         Gear? shown = null;
-        if (piece.Item is { } id && ById.TryGetValue(id, out shown) && shown.Category == kind.Category) model = (own != null ? shown.Main : shown.Sub) & WeaponMask;
+        if (piece.Item is { } id && ById.TryGetValue(id, out shown) && shown.Category == kind.Category) model = (own != null ? shown.Main : shown.OffHand) & WeaponMask;
         else shown = null;
         if (model == 0) return 0;
         var dye1 = piece.Dye1 ?? (byte)(real >> 48);

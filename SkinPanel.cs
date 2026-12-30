@@ -49,13 +49,14 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var gap = MathF.Round(8 * scale);
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
-        var blocked = disguise.Blocked();
         // Un skin mis depuis la fenêtre n'est pas forcément celui du panneau.
         var current = disguise.Wanted != null && ReferenceEquals(disguise.Wanted, given) ? worn : null;
 
         for (var i = 0; i <= config.Skins.Count; i++)
         {
             var skin = i == 0 ? null : config.Skins[i - 1];
+            if (skin != null && !Look.Check(skin.Look)) continue;
+            var blocked = disguise.Blocked(skin == null ? null : new Look(skin.Look));
             var at = start + new Vector2(i % Columns * (cell.X + gap), i / Columns * (cell.Y + gap));
             ImGui.SetCursorScreenPos(at);
             var pressed = ImGui.InvisibleButton("##skin" + i, cell);
