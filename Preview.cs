@@ -21,18 +21,6 @@ public readonly record struct Focus(string? Bone, float Scale = 1, float Up = 0)
     public static readonly Focus Face = new("j_kao", 4.5f, 0.06f);
     public static readonly Focus Eyes = new("j_kao", 6, 0.06f);
     public static readonly Focus Hair = new("j_kao", 3, 0.04f);
-
-    // Corps entier, un peu plus près, avec la place pour l'arme en main.
-    public static readonly Focus Weapon = new("j_sebo_b", 1.2f, -0.15f);
-
-    // Par emplacement de vêtement, dans l'ordre du jeu.
-    private static readonly Focus[] Slots =
-    {
-        Hair, new("j_sebo_b", 1.8f), new("j_te_r", 3.2f), new("j_asi_b_r", 1.8f), new("j_asi_d_r", 3.2f),
-        new("j_kao", 5, 0.05f), new("j_kubi", 4.5f), new("j_te_r", 4), new("j_te_r", 5), new("j_te_l", 5),
-    };
-
-    public static Focus Slot(int slot) => Slots[slot];
 }
 
 public sealed unsafe class Preview : IDisposable

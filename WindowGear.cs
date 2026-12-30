@@ -32,10 +32,7 @@ public sealed partial class Window
             var piece = outfit.Gear.GetValueOrDefault(slot);
             var worn = book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value);
             if (Tile(slot, GearOrder.Length, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot], out var removed))
-            {
                 gearSlot = slot;
-                preview.Look(Focus.Slot(slot));
-            }
 
             if (removed) { outfit.Gear.Remove(slot); Keep(); }
         }

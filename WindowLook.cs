@@ -316,11 +316,12 @@ public sealed partial class Window
 
     private void DrawPreview()
     {
-        // Page ouverte : la vue va sur ce qu'on y règle.
+        // Page ouverte : la vue va sur ce qu'on y règle. Vêtements et armes : vue d'ensemble, gardée telle quelle en passant de l'un à l'autre.
         if (page != framed)
         {
+            var stay = framed is GearPage or WeaponPage && page is GearPage or WeaponPage;
             framed = page;
-            preview.Look(page switch { 1 or 4 => Focus.Face, 2 => Focus.Eyes, 3 => Focus.Hair, GearPage => Focus.Slot(gearSlot), WeaponPage => Focus.Weapon, _ => Focus.Body });
+            if (!stay) preview.Look(page switch { 1 or 4 => Focus.Face, 2 => Focus.Eyes, 3 => Focus.Hair, _ => Focus.Body });
         }
 
         // Objet survolé dans une liste : montré sans être choisi.
