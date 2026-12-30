@@ -284,7 +284,7 @@ public sealed partial class Window
         look[9] = look[B.EyeColor] = Closest(book.EyeColors, 100, 70, 45);
         book.Fix(look);
         draft = look;
-        config.DraftOutfit = new Outfit { Gear = GearOrder.Append(ItemBook.Trinkets).ToDictionary(slot => slot, _ => new Piece { Item = 0 }) };
+        config.DraftOutfit = new Outfit { Gear = GearOrder.Append(ItemBook.Face).ToDictionary(slot => slot, _ => new Piece { Item = 0 }) };
         config.DraftVoice = 0;
         Keep();
         bare = Draft();

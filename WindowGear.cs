@@ -11,7 +11,7 @@ public sealed partial class Window
 {
     private const int TileColumns = 5; // deux rangées de cinq : de grandes images
     private static readonly int[] GearOrder = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
-    private const int GearColumns = 6; // avec l'accessoire de mode : deux rangées
+    private const int GearColumns = 6; // avec l'accessoire de visage : deux rangées
     private string search = string.Empty, dyeSearch = string.Empty, skinName = string.Empty;
     private List<Gear>? found; // contenu de la grille
     private int era; // extension montrée : 0 toutes, puis dans l'ordre de sortie
@@ -47,19 +47,19 @@ public sealed partial class Window
             else if (rightTile && Shown(book, piece, worn) is { } whole) WearAll(book, whole);
         }
 
-        const int trinkets = ItemBook.Trinkets;
-        var trinket = outfit.Gear.GetValueOrDefault(trinkets);
-        var carried = book.ById.GetValueOrDefault(ItemBook.TrinketId(disguise.OwnTrinket));
-        if (Tile(trinkets, GearColumns, width, Shown(book, trinket, carried), trinket != null, gearSlot == trinkets, ItemBook.SlotNames[trinkets], true, out var dropped)) gearSlot = trinkets;
+        const int face = ItemBook.Face;
+        var facePiece = outfit.Gear.GetValueOrDefault(face);
+        var carried = book.ById.GetValueOrDefault(ItemBook.FaceId(disguise.OwnFace));
+        if (Tile(face, GearColumns, width, Shown(book, facePiece, carried), facePiece != null, gearSlot == face, ItemBook.SlotNames[face], true, out var dropped)) gearSlot = face;
         if (dropped)
         {
-            if (trinket != null) outfit.Gear.Remove(trinkets);
-            else outfit.Gear[trinkets] = new Piece { Item = 0 };
+            if (facePiece != null) outfit.Gear.Remove(face);
+            else outfit.Gear[face] = new Piece { Item = 0 };
             Keep();
         }
 
         var place = gearSlot;
-        var own = place == trinkets ? carried : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
+        var own = place == face ? carried : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
         Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed), () => DyeAll(book, place));
 
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
@@ -73,7 +73,7 @@ public sealed partial class Window
                 else outfit.Gear.Remove(slot); // objet inconnu : la vraie pièce telle quelle
             }
 
-            outfit.Gear[trinkets] = new Piece { Item = ItemBook.TrinketId(disguise.OwnTrinket) };
+            outfit.Gear[face] = new Piece { Item = ItemBook.FaceId(disguise.OwnFace) };
             (outfit.HatHidden, outfit.VisorUp) = (player->DrawData.IsHatHidden, player->DrawData.IsVisorToggled);
 
             Keep();
@@ -88,7 +88,6 @@ public sealed partial class Window
             if (refused != null) Ui.Note($"{refused.Name} : impossible pour cette race ou ce genre. {(instead != null ? $"Remplacé par {instead.Name}." : "Pièce retirée, choisis-en une autre.")}", Warm);
         }
 
-        if (place == trinkets) Ui.Note("Se voit en jeu après « Appliquer », pas dans l'aperçu. Il prend la place de ta mascotte sur ton écran.");
         if (place == ItemBook.Hands && book.Chosen(main, outfit) is { Gear.IsGloves: true } fists) Ui.Note($"Cachés par ton arme : {fists.Gear.Name}.");
         Ui.EndCard();
 
@@ -163,6 +162,7 @@ public sealed partial class Window
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(open || ImGui.IsItemHovered() ? 0.28f : 0.12f)), 5 * scale);
         if (gear != null) { Picture(draw, gear.Icon, at, side); Drops(draw, gear, at, side); }
+        else if (strip && index == ItemBook.Face) { if (Plugin.Flower("lunettes") is { } empty) draw.AddImage(empty, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, 0x99FFFFFF); }
         else if (strip) Picture(draw, ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
         if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
@@ -349,7 +349,7 @@ public sealed partial class Window
         ImGui.SameLine();
         ImGui.Checkbox("Favoris", ref favorites);
 
-        var sorted = id != "piece" + ItemBook.Trinkets; // un accessoire n'a pas d'extension connue
+        var sorted = id != "piece" + ItemBook.Face; // un accessoire n'a pas d'extension connue
         if (sorted)
         {
             string[] eras = { "Tout", "Mog", "ARR", "HW", "SB", "ShB", "EW", "DT" };
@@ -519,7 +519,7 @@ public sealed partial class Window
         ImGui.SameLine();
         Save("Modèle", Part.Look, "Seulement l'apparence du personnage : race, visage, coiffure, maquillage et voix.");
         ImGui.SameLine();
-        Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de mode.");
+        Save("Tenue", Part.Outfit, "Seulement les vêtements, les armes et l'accessoire de visage.");
         Ui.EndCard();
         DrawSaved((Part)list);
 

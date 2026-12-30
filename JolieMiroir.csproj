@@ -11,6 +11,7 @@
     <EmbeddedResource Include="images\etoile.png" />
     <EmbeddedResource Include="images\fond.jpg" />
     <EmbeddedResource Include="images\eclats.png" />
+    <EmbeddedResource Include="images\lunettes.png" />
     <EmbeddedResource Include="Polices\*.ttf" />
     <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />

@@ -36,10 +36,12 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
+        var upgraded = false;
         if (PluginInterface.GetPluginConfig() is Config saved)
         {
             config = saved;
-            if (config.Upgrade()) PluginInterface.SavePluginConfig(config);
+            upgraded = config.Upgrade();
+            if (upgraded) PluginInterface.SavePluginConfig(config);
         }
         else
         {
@@ -49,6 +51,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         disguise = new Disguise(Items);
+        if (upgraded) Framework.RunOnFrameworkThread(Disguise.PutAway);
         preview = new Preview(Items);
         mixes = new Mixes(config);
         Framework.Update += Mix;

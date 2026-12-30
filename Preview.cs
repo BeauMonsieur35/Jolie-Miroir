@@ -286,6 +286,7 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
+                if (ItemBook.FaceOf(skin.Outfit) is { } face) data.GlassesIds[0] = face;
                 data.HeadgearHidden = !hatTried && (skin.Outfit.HatHidden ?? data.HeadgearHidden);
                 data.VisorClosed = skin.Outfit.VisorUp ?? data.VisorClosed;
                 if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
@@ -356,6 +357,7 @@ public sealed unsafe class Preview : IDisposable
         other.CustomizeData = b;
         other.HeadgearHidden = data.HeadgearHidden;
         other.VisorClosed = data.VisorClosed;
+        other.GlassesIds[0] = data.GlassesIds[0];
         for (var i = 0; i < 10; i++) other.EquipmentModelIds[i] = data.EquipmentModelIds[i];
         for (var i = 0; i < 2; i++) other.WeaponModelIds[i] = data.WeaponModelIds[i];
         return Same(data, other);
@@ -402,6 +404,8 @@ public sealed unsafe class Preview : IDisposable
             var model = data.EquipmentModelIds[i];
             if (model.Value != shown.EquipmentModelIds[i].Value || weapons && i == ItemBook.Hands || hat && i == 0) body->DrawData.LoadEquipment((DrawDataContainer.EquipmentSlot)i, &model, true);
         }
+
+        if (data.GlassesIds[0] != shown.GlassesIds[0]) body->DrawData.SetGlasses(0, data.GlassesIds[0]);
 
         view->SetModelData(&data);
         shown = data;

@@ -55,15 +55,15 @@ public sealed record Ensemble(string Name, IReadOnlyDictionary<int, uint> Pieces
 // Objets du jeu qui se portent, et règles pour les afficher.
 public sealed class ItemBook
 {
-    public static readonly string[] SlotNames = { "Tête", "Torse", "Mains", "Jambes", "Pieds", "Oreilles", "Cou", "Poignets", "Anneau droit", "Anneau gauche", "Accessoire de mode" };
+    public static readonly string[] SlotNames = { "Tête", "Torse", "Mains", "Jambes", "Pieds", "Oreilles", "Cou", "Poignets", "Anneau droit", "Anneau gauche", "Accessoire de visage" };
 
-    // Accessoires de mode (ombrelles, ailes, sacs) : rangés comme une pièce de plus, avec un numéro qui ne peut pas être celui d'un objet.
-    public const int Trinkets = 10;
-    public const uint TrinketIds = 0x40000000;
-    public static uint TrinketId(ushort number) => number == 0 ? 0 : TrinketIds + number;
+    // Accessoires de visage (lunettes, monocles, cache-œil) : rangés comme une pièce de plus, avec un numéro qui ne peut pas être celui d'un objet.
+    public const int Face = 10;
+    public const uint FaceIds = 0x50000000;
+    public static uint FaceId(ushort number) => number == 0 ? 0 : FaceIds + number;
 
-    // Numéro d'accessoire voulu par une tenue. null : celui du vrai personnage, 0 : aucun.
-    public static ushort? Trinket(Outfit? outfit) => outfit?.Gear.GetValueOrDefault(Trinkets)?.Item is { } id ? id > TrinketIds ? (ushort)(id - TrinketIds) : (ushort)0 : null;
+    // Numéro voulu par une tenue. null : celui du vrai personnage, 0 : aucun.
+    public static ushort? FaceOf(Outfit? outfit) => outfit?.Gear.GetValueOrDefault(Face)?.Item is { } id ? id > FaceIds ? (ushort)(id - FaceIds) : (ushort)0 : null;
     private const ulong EquipMask = 0xFFFFFF, WeaponMask = 0xFFFFFFFFFFFF;
 
     public readonly Dictionary<uint, Gear> ById = new();
@@ -79,8 +79,8 @@ public sealed class ItemBook
     private readonly Dictionary<(int Race, int Sex, int Kind), uint> starters = new();
 
     private readonly Dictionary<uint, List<Ensemble>> ensembles = new();
-    // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements.
-    public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561, 8001 };
+    // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements. Les lunettes n'en ont pas : images/lunettes.png.
+    public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561 };
     public static readonly string[] Eras = { "Mog Station", "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
 
     // Premier numéro d'objet de chaque extension, relevé dans les données du jeu.
@@ -142,11 +142,14 @@ public sealed class ItemBook
             }
         }
 
-        foreach (var trinket in excel.GetSheet<Ornament>().Where(o => o.Model != 0 && o.Singular.ByteLength > 0).OrderBy(o => o.Order))
+        // « ● » : essais des développeurs, sans nom français.
+        foreach (var face in excel.GetSheet<Glasses>())
         {
-            var gear = new Gear(TrinketIds + trinket.RowId, trinket.Singular.ExtractText(), trinket.Icon, Trinkets, 0, false, 0, 0, 1, 0, 0, 0, 0, 0, 0); // règle 1 : pour tout le monde
+            var name = face.Name.ExtractText();
+            if (face.Model == 0 || face.Icon == 0 || name.Length == 0 || name.StartsWith('●')) continue;
+            var gear = new Gear(FaceIds + face.RowId, name, (uint)face.Icon, Face, 0, false, (ulong)face.Model, 0, 1, 0, 0, 0, 0, 0, 0); // règle 1 : pour tout le monde
             ById[gear.Id] = gear;
-            Add(BySlot, Trinkets, gear);
+            Add(BySlot, Face, gear);
         }
 
         // Tenues complètes connues du jeu.
@@ -178,7 +181,7 @@ public sealed class ItemBook
     // Les tenues complètes d'une pièce : celles du jeu ; sinon celle que forment les pièces voisines, si elles vont vraiment ensemble.
     public IReadOnlyList<Ensemble> Ensembles(Gear gear)
     {
-        if (gear.Slot is < 0 or Trinkets) return [];
+        if (gear.Slot is < 0 or Face) return [];
         if (!ensembles.TryGetValue(gear.Id, out var list)) ensembles[gear.Id] = list = Around(gear) is { } guess ? [guess] : [];
         return list;
     }

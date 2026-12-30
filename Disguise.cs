@@ -49,7 +49,7 @@ public sealed unsafe class Disguise : IDisposable
             Show();
             KeepVoice(0);
             KeepVisor(null);
-            KeepTrinket(null);
+            KeepFace(null);
             dress?.Dispose();
             arm.Dispose();
             update.Dispose();
@@ -214,37 +214,48 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
-    // Accessoire de mode : le vrai, et celui qu'on a mis (null : on n'y a pas touché).
-    private ushort trueTrinket;
-    private ushort? trinketSet;
-    private DateTime trinketAt;
-
-    public ushort OwnTrinket => trinketSet != null ? trueTrinket : Trinket(Control.GetLocalPlayer());
-
-    // Celui qui est montré ; sinon celui que le jeu a rangé un moment (monture…) et ressortira lui-même.
-    private static ushort Trinket(BattleChara* player) => player == null ? (ushort)0 : player->OrnamentData.OrnamentId is var on and not 0 ? on : *(ushort*)((byte*)&player->OrnamentData + 0x20);
-
-    private void KeepTrinket(ushort? wanted)
+    // Les versions 0.1.9 et 0.1.10 montraient ombrelles et ailes ; une seule fois, on range celle qui serait restée, avec son bouton à l'écran.
+    public static void PutAway()
     {
-        if (wanted == null && trinketSet == null || hidden != 0) return;
         var player = Control.GetLocalPlayer();
-        if (player == null || player->DrawObject == null) return;
-        var now = Trinket(player);
-        // Le jeu en a mis un autre : c'est le vrai.
-        if (trinketSet == null || now != 0 && now != trinketSet) trueTrinket = now;
-        else if (now == 0 && trinketSet > 0) trueTrinket = 0; // rangé pour de bon par le jeu
-        var target = wanted ?? trueTrinket;
-        if (now == target) { trinketSet = wanted; return; }
+        if (player == null || player->OrnamentData.OrnamentId == 0) return;
+        Plugin.Log.Information($"Accessoire de mode {player->OrnamentData.OrnamentId} rangé");
+        player->OrnamentData.SetupOrnament(0, 1);
+    }
 
-        // Rangé par le jeu : remis au plus toutes les deux secondes, et jamais pendant une action qui prend les mains.
-        var changed = trinketSet != wanted;
-        if (!changed && (DateTime.UtcNow - trinketAt).TotalSeconds < 2) return;
-        var c = Plugin.Condition;
-        if (target != 0 && (player->IsWeaponDrawn || c.Any(ConditionFlag.InCombat, ConditionFlag.Mounted, ConditionFlag.Mounting, ConditionFlag.Casting, ConditionFlag.Crafting, ConditionFlag.Gathering, ConditionFlag.Fishing, ConditionFlag.Swimming, ConditionFlag.Diving, ConditionFlag.Unconscious, ConditionFlag.BetweenAreas, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.Performing))) return;
-        trinketAt = DateTime.UtcNow;
-        trinketSet = wanted;
-        // 1 : comme à l'arrivée dans une zone. Le jeu ne prévient pas le serveur.
-        player->OrnamentData.SetupOrnament((short)target, 1);
+    // Accessoire de visage : seul le dessin change, le vrai numéro reste dans les données du personnage.
+    public ushort OwnFace => Control.GetLocalPlayer() is var player && player != null ? player->DrawData.GlassesIds[0] : (ushort)0;
+    private bool faceSet; // celui du skin est affiché
+    private (nint Body, ulong Model) faceTried;
+    private int faceTries;
+    private DateTime faceAt;
+
+    // Modèle d'un numéro ; null : rien de demandé, ou numéro inconnu.
+    private ulong? FaceModel(ushort? number) => number switch
+    {
+        null => null,
+        0 => 0,
+        _ => items()?.ById.GetValueOrDefault(ItemBook.FaceId(number.Value))?.Main,
+    };
+
+    private void KeepFace(ushort? wanted)
+    {
+        if (wanted == null && !faceSet || hidden != 0) return;
+        var player = Control.GetLocalPlayer();
+        if (player == null || player->DrawObject == null || ((CharacterBase*)player->DrawObject)->GetModelType() != CharacterBase.ModelType.Human) return;
+        if (FaceModel(wanted ?? OwnFace) is not { } value) return;
+        var human = (Human*)player->DrawObject;
+        faceSet = wanted != null;
+        if ((human->GlassesModels[0].Value & 0xFFFFFF) == value) { faceTries = 0; return; }
+
+        // Le jeu en cache parfois sous un casque : cinq essais au plus, sans insister à chaque image.
+        var now = ((nint)human, value);
+        if (faceTried != now) (faceTried, faceTries, faceAt) = (now, 0, default);
+        if (faceTries >= 5 || (DateTime.UtcNow - faceAt).TotalMilliseconds < 400) return;
+        faceTries++;
+        faceAt = DateTime.UtcNow;
+        var model = new EquipmentModelId { Value = value };
+        human->SetGlassesSlotModel(0, &model);
     }
 
     private bool visorSet; // la visière affichée est celle du skin
@@ -281,7 +292,7 @@ public sealed unsafe class Disguise : IDisposable
     {
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
-        KeepTrinket(ItemBook.Trinket(Wanted?.Outfit));
+        KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
 
@@ -402,9 +413,12 @@ public sealed unsafe class Disguise : IDisposable
         var before = stackalloc ulong[Slots];
         Dress(equipment, before, skin);
         *(CustomizeData*)data = skin.Look.Data;
+        var face = data->Glasses[0];
+        if (FaceModel(ItemBook.FaceOf(skin.Outfit)) is { } other) data->Glasses[0].Value = other;
         try { return update.Original(human, data, skipEquipment); }
         finally
         {
+            data->Glasses[0] = face;
             *(CustomizeData*)data = real;
             Undress(equipment, before);
         }
