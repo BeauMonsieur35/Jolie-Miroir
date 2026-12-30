@@ -88,8 +88,8 @@ internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDis
         return true;
     }
 
-    // Une autre fenêtre du jeu est devant : le texte ne passe pas par-dessus.
-    private static bool Covered(AtkUnitBase* sheet, Vector2 min, Vector2 max)
+    // Une autre fenêtre du jeu est devant : ce qu'on dessine ne passe pas par-dessus.
+    internal static bool Covered(AtkUnitBase* sheet, Vector2 min, Vector2 max)
     {
         var manager = RaptureAtkUnitManager.Instance();
         if (manager == null) return false;
@@ -99,7 +99,7 @@ internal sealed unsafe class SheetLabel(Config config, Disguise disguise) : IDis
             var other = units.Entries[i].Value;
             if (other == null || other == sheet || other->RootNode == null || other->WindowNode == null || !other->IsVisible || !other->WindowNode->IsVisible()) continue;
             // Les onglets de la fenêtre (CharacterStatus, CharacterClass…) sont des éléments à part, posés dessus.
-            if (other->HostId == sheet->Id || other->ParentId == sheet->Id || other->NameString.StartsWith("Character") || other->DrawOrderIndex <= sheet->DrawOrderIndex) continue;
+            if (other->HostId == sheet->Id || other->ParentId == sheet->Id || (sheet->NameString == "Character" && other->NameString.StartsWith("Character")) || other->DrawOrderIndex <= sheet->DrawOrderIndex) continue;
             var from = new Vector2(other->X, other->Y);
             var to = from + new Vector2(other->RootNode->Width, other->RootNode->Height) * other->Scale;
             if (min.X < to.X && max.X > from.X && min.Y < to.Y && max.Y > from.Y) return true;

@@ -34,6 +34,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Window window;
     private readonly SkinPanel panel;
     private readonly SheetLabel label;
+    private readonly TimerIcon timer;
     private readonly Sparkle sparkle;
     private readonly Auto auto;
     private readonly Keep keep;
@@ -91,6 +92,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += auto.Tick;
         panel = new SkinPanel(config, disguise, window);
         label = new SheetLabel(config, disguise);
+        timer = new TimerIcon(config, disguise);
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
             if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();
@@ -119,6 +121,7 @@ public sealed class Plugin : IDalamudPlugin
         window.Dispose();
         panel.Dispose();
         label.Dispose();
+        timer.Dispose();
         warmup.Dispose();
         foreach (var picture in pictures) picture.ContinueWith(p => { if (p.IsCompletedSuccessfully) p.Result.Dispose(); else _ = p.Exception; });
     }
@@ -143,6 +146,7 @@ public sealed class Plugin : IDalamudPlugin
         if (opened) window.IsOpen = !window.IsOpen;
         if (skins) panel.Toggle();
         label.Draw();
+        timer.Draw();
         window.Draw();
         panel.Draw();
         Escape.Draw();
