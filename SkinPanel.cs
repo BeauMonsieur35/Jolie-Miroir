@@ -42,7 +42,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.EndGroup();
             var right = ImGui.GetItemRectMax().X;
             var below = ImGui.GetCursorScreenPos();
-            if (config.ShowSurpriseButton) DrawSurprise(right);
+            if (config.ShowSurpriseButton)
+            {
+                ImGui.SetCursorScreenPos(below + new Vector2(0, 6 * ImGuiHelpers.GlobalScale)); // à la hauteur du cadre
+                DrawSurprise(right);
+            }
+
             ImGui.SetCursorScreenPos(below);
             DrawCopy(right);
         }
@@ -80,16 +85,20 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private void DrawCopy(float right)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var room = right - ImGui.GetCursorScreenPos().X - (config.ShowSurpriseButton ? 54 * scale : 0); // place du dé
+        // Un cadre à part, sous les cases ; le dé reste en dehors, à droite.
+        var corner = ImGui.GetCursorScreenPos() + new Vector2(0, 6 * scale);
+        var edge = right - (config.ShowSurpriseButton ? 56 * scale : 0);
+        var pad = new Vector2(10, 8) * scale;
+        ImGui.SetCursorScreenPos(corner + pad);
         var target = Plugin.Targets.Target;
         var refusal = target is null or Dalamud.Game.ClientState.Objects.Types.ICharacter ? Window.Uncopiable(target?.Address ?? 0) : "Seuls les joueurs et les PNJ peuvent être copiés.";
         var name = target?.Name.TextValue ?? string.Empty;
 
         ImGui.BeginGroup();
+        ImGui.TextColored(Ui.Gold, "Copier la cible");
         var at = ImGui.GetCursorScreenPos();
-        ImGui.PushClipRect(at, at + new Vector2(room, ImGui.GetTextLineHeightWithSpacing()), true);
-        ImGui.TextColored(Ui.Muted, refusal == null ? "Copier" : "Copier la cible");
-        if (refusal == null) { ImGui.SameLine(); ImGui.TextColored(Ui.Gold, name); }
+        ImGui.PushClipRect(at, new Vector2(edge - pad.X, at.Y + ImGui.GetTextLineHeightWithSpacing()), true);
+        ImGui.TextColored(refusal == null ? Ui.Cream : Ui.Muted, refusal == null ? name : target == null ? "Aucune cible" : "Cible impossible à copier");
         ImGui.PopClipRect();
 
         var reason = refusal ?? (window.Book == null ? "Liste des objets en préparation…" : disguise.Blocked(disguise.Wanted?.Look));
@@ -127,8 +136,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
         else if (ImGui.IsItemHovered()) ImGui.SetTooltip("Durée de la prochaine copie. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
 
+        DrawCopied(edge - pad.X);
         ImGui.EndGroup();
-        DrawCopied(right);
+        var end = new Vector2(edge, ImGui.GetItemRectMax().Y + pad.Y);
+        ImGui.GetWindowDrawList().AddRect(corner, end, ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+        ImGui.SetCursorScreenPos(corner);
+        ImGui.Dummy(end - corner);
 
         static string Span(int minutes) => minutes == 0 ? "Sans limite" : $"{minutes} min";
     }
@@ -177,7 +190,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         // Une autre apparence a été mise depuis : plus rien à enregistrer.
         if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
         if (last.Note.Length > 0) Wrapped(last.Note);
-        if (!Ui.GoldButton($"Enregistrer « {last.Look.Name} »")) return;
+        var called = last.Look.Name;
+        if (!Ui.GoldButton($"Enregistrer « {(called.Length > 16 ? called[..15].Trim() + "…" : called)} »###enregistrercopie")) return;
         var kept = window.Store(last.Look, last.Part);
         clicked[last.Part] = kept;
         if (last.Part == Part.Both)
