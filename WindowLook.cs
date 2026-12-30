@@ -212,7 +212,7 @@ public sealed partial class Window
         if ((draft![7] & 0x80) != 0) Colour("Couleur des mèches", book.Highlights, 11);
         Ui.EndCard();
         Ui.Card(Name(c, B.Hair, "Coupe de cheveux"), "Toutes les coiffures du jeu, même celles que tu n'as pas débloquées.");
-        Icons(string.Empty, c.HairFor(draft[B.Face]).ToArray(), draft[B.Hair], v => Set(B.Hair, v), 5); // de grandes images : les coiffures se ressemblent
+        Icons(string.Empty, c.HairFor(draft[B.Face]).ToArray(), draft[B.Hair], v => Set(B.Hair, v), 3); // de grandes images : 3 par 3, le reste en défilant
         Ui.EndCard();
     }
 
@@ -388,6 +388,15 @@ public sealed partial class Window
         var gap = MathF.Round(4 * scale);
         var width = Ui.Right - at.X;
         var side = MathF.Floor((width - gap * (columns - 1)) / columns);
+        var start = at;
+        if (columns == 3)
+        {
+            // Trois rangées entières à l'écran, même dans une fenêtre large et basse ; la grille est alors centrée.
+            var top = at.Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY();
+            side = MathF.Max(64 * scale, MathF.Min(side, MathF.Floor((ImGui.GetWindowSize().Y - top - 8 * scale) / 3 - gap)));
+            at.X += MathF.Max(0, MathF.Floor((width - 3 * side - 2 * gap) / 2));
+        }
+
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushID("grille" + id);
         for (var i = 0; i < picks.Length; i++)
@@ -412,7 +421,7 @@ public sealed partial class Window
 
         ImGui.PopID();
         var rows = (picks.Length + columns - 1) / columns;
-        ImGui.SetCursorScreenPos(at);
+        ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width, rows * (side + gap)));
     }
 
