@@ -5,7 +5,7 @@ namespace JolieMiroir;
 [Serializable]
 public sealed class Config : IPluginConfiguration
 {
-    public const int Latest = 8;
+    public const int Latest = 9;
     public int Version { get; set; } = 1;
 
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
@@ -18,6 +18,13 @@ public sealed class Config : IPluginConfiguration
         if (Version < 4) LinkOld();
         if (Version < 6) SurpriseMix |= Blend.Arm; // version 6 : l'arme se mélange aussi. Versions 5 et 7 : seulement des photos à refaire (voir Plugin)
         if (Version < 8) SortNpcs();
+        // Version 9 : l'effet « Étoiles » (le cinquième) n'existe plus ; les paillettes le remplacent.
+        if (Version < 9)
+        {
+            foreach (var change in Effects.Where(e => e.Value == "itm_star_g0f").Select(e => e.Key).ToList()) Effects[change] = "itm_kira_01f";
+            if (SparkleKind >= 4) SparkleKind--;
+        }
+
         Version = Latest;
         return true;
     }

@@ -18,7 +18,7 @@ public sealed unsafe class Sparkle
     public static readonly (string Name, string File)[] All =
     {
         ("Transformation de Mog", "mog_transform0f"), ("Changement de classe", "classchng_sp1t"), ("Passage de niveau", "levelup1f"),
-        ("Paillettes", "itm_kira_01f"), ("Étoiles", "itm_star_g0f"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
+        ("Paillettes", "itm_kira_01f"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
         ("Explosion colorée", Burst.File), // dessinée par nous
     };
 
