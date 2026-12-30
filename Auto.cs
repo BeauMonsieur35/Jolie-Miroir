@@ -19,8 +19,35 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
     private (uint Territory, Moment Moment) place;
     private Dictionary<uint, uint>? jobs; // classe de base → son job
 
+    public bool Hold { get; set; } // le skin de la dernière connexion n'est pas encore remis
+
+    // Skin prévu pour le lieu, la nuit ou le job du moment ; faux : rien de choisi.
+    public bool Current(out Skin? skin)
+    {
+        skin = null;
+        var player = Control.GetLocalPlayer();
+        if (!config.AutoSkins || player == null || player->ClassJob == 0) return false;
+        var moment = Now();
+        var choice = moment != Moment.None ? config.MomentSkins[moment] : JobChoice(player->ClassJob);
+        if (choice.Length == 0) return false;
+        skin = Made(choice);
+        return true;
+    }
+
+    // À la connexion : reprend comme si on n'était pas parti. worn : ce qui était mis à la main, à retrouver en quittant le lieu.
+    public void Resume(Skin? worn)
+    {
+        (last, pending) = (null, null);
+        var player = Control.GetLocalPlayer();
+        if (!Current(out var skin) || player == null) return;
+        var moment = Now();
+        last = (player->ClassJob, moment, moment != Moment.None ? config.MomentSkins[moment] : JobChoice(player->ClassJob));
+        (before, put) = (worn, skin);
+    }
+
     public void Tick(IFramework framework)
     {
+        if (Hold) return;
         // La roulette passe avant : dans une instance, le reste attend la sortie.
         if (Roulette()) { (last, pending) = (null, null); return; }
         if (!config.AutoSkins || !Plugin.ClientState.IsLoggedIn) { (last, pending) = (null, null); return; }
@@ -50,7 +77,7 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         if (c[ConditionFlag.InCombat] || disguise.Blocked(next.Skin?.Look) != null) return; // dès que possible
         pending = null;
         var worn = disguise.Wanted;
-        disguise.Set(next.Skin);
+        disguise.Set(next.Skin, auto: true);
         put = disguise.Wanted;
         window.FollowAuto(worn, next.Skin);
     }

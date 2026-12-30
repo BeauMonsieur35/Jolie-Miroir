@@ -31,6 +31,8 @@ public sealed unsafe partial class Disguise : IDisposable
     public Skin? Wanted { get; private set; }
     public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
     public Action<Change>? Changing { get; set; } // le changement commence
+    public Action<Skin?>? Chosen { get; set; } // changement accepté, sauf ceux faits tout seuls
+    private bool silent; // remis à la connexion : ni effet ni annonce
     public string Status { get; private set; } = "Vraie apparence.";
 
     public Disguise(Func<ItemBook?> items)
@@ -120,7 +122,8 @@ public sealed unsafe partial class Disguise : IDisposable
 
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
     // change : ce qu'on a demandé de changer, pour l'effet ; null : ce qui est différent de ce qui est porté.
-    public void Set(Skin? skin, Change? change = null)
+    // auto : décidé par le plugin, à ne pas retenir. quiet : remis à la connexion, sans effet non plus.
+    public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false)
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
@@ -128,7 +131,9 @@ public sealed unsafe partial class Disguise : IDisposable
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
         sheetOld = true;
         WatchSheet();
-        Changing?.Invoke(kind);
+        silent = quiet;
+        if (!auto && !quiet) Chosen?.Invoke(skin);
+        if (!quiet) Changing?.Invoke(kind);
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
@@ -156,6 +161,17 @@ public sealed unsafe partial class Disguise : IDisposable
         if (byPenumbra) return;
         // Caché puis montré : le jeu détruit le dessin et le refait, en repassant par OnCreate.
         player->RenderFlags |= VisibilityFlags.Model;
+    }
+
+    // Connexion, avant le premier dessin : OnCreate s'en sert directement.
+    public void Recall(Skin skin) => (Wanted, sheetOld) = (skin, true);
+
+    // Déconnexion : plus rien à remettre, le jeu a jeté le personnage.
+    public void Forget()
+    {
+        (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
+        (armsChanged, glovesLater, visorSet, faceSet, voiceSet) = (false, false, false, false, 0);
+        Status = "Vraie apparence.";
     }
 
     // Applique tout sur le personnage déjà dessiné : traits et couleurs, puis chaque pièce, puis les armes.
@@ -338,7 +354,7 @@ public sealed unsafe partial class Disguise : IDisposable
         if (!onSpot && !late && (now - readyAt.Value).TotalMilliseconds < 20) return; // une image ou deux, le temps qu'il soit à l'écran
         changedAt = null;
         Plugin.Log.Information($"Nouvelle apparence prête en {(now - since).TotalMilliseconds:0} ms");
-        Changed?.Invoke(kind);
+        if (!silent) Changed?.Invoke(kind);
     }
 
     private void Tick(IFramework framework)

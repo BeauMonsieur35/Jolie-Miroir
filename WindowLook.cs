@@ -266,7 +266,7 @@ public sealed partial class Window
         byte[] next = value == 0 ? [] : parts.Contains(value) ? parts.Where(p => p != value).ToArray() : mixes.Ready ? [.. parts, value] : [value];
         if (!mixes.Ready && next.Length > 1) next = [value];
         // Les numéros des skins enregistrés et de ce qui est affiché ne sont pas repris.
-        var used = config.Skins.Where(s => Look.Check(s.Look)).Select(s => s.Look[B.Paint]).Append(now).Append(disguise.Wanted?.Look.Bytes[B.Paint] ?? 0).Select(p => (byte)(p & 0x7F));
+        var used = config.Skins.Concat(config.Worn.Values).Where(s => Look.Check(s.Look)).Select(s => s.Look[B.Paint]).Append(now).Append(disguise.Wanted?.Look.Bytes[B.Paint] ?? 0).Select(p => (byte)(p & 0x7F));
         if (mixes.Value(next, used) is { } number) Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | number));
     }
 
