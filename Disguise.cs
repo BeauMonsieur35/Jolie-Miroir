@@ -232,6 +232,8 @@ public sealed unsafe class Disguise : IDisposable
     private void Tick(IFramework framework)
     {
         KeepVoice(Wanted?.Voice ?? 0);
+        try { ArmCopies(); }
+        catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
 
         // L'arme a changé après les gants : on les remet d'accord.
         if (glovesLater && hidden == 0 && dress != null && Control.GetLocalPlayer() is var me && me != null && me->DrawObject != null)
@@ -374,17 +376,68 @@ public sealed unsafe class Disguise : IDisposable
     {
         arm.Original(container, slot, weapon, redraw, a5, skipGameObject, a7, a8);
         var player = Control.GetLocalPlayer();
-        if (Wanted is not { } skin || player == null || container != &player->DrawData || weapon.Value == 0 || items() is not { } book) return;
-        var main = slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
-        if (slot == Slot.MainHand && skin.Outfit.Weapons.Count > 0) glovesLater = true;
+        if (Wanted is not { } skin || player == null || weapon.Value == 0 || items() is not { } book) return;
+        var copy = container != &player->DrawData;
+        if (copy && (slot > Slot.OffHand || !IsCopy(container, player) || weapon.Value != player->DrawData.Weapon(slot).ModelId.Value)) return;
+        var main = copy ? player->DrawData.Weapon(Slot.MainHand).ModelId.Value : slot == Slot.MainHand ? weapon.Value : container->Weapon(Slot.MainHand).ModelId.Value;
+        if (!copy && slot == Slot.MainHand && skin.Outfit.Weapons.Count > 0) glovesLater = true;
         // Troisième place : le jeu y remet parfois l'arme principale (Sage).
         if (slot == Slot.System && weapon.Value != main) return;
         var shown = weapon;
         try { shown.Value = book.Arm(slot == Slot.OffHand ? 1 : 0, weapon.Value, main, skin.Outfit); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme non remplacée"); }
         if (shown.Value == weapon.Value) return;
-        armsChanged = true;
+        if (!copy) armsChanged = true;
         arm.Original(container, slot, shown, 1, a5, 1, a7, a8);
+    }
+
+    // En cinématique et en mode pose, le jeu montre une copie du personnage, rangée à part.
+    private const int CopyStart = 200, CopyEnd = 440;
+    private readonly Dictionary<(nint, Slot), int> tries = new();
+
+    private static bool IsCopy(DrawDataContainer* container, BattleChara* player)
+    {
+        var owner = container->OwnerObject;
+        if (owner == null || owner->ObjectIndex is < CopyStart or >= CopyEnd) return false;
+        return new Span<byte>(&container->CustomizeData, sizeof(CustomizeData)).SequenceEqual(player->DrawData.CustomizeData.Data);
+    }
+
+    // La copie peut recevoir son arme avant son apparence : on vérifie donc aussi ce qu'elle a vraiment en main.
+    private void ArmCopies()
+    {
+        if (Wanted is not { Outfit.Weapons.Count: > 0 } skin || items() is not { } book) { tries.Clear(); return; }
+        var player = Control.GetLocalPlayer();
+        var manager = GameObjectManager.Instance();
+        if (player == null || manager == null) return;
+        var any = false;
+        for (var i = CopyStart; i < CopyEnd; i++)
+        {
+            var thing = manager->Objects.IndexSorted[i].Value;
+            if (thing == null || thing->DrawObject == null || !thing->IsCharacter()) continue;
+            var parts = &((Character*)thing)->DrawData;
+            if (!IsCopy(parts, player)) continue;
+            any = true;
+            var main = player->DrawData.Weapon(Slot.MainHand).ModelId.Value;
+            foreach (var slot in new[] { Slot.MainHand, Slot.OffHand })
+            {
+                var real = player->DrawData.Weapon(slot).ModelId;
+                var held = parts->Weapon(slot).Weapon;
+                // Une autre arme que la mienne : celle de l'histoire, on n'y touche pas.
+                if (held == null || real.Value == 0 || parts->Weapon(slot).ModelId.Value != real.Value) continue;
+                var shown = real;
+                shown.Value = book.Arm(slot == Slot.OffHand ? 1 : 0, real.Value, main, skin.Outfit);
+                var key = ((nint)parts, slot);
+                if (shown.Value == real.Value || shown.Value != 0 && held->ModelSetId == shown.Id && held->SecondaryId == shown.Type && held->Variant == shown.Variant && held->Stain0 == shown.Stain0 && held->Stain1 == shown.Stain1) { tries.Remove(key); continue; }
+                // Trois essais au plus : si le jeu refuse, on n'insiste pas à chaque image.
+                var count = tries.GetValueOrDefault(key);
+                if (count >= 3) continue;
+                tries[key] = count + 1;
+                Plugin.Log.Information($"Arme de la copie {i} remplacée ({slot}, essai {count + 1})");
+                arm.Original(parts, slot, shown, 1, 0, 1, 0, false);
+            }
+        }
+
+        if (!any) tries.Clear();
     }
 
     private static bool IsMine(CustomizeData* customize)
