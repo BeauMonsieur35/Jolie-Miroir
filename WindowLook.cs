@@ -269,13 +269,25 @@ public sealed partial class Window
         if (mixes.Value(next, used) is { } number) Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | number));
     }
 
-    private SavedSkin? beforeReset; // réglages d'avant le dernier Reset
+    private SavedSkin? beforeReset; // réglages d'avant le dernier Reset ou Retirer
     private Skin? bare; // et ce qu'il a donné
+    private bool undressed; // c'était Retirer
+
+    private static Dictionary<int, Piece> NoGear() => GearOrder.Append(ItemBook.Face).ToDictionary(slot => slot, _ => new Piece { Item = 0 });
+
+    // Tous les vêtements, bijoux et lunettes ; le modèle, la voix et les armes restent.
+    private void Undress()
+    {
+        (beforeReset, undressed) = (Saved(string.Empty), true);
+        config.DraftOutfit.Gear = NoGear();
+        Keep();
+        bare = Draft();
+    }
 
     // Modèle de base du clan et du genre : premier choix partout, sans vêtements ni maquillage.
     private void Strip()
     {
-        beforeReset = Saved(string.Empty);
+        (beforeReset, undressed) = (Saved(string.Empty), false);
         var look = new byte[Look.Size];
         (look[1], look[4]) = (draft![1], draft[4]);
         look[B.Height] = look[B.Muscle] = look[B.Bust] = 50;
@@ -284,7 +296,7 @@ public sealed partial class Window
         look[9] = look[B.EyeColor] = Closest(book.EyeColors, 100, 70, 45);
         book.Fix(look);
         draft = look;
-        config.DraftOutfit = new Outfit { Gear = GearOrder.Append(ItemBook.Face).ToDictionary(slot => slot, _ => new Piece { Item = 0 }) };
+        config.DraftOutfit = new Outfit { Gear = NoGear() };
         config.DraftVoice = 0;
         Keep();
         bare = Draft();
@@ -303,13 +315,25 @@ public sealed partial class Window
         Ui.Plain("actions");
         var space = ImGui.GetStyle().ItemSpacing.X;
         var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
-        var reset = MathF.Round((wide - space) * 0.32f);
+        var reset = MathF.Round((wide - space * 2) * 0.27f);
         ImGui.BeginDisabled(blocked != null);
-        if (BigButton("Appliquer", wide - space - reset, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        if (BigButton("Appliquer", wide - (space + reset) * 2, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         ImGui.EndDisabled();
         ImGui.SameLine(0, space);
-        // Juste après un Reset, le même bouton rend ce qu'il a enlevé, jusqu'au prochain changement.
-        var undo = beforeReset != null && ReferenceEquals(skin, bare);
+        // Juste après un Retirer ou un Reset, le même bouton rend ce qu'il a enlevé, jusqu'au prochain changement.
+        var back = beforeReset != null && ReferenceEquals(skin, bare);
+        var redress = back && undressed;
+        ImGui.PushID("retirer");
+        if (BigButton(redress ? "Annuler" : "Retirer", reset, false))
+        {
+            if (redress) { Load(beforeReset!); beforeReset = null; }
+            else Undress();
+        }
+
+        ImGui.PopID();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
+        ImGui.SameLine(0, space);
+        var undo = back && !undressed;
         if (BigButton(undo ? "Annuler" : "Reset", reset, false))
         {
             if (undo) { Load(beforeReset!); beforeReset = null; }
