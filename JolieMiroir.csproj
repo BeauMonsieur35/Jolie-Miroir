@@ -8,6 +8,7 @@
   <ItemGroup>
     <EmbeddedResource Include="images\fleur.png" />
     <EmbeddedResource Include="images\fleur_grand.png" />
+    <EmbeddedResource Include="images\etoile.png" />
     <EmbeddedResource Include="Polices\*.ttf" />
     <None Include="Polices\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />

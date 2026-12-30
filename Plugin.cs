@@ -74,7 +74,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
-        var (opened, skins) = MapButton.Draw(config, window.CurrentFace());
+        var (opened, skins) = MapButton.Draw(config);
         if (opened) window.IsOpen = !window.IsOpen;
         if (skins) panel.Toggle();
         window.Draw();

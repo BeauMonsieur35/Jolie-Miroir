@@ -31,8 +31,8 @@ internal static unsafe class MapButton
         catch (Exception e) { Plugin.Log.Warning(e, "Place des boutons de Jolie-Auras illisible"); }
     }
 
-    // Clics sur les deux boutons : la fenêtre, et le panneau des skins. face : image du second.
-    public static (bool Window, bool Panel) Draw(Config config, uint face)
+    // Clics sur les deux boutons : la fenêtre, et le panneau des skins.
+    public static (bool Window, bool Panel) Draw(Config config)
     {
         if (!config.ShowButton && !config.ShowSkinButton) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
@@ -48,13 +48,11 @@ internal static unsafe class MapButton
             window = MapSquare("##joliemiroirbouton", at, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre",
                 (draw, min, max, tint) => draw.AddImage(flower, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint)).Left;
 
-        if (!config.ShowSkinButton || face == 0) return (window, false);
+        if (!config.ShowSkinButton || Plugin.Flower("etoile") is not { } star) return (window, false);
         var step = config.ShowButton ? size.X + 2 * scale : 0;
         var beside = at + config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
-        panel = MapSquare("##joliemiroirskins", beside, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", (draw, min, max, tint) =>
-        {
-            if (Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(face), out var icon) && icon.GetWrapOrDefault() is { } image) draw.AddImage(image.Handle, min, max, Vector2.Zero, Vector2.One, tint);
-        }).Left;
+        panel = MapSquare("##joliemiroirskins", beside, size, scale, covers, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins",
+            (draw, min, max, tint) => draw.AddImage(star, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint)).Left;
         return (window, panel);
     }
 

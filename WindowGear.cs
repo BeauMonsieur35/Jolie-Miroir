@@ -422,6 +422,4 @@ public sealed partial class Window
         return faces.FirstOrDefault(f => f.Value == look[ChoiceBook.Face], faces.FirstOrDefault()).Icon;
     }
 
-    // Visage montré en ce moment : celui du skin appliqué, sinon le vrai.
-    public uint CurrentFace() => FaceIcon(disguise.Wanted?.Look.Bytes ?? Mine());
 }
