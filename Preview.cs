@@ -57,6 +57,7 @@ public sealed unsafe class Preview : IDisposable
     private Focus focus = Focus.Body;
     private bool follow = true; // faux dès que la vue est réglée à la main, jusqu'au prochain cadrage
     private bool aim;
+    private (float Height, Vector2 Pan)? goal; // cadrage vers lequel la vue glisse
 
     // Arme en main, ou rangée. Un personnage qui vient d'être chargé l'a toujours rangée.
     public bool Drawn { get; set; } = true;
@@ -106,6 +107,7 @@ public sealed unsafe class Preview : IDisposable
     public void ZoomTo(float scale, Vector2 at)
     {
         follow = false;
+        goal = null;
         SetScale(scale, at);
     }
 
@@ -123,6 +125,7 @@ public sealed unsafe class Preview : IDisposable
     public void Move(Vector2 by, float tall)
     {
         follow = false;
+        goal = null;
         Shift(by / tall * height);
     }
 
@@ -152,8 +155,7 @@ public sealed unsafe class Preview : IDisposable
         if (focus.Bone == null)
         {
             aim = false;
-            SetScale(1, Vector2.Zero);
-            Shift(-pan);
+            goal = (Start0, Vector2.Zero);
             return;
         }
 
@@ -172,21 +174,30 @@ public sealed unsafe class Preview : IDisposable
             var ratio = view->ZoomRatio;
             if (ratio <= 0 || !float.IsFinite(place.X + place.Y)) return;
             aim = false;
-            SetScale(focus.Scale, Vector2.Zero);
             // La caméra vise 1,4 de haut ; tout est divisé par le rapport de taille de la race.
-            Shift(new Vector2(-place.X * ratio, 1.4f - place.Y * ratio));
+            goal = (Start0 / focus.Scale, Vector2.Clamp(pan + new Vector2(-place.X * ratio, 1.4f - place.Y * ratio), new Vector2(-1, -1.4f), new Vector2(1, 1.4f)));
             return;
         }
 
         aim = false; // os absent : on garde la vue
     }
 
+    // La vue glisse vers son cadrage au lieu d'y sauter.
+    private void Glide(float seconds)
+    {
+        if (goal is not { } to) return;
+        var close = MathF.Abs(to.Height - height) < 0.004f && Vector2.Distance(to.Pan, pan) < 0.002f;
+        var part = close ? 1 : 1 - MathF.Exp(-seconds * 9);
+        SetScale(Start0 / (height + (to.Height - height) * part), Vector2.Zero);
+        Shift((to.Pan - pan) * part);
+        if (close) goal = null;
+    }
+
     public void ResetView()
     {
         (focus, follow, aim) = (Focus.Body, true, false);
         Turn(-yaw);
-        SetScale(1, Vector2.Zero);
-        Shift(-pan);
+        goal = (Start0, Vector2.Zero);
     }
 
     private bool Shown => view != null && view->State == Ready;
@@ -217,7 +228,7 @@ public sealed unsafe class Preview : IDisposable
                 data.CustomizeData = skin.Look.Data;
                 // Une nuance invisible : sans elle, l'aperçu de sa vraie race passerait pour le vrai personnage et prendrait l'apparence choisie.
                 data.CustomizeData.BustSize = (byte)(data.CustomizeData.BustSize > 0 ? data.CustomizeData.BustSize - 1 : 1);
-                data.WeaponHidden = !armed;
+                data.WeaponHidden = false; // toujours chargée, puis cachée hors de la page Armes : changer de page ne recharge rien
                 if (items() is { } book)
                 {
                     var worn = player->DrawData.EquipmentModelIds;
@@ -251,15 +262,30 @@ public sealed unsafe class Preview : IDisposable
             else if (Loaded)
             {
                 // Le jeu refuse parfois (arme pas encore chargée, demande trop récente) : redemandé tant que ce n'est pas fait.
-                if (armed && view->GetCharacter() is var body && body != null && body->IsWeaponDrawn != Drawn) view->ToggleDrawWeapon(Drawn);
+                if (view->GetCharacter() is var body && body != null && body->IsWeaponDrawn != (armed && Drawn)) view->ToggleDrawWeapon(armed && Drawn);
                 if (aim) Aim();
+                Glide((float)framework.UpdateDelta.TotalSeconds);
             }
+
+            if (Shown) ShowWeapons();
         }
         catch (Exception e)
         {
             broken = true;
             Plugin.Log.Error(e, "Aperçu arrêté");
         }
+    }
+
+    private void ShowWeapons()
+    {
+        var body = view->GetCharacter();
+        if (body == null) return;
+        ref var parts = ref body->DrawData;
+        if (parts.IsWeaponHidden != !armed) parts.HideWeapons(!armed);
+        if (armed) return;
+        // Le jeu montre toujours une arme en main : cachée tout de suite, sans attendre qu'elle soit rengainée.
+        for (var i = 0; i < 3; i++)
+            if (parts.WeaponData[i].Weapon is var weapon && weapon != null) ((DrawObject*)weapon)->IsVisible = false;
     }
 
     // Les deux à faux : le personnage est fini de charger.
@@ -272,6 +298,7 @@ public sealed unsafe class Preview : IDisposable
         if (a.Race != b.Race || a.Sex != b.Sex || a.BodyType != b.BodyType || a.Tribe != b.Tribe || a.Face != b.Face) return false;
         var other = shown;
         other.CustomizeData = b;
+        other.HeadgearHidden = data.HeadgearHidden;
         for (var i = 0; i < 10; i++) other.EquipmentModelIds[i] = data.EquipmentModelIds[i];
         for (var i = 0; i < 2; i++) other.WeaponModelIds[i] = data.WeaponModelIds[i];
         return Same(data, other);
@@ -311,10 +338,12 @@ public sealed unsafe class Preview : IDisposable
             hold(&body->Timeline);
         }
 
+        var hat = data.HeadgearHidden != shown.HeadgearHidden;
+        if (hat) body->DrawData.IsHatHidden = data.HeadgearHidden; // lu par le jeu juste en dessous
         for (var i = 0; i < 10; i++)
         {
             var model = data.EquipmentModelIds[i];
-            if (model.Value != shown.EquipmentModelIds[i].Value || weapons && i == ItemBook.Hands) body->DrawData.LoadEquipment((DrawDataContainer.EquipmentSlot)i, &model, true);
+            if (model.Value != shown.EquipmentModelIds[i].Value || weapons && i == ItemBook.Hands || hat && i == 0) body->DrawData.LoadEquipment((DrawDataContainer.EquipmentSlot)i, &model, true);
         }
 
         view->SetModelData(&data);
