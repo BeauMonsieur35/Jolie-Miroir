@@ -26,7 +26,7 @@ public sealed partial class Window
     private Skin? Pose()
     {
         if (posing != null && (page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
-        if (posing == null && page == SkinPage && framed == page && (Myself(false) ?? Myself(true) ?? config.Skins.Find(s => s.Photo.Length == 0 && !seen.Contains(s) && Look.Check(s.Look))) is { } next)
+        if (posing == null && page == SkinPage && framed == page && (Myself(false) ?? Myself(true) ?? config.Skins.Find(Waiting)) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
             // Une tenue est photographiée sur le vrai personnage, comme dans l'aperçu.
@@ -36,6 +36,57 @@ public sealed partial class Window
         }
 
         return posing == null ? null : pose;
+    }
+
+    // Pendant les photos, l'aperçu recharge, zoome et change de pose : une barre le cache, jusqu'à ce que la vue d'avant soit revenue.
+    private const float LongestReturn = 4; // secondes d'attente au plus, une fois les photos finies
+    private bool covered;
+    private int taken; // photos faites depuis que la barre est là
+    private float filled, returning;
+    private string coverName = string.Empty;
+
+    // À appeler à chaque image, après TakePhoto. Vrai : la barre est à dessiner à la place du personnage.
+    private bool Cover()
+    {
+        var passed = ImGui.GetIO().DeltaTime;
+        if (posing != null)
+        {
+            if (!covered) (covered, taken, filled) = (true, 0, 0);
+            (returning, coverName) = (0, posing.Name);
+        }
+        else if (covered)
+        {
+            returning += passed;
+            var more = page == SkinPage && config.Skins.Exists(Waiting);
+            if (!more && (preview.Settled || returning > LongestReturn)) covered = false;
+        }
+
+        if (!covered) return false;
+        var left = config.Skins.Count(s => s != posing && Waiting(s));
+        var part = posing == null ? 0 : 0.5f * (1 - MathF.Exp(-waited)) + 0.5f * Math.Clamp(steady / Steady, 0, 1);
+        var goal = posing == null && left == 0 ? 1 : (taken + part) / (taken + left + 1);
+        filled = MathF.Max(filled, filled + (goal - filled) * (1 - MathF.Exp(-passed * 8))); // ne recule jamais
+        return true;
+    }
+
+    private bool Waiting(SavedSkin skin) => skin.Photo.Length == 0 && !seen.Contains(skin) && Look.Check(skin.Look);
+
+    private void DrawCover(ImDrawListPtr draw, Vector2 at, Vector2 area)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var words = $"Mise à jour de « {coverName} »…";
+        var text = ImGui.CalcTextSize(words);
+        var bar = new Vector2(MathF.Round(MathF.Min(area.X * 0.7f, 320 * scale)), MathF.Round(10 * scale));
+        var pad = 16 * scale;
+        var box = new Vector2(MathF.Max(text.X, bar.X), text.Y + 10 * scale + bar.Y);
+        var from = at + (area - box) / 2;
+        draw.PushClipRect(at, at + area, true);
+        draw.AddRectFilled(from - new Vector2(pad), from + box + new Vector2(pad), ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)), 10 * scale);
+        draw.AddText(from + new Vector2((box.X - text.X) / 2, 0), ImGui.GetColorU32(Ui.Cream), words);
+        var line = from + new Vector2((box.X - bar.X) / 2, text.Y + 10 * scale);
+        draw.AddRectFilled(line, line + bar, ImGui.GetColorU32(Ui.Night(0.3f)), bar.Y / 2);
+        draw.AddRectFilled(line, line + new Vector2(MathF.Max(bar.Y, bar.X * Math.Clamp(filled, 0, 1)), bar.Y), ImGui.GetColorU32(Ui.StripColor with { W = 1 }), bar.Y / 2);
+        draw.PopClipRect();
     }
 
     private string triedSelf = string.Empty, triedFace = string.Empty; // dernier état photographié ou essayé : pas de nouvel essai
@@ -82,6 +133,7 @@ public sealed partial class Window
         steady = picture != null && preview.Settled ? steady + passed : 0;
         if (steady < Steady && waited < 15) return;
         seen.Add(skin);
+        taken++;
         if (steady >= Steady && picture is { } image) Shoot(skin, image);
         else Plugin.Log.Warning($"Pas de photo pour « {skin.Name} » : l'aperçu n'était pas prêt");
         StopPose();

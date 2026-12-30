@@ -479,7 +479,7 @@ public sealed partial class Window
         DrawBackdrop(draw, at, area, shape * (tall * crop / shape.Y));
         var io = ImGui.GetIO();
         var hovered = ImGui.IsItemHovered();
-        if (photo != null) hovered = false; // on ne bouge plus
+        if (photo != null || covered) hovered = false; // on ne bouge plus
         else if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
         else if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
         {
@@ -494,8 +494,8 @@ public sealed partial class Window
             preview.ZoomTo(preview.Scale * MathF.Pow(1.12f, io.MouseWheel), new Vector2(from.X, -from.Y));
         }
 
-        var name = posing?.Name;
         TakePhoto(picture);
+        if (Cover()) { DrawCover(draw, at, area); return; }
         if (picture is not { } image)
         {
             const string wait = "Chargement…";
@@ -508,12 +508,6 @@ public sealed partial class Window
         draw.PushClipRect(at, at + area, true);
         draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
         draw.PopClipRect();
-        if (name == null) return;
-        var words = $"Photo de « {name} »…";
-        var box = ImGui.CalcTextSize(words);
-        var from2 = at + new Vector2((area.X - box.X) / 2, 14 * scale);
-        draw.AddRectFilled(from2 - new Vector2(10, 5) * scale, from2 + box + new Vector2(10, 5) * scale, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.6f)), 6 * scale);
-        draw.AddText(from2, ImGui.GetColorU32(Ui.Cream), words);
     }
 
     // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
