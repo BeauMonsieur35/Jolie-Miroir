@@ -52,6 +52,11 @@ public sealed unsafe class Preview : IDisposable
     // Arme en main, ou rangée. Un personnage qui vient d'être chargé l'a toujours rangée.
     public bool Drawn { get; set; }
 
+    // Chapeau masqué et visière levée, dans l'aperçu seulement. Tant qu'on n'y touche pas : comme le vrai personnage.
+    private bool? hatHidden, visorUp;
+    public bool HatHidden { get => hatHidden ?? shown.HeadgearHidden; set => (hatHidden, changedAt, pending) = (value, DateTime.UtcNow, true); }
+    public bool VisorUp { get => visorUp ?? shown.VisorClosed; set => (visorUp, changedAt, pending) = (value, DateTime.UtcNow, true); }
+
     public Preview(Func<ItemBook?> items)
     {
         this.items = items;
@@ -242,6 +247,8 @@ public sealed unsafe class Preview : IDisposable
                     for (var i = 0; i < 2; i++) data.WeaponModelIds[i].Value = book.Arm(i, data.WeaponModelIds[i].Value, main, skin.Outfit);
                 }
 
+                data.HeadgearHidden = hatHidden ?? data.HeadgearHidden;
+                data.VisorClosed = visorUp ?? data.VisorClosed;
                 if (view != null && (Same(data, shown) || Adjust(data))) pending = false;
                 // Il charge encore : la nouvelle pièce attend, plutôt que de tout reprendre.
                 else if (view != null && !Loaded && Light(data) && (now - startedAt).TotalSeconds < 4) pending = true;
@@ -267,6 +274,8 @@ public sealed unsafe class Preview : IDisposable
             {
                 // Le jeu refuse parfois (arme pas encore chargée, demande trop récente) : redemandé tant que ce n'est pas fait.
                 if (view->GetCharacter() is var body && body != null && body->IsWeaponDrawn != (armed && Drawn)) view->ToggleDrawWeapon(armed && Drawn);
+                // Sans effet si la visière est déjà comme il faut ; redit car une nouvelle coiffe peut repartir de zéro.
+                if (body != null) body->DrawData.SetVisor(shown.VisorClosed);
                 if (aim) Aim();
                 Glide((float)framework.UpdateDelta.TotalSeconds);
             }
@@ -307,6 +316,7 @@ public sealed unsafe class Preview : IDisposable
         var other = shown;
         other.CustomizeData = b;
         other.HeadgearHidden = data.HeadgearHidden;
+        other.VisorClosed = data.VisorClosed;
         for (var i = 0; i < 10; i++) other.EquipmentModelIds[i] = data.EquipmentModelIds[i];
         for (var i = 0; i < 2; i++) other.WeaponModelIds[i] = data.WeaponModelIds[i];
         return Same(data, other);

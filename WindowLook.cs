@@ -308,32 +308,34 @@ public sealed partial class Window
         return pressed;
     }
 
-    // Rangée de zoom : moins, le curseur, plus, puis deux vues toutes prêtes.
+    // Rangée de zoom : moins, le curseur, plus. Dessous : ce que le personnage montre.
     private void DrawZoom()
     {
         var scale = ImGuiHelpers.GlobalScale;
+        var space = ImGui.GetStyle().ItemSpacing.X;
         var percent = (int)MathF.Round(preview.Scale * 100);
         var button = new Vector2(ImGui.GetFrameHeight());
         ImGui.PushButtonRepeat(true);
         if (ImGui.Button("-##loin", button)) preview.ZoomTo(preview.Scale / 1.1f, Vector2.Zero);
         ImGui.SameLine();
-        var views = ImGui.CalcTextSize("VisageCorps").X + ImGui.GetStyle().FramePadding.X * 4;
-        // Largeur fixe : la rangée ne bouge pas quand le mot change.
-        var weapon = MathF.Max(ImGui.CalcTextSize("Dégainer").X, ImGui.CalcTextSize("Rengainer").X) + ImGui.GetStyle().FramePadding.X * 2;
-        views += weapon + ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - views - ImGui.GetStyle().ItemSpacing.X * 3));
+        ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - space));
         if (ImGui.SliderInt("##zoom", ref percent, 60, 600, "%d %%", ImGuiSliderFlags.Logarithmic | ImGuiSliderFlags.AlwaysClamp)) preview.ZoomTo(percent / 100f, Vector2.Zero);
         ImGui.SameLine();
         if (ImGui.Button("+##pres", button)) preview.ZoomTo(preview.Scale * 1.1f, Vector2.Zero);
         ImGui.PopButtonRepeat();
+
+        var wide = MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3);
+        if (Lit("chapeau", preview.HatHidden, "Masquer le chapeau", "Montrer le chapeau", wide)) preview.HatHidden = !preview.HatHidden;
         ImGui.SameLine();
-        if (ImGui.Button("Visage")) preview.Look(Focus.Face);
+        if (Lit("visiere", preview.VisorUp, "Lever la visière", "Baisser la visière", wide, "\nSeules certaines coiffes ont une visière.")) preview.VisorUp = !preview.VisorUp;
         ImGui.SameLine();
-        if (ImGui.Button("Corps")) preview.ResetView();
-        ImGui.SameLine();
-        // Jaune tant que l'arme est dégainée.
-        var drawn = preview.Drawn;
-        if (drawn)
+        if (Lit("degainer", preview.Drawn, "Dégainer", "Rengainer", wide)) preview.Drawn = !preview.Drawn;
+    }
+
+    // Bouton jaune tant que son effet est en place ; son nom dit ce que fera le clic.
+    private static bool Lit(string id, bool on, string start, string stop, float width, string more = "")
+    {
+        if (on)
         {
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(1, 0.76f, 0.12f, 1));
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1, 0.84f, 0.35f, 1));
@@ -341,9 +343,11 @@ public sealed partial class Window
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.06f, 0.05f, 0.03f, 1));
         }
 
-        if (ImGui.Button(drawn ? "Rengainer###degainer" : "Dégainer###degainer", new Vector2(weapon, 0))) preview.Drawn = !drawn;
-        if (drawn) ImGui.PopStyleColor(4);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dans l'aperçu seulement.");
+        var name = on ? stop : start;
+        var pressed = ImGui.Button(name + "###" + id, new Vector2(width, 0));
+        if (on) ImGui.PopStyleColor(4);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(name + ", dans l'aperçu seulement." + more);
+        return pressed;
     }
 
     private void DrawPreview()
