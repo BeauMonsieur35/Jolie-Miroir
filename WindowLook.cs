@@ -128,7 +128,7 @@ public sealed partial class Window
 
     private void DrawVoice(Choices c)
     {
-        Ui.Card("Voix", "Cris de combat et sons des emotes. Toi seule l'entends. Un clic sur un numéro choisit la voix et la fait écouter.");
+        Ui.Card("Voix", "Cris de combat et sons des emotes. Toi seule l'entends. Un clic sur un numéro choisit la voix et la fait écouter, toujours avec le même son pour bien comparer.");
         var index = Array.IndexOf(c.Voices, config.DraftVoice);
         const int half = 6;
         for (var line = 0; line * half < c.Voices.Length; line++)
@@ -140,7 +140,7 @@ public sealed partial class Window
             {
                 config.DraftVoice = c.Voices[first + at];
                 Keep();
-                Listen(true);
+                Listen();
             }
 
             Ui.EndRow();
@@ -148,8 +148,8 @@ public sealed partial class Window
 
         Ui.Row("##ecouter");
         Ui.FromLeft = true;
-        if (Ui.PlaceButton("Cri de combat")) Listen(true);
-        if (Ui.PlaceButton("Emote")) Listen(false);
+        if (Ui.PlaceButton("Réécouter")) Listen();
+        if (Ui.PlaceButton("Autre son")) { clip = (clip + 1) % Clips.Length; Listen(); }
         ImGui.BeginDisabled(config.DraftVoice == 0);
         if (Ui.PlaceButton("Ma vraie voix")) { config.DraftVoice = 0; Keep(); }
         ImGui.EndDisabled();
@@ -158,10 +158,14 @@ public sealed partial class Window
         Ui.EndCard();
     }
 
-    private void Listen(bool battle)
+    // Les sons d'emote les plus courts ; les autres durent jusqu'à 14 secondes.
+    private static readonly int[] Clips = { 0, 12, 9, 1, 6, 2, 3, 5 };
+    private int clip; // le même pour toutes les voix
+
+    private void Listen()
     {
-        var voice = config.DraftVoice;
-        Plugin.Framework.RunOnFrameworkThread(() => disguise.Listen(voice, battle));
+        var (voice, sound) = (config.DraftVoice, Clips[clip]);
+        Plugin.Framework.RunOnFrameworkThread(() => disguise.Listen(voice, sound));
     }
 
     private void DrawFace(Choices c)

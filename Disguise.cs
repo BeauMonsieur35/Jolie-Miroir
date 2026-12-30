@@ -186,7 +186,9 @@ public sealed unsafe class Disguise : IDisposable
 
     // Le jeu relit le numéro de voix de son personnage à chaque son : il suffit de le changer, et de le remettre.
     private ushort trueVoice, voiceSet; // vraie voix, et celle qu'on a mise (0 : aucune)
-    private int sound;
+    private FFXIVClientStructs.FFXIV.Client.Sound.SoundData* heard; // dernier son d'écoute, et son fichier
+    private nint heardFile;
+    private DateTime heardAt;
 
     private void KeepVoice(byte wanted)
     {
@@ -206,19 +208,22 @@ public sealed unsafe class Disguise : IDisposable
         }
     }
 
-    // Fait entendre une voix sur son personnage, sans la garder. Le son change à chaque fois.
-    public void Listen(byte wanted, bool battle)
+    // Fait entendre une voix sur son personnage, sans la garder. clip : 0 à 13, les sons d'emote, un seul son par fichier.
+    // Pas les cris de combat : le jeu y tire une piste au hasard, parfois vide.
+    public void Listen(byte wanted, int clip)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || player->DrawObject == null) return;
+        // Clics rapprochés : le son d'avant s'arrête, s'il est encore à nous (le jeu réutilise la même mémoire).
+        if (heard != null && (DateTime.UtcNow - heardAt).TotalSeconds < 7 && heardFile != 0 && (nint)heard->SoundResourceHandle == heardFile) heard->Stop(50);
+        heard = null;
         var before = player->Vfx.VoiceId;
         try
         {
             player->Vfx.VoiceId = wanted != 0 ? wanted : voiceSet != 0 ? trueVoice : before;
-            // Numéros du jeu : 28 à 32 pour les cris de combat, à partir de 39 pour les emotes.
-            var number = battle ? 28 + sound % 5 : 39 + sound % 14;
-            sound++;
-            player->Vfx.LoadCharacterSound(number, 0, 0, 1, 0, -1, 0);
+            heard = (FFXIVClientStructs.FFXIV.Client.Sound.SoundData*)player->Vfx.LoadCharacterSound(39 + clip, 0, 0, 1, 0, -1, 0);
+            heardFile = heard == null ? 0 : (nint)heard->SoundResourceHandle;
+            heardAt = DateTime.UtcNow;
         }
         catch (Exception e) { Plugin.Log.Error(e, "Voix non jouée"); }
         finally { player->Vfx.VoiceId = before; }
