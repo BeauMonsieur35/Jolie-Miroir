@@ -33,7 +33,7 @@ public sealed partial class Window
         ImGui.EndDisabled();
         Ui.EndCard();
 
-        Ui.Card("Durée", "Pour le dé de la fenêtre des skins et la roulette. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
+        Ui.Card("Durée", "Pour la surprise et la roulette. Se règle aussi dans la fenêtre des skins. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
         var span = Math.Max(0, Array.IndexOf(Spans, config.SurpriseMinutes));
         Ui.Row("Minutes");
         if (Ui.Segments(ref span, SpanNames, 0, "dureesurprise")) { config.SurpriseMinutes = Spans[span]; touched = true; }
@@ -89,7 +89,7 @@ public sealed partial class Window
         // Des réglages pas encore appliqués restent récupérables, avant ce qui était porté.
         if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
         var minutes = config.SurpriseMinutes;
-        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null); else disguise.Set(skin, from: Origin.Surprise); });
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null, Origin.Surprise); else disguise.Set(skin, from: Origin.Surprise); });
         return null;
     }
 

@@ -37,12 +37,11 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             Ui.Strip();
             Ui.PanelTitle("Skins", Plugin.Flower("fleur_grand"));
-            ImGui.BeginGroup();
+            var wide = MathF.Round(592 * ImGuiHelpers.GlobalScale); // six cases
+            ImGui.Dummy(new Vector2(wide, 0));
+            DrawNow(wide);
             DrawTiles();
-            ImGui.EndGroup();
-            var right = ImGui.GetItemRectMax().X;
-            DrawCopy(right);
-            if (config.ShowSurpriseButton) DrawSurprise(right, ImGui.GetItemRectMax().Y);
+            DrawCards(wide);
         }
 
         ImGui.End();
@@ -52,23 +51,160 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     private string? refused; // pourquoi la dernière surprise n'a pas pu se mettre
 
-    // Le dé magique, en bas à droite : clic, un look au hasard mis tout de suite ; clic droit, ce qui est mélangé.
-    private void DrawSurprise(float right, float bottom)
+    // Ce qui est mis pour un temps depuis ce panneau : son nom et son image, tant que c'est porté.
+    private (Skin? Skin, string Name, SavedSkin? Photo, uint Icon)? lent;
+
+    // En haut, seulement s'il y a un délai : ce qui est porté, le temps qui reste, et de quoi le retirer.
+    private void DrawNow(float wide)
     {
-        if (Plugin.Flower("de") is not { } die) return;
+        if (disguise.Loan is not { } loan) return;
         var scale = ImGuiHelpers.GlobalScale;
-        var size = new Vector2(MathF.Round(46 * scale));
-        var at = new Vector2(right, bottom) - size; // à côté du cadre de copie, toujours tout en bas
-        ImGui.SetCursorScreenPos(at);
-        var pressed = ImGui.InvisibleButton("##surprise", size);
-        var hot = ImGui.IsItemHovered();
-        var nothing = config.SurpriseMix == Blend.None;
         var draw = ImGui.GetWindowDrawList();
-        draw.AddImage(die, at, at + size, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : hot ? 1f : 0.8f)));
-        if (!hot) { refused = null; return; }
-        ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Surprise ! Un look au hasard, mis tout de suite" + (config.SurpriseMinutes > 0 ? $", pour {config.SurpriseMinutes} min" : string.Empty))) + "\nClic droit : choisir ce qui est mélangé, et la durée");
-        if (pressed && !nothing) refused = window.SurpriseNow();
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
+        var from = ImGui.GetCursorScreenPos();
+        var high = MathF.Round(60 * scale);
+        var side = MathF.Round(46 * scale);
+        var pad = MathF.Round(7 * scale);
+        draw.AddRectFilled(from, from + new Vector2(wide, high), ImGui.GetColorU32(Ui.Gold with { W = 0.08f }), 8 * scale);
+        draw.AddRect(from, from + new Vector2(wide, high), ImGui.GetColorU32(Ui.Gold with { W = 0.35f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+
+        var known = lent is { } last && ReferenceEquals(last.Skin, disguise.Wanted) ? lent : null;
+        var at = from + new Vector2(pad);
+        if ((known?.Photo is { } photo ? window.Thumb(photo) : known?.Icon is > 0 and var icon ? Icon(icon) : null) is { } picture)
+            draw.AddImageRounded(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
+        else if (Plugin.Flower(disguise.From switch { Origin.Surprise => "de", Origin.Copy => "baguette", _ => "masque" }) is { } drawing)
+            draw.AddImage(drawing, at, at + new Vector2(side));
+
+        var left = loan.Until - DateTime.UtcNow;
+        var clock = left > TimeSpan.Zero ? $"{(int)left.TotalMinutes}:{left.Seconds:00}" : "0:00";
+        var name = known?.Name ?? disguise.From switch { Origin.Surprise => "Surprise", Origin.Copy => "Copie", _ => "Skin" };
+        var line = ImGui.GetTextLineHeight();
+        var button = new Vector2(ImGui.CalcTextSize("Supprimer").X + 20 * scale, ImGui.GetFrameHeight());
+        var stop = from.X + wide - 10 * scale - button.X;
+        var time = stop - 14 * scale - ImGui.CalcTextSize(clock).X;
+        var text = new Vector2(at.X + side + 10 * scale, MathF.Round(from.Y + (high - 2 * line) / 2));
+        draw.PushClipRect(text, new Vector2(time - 8 * scale, from.Y + high), true);
+        draw.AddText(text, ImGui.GetColorU32(Ui.Cream), name);
+        draw.AddText(text + new Vector2(0, line), ImGui.GetColorU32(Ui.Muted), left > TimeSpan.Zero ? "Retour à ton skin après" : "Retour à ton skin dès que possible");
+        draw.PopClipRect();
+        draw.AddText(new Vector2(time, MathF.Round(from.Y + (high - line) / 2)), ImGui.GetColorU32(Ui.Gold), clock);
+
+        ImGui.SetCursorScreenPos(new Vector2(stop, MathF.Round(from.Y + (high - button.Y) / 2)));
+        // Le même rouge que « Reset ».
+        var red = new Vector4(0.82f, 0.2f, 0.22f, 1);
+        ImGui.PushStyleColor(ImGuiCol.Button, red with { W = 0.85f });
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, red);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, red with { W = 0.7f });
+        ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
+        var remove = ImGui.Button("Supprimer", button);
+        ImGui.PopStyleColor(4);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(disguise.Blocked(loan.Back?.Look) ?? "Retirer cette apparence et remettre ton skin d'avant tout de suite");
+        if (remove) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
+        ImGui.SetCursorScreenPos(from);
+        ImGui.Dummy(new Vector2(wide, high));
+    }
+
+    private static readonly int[] Spans = { 5, 15, 30, 60, 0 };
+
+    // Durée d'une partie, en minutes : un clic suffit. 0 : sans limite.
+    private static void Duration(string label, int now, Action<int> set, string help)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.PushID(label + help);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Ui.Muted, label);
+        var size = new Vector2(MathF.Round(36 * scale), ImGui.GetFrameHeight());
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, ImGui.GetStyle().FramePadding.Y));
+        for (var i = 0; i < Spans.Length; i++)
+        {
+            ImGui.SameLine(0, i == 0 ? 8 * scale : 2 * scale);
+            var on = Spans[i] == now;
+            if (on)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold);
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, Ui.Gold);
+                ImGui.PushStyleColor(ImGuiCol.Text, Ui.Night(0.06f));
+            }
+
+            var pressed = ImGui.Button(Spans[i] > 0 ? $"{Spans[i]}##{i}" : "##sanslimite", size);
+            // Signe infini dessiné : la police ne l'a pas.
+            if (Spans[i] == 0) TimerIcon.Endless(ImGui.GetWindowDrawList(), (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2, 0.95f * scale, ImGui.GetColorU32(on ? Ui.Night(0.06f) : Ui.Cream), false);
+            if (on) ImGui.PopStyleColor(4);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip((Spans[i] > 0 ? $"{Spans[i]} minutes" : "Sans limite") + "\n" + help);
+            if (pressed && !on) set(Spans[i]);
+        }
+
+        ImGui.PopStyleVar();
+        ImGui.PopID();
+    }
+
+    private const string Ends = "\nCompte à partir du prochain clic.\nÀ la fin, ton skin d'avant revient tout seul, jamais en plein combat.";
+
+    private float cardHigh; // hauteur commune des deux cadres, mesurée à l'image d'avant
+
+    // En bas, côte à côte : copier la cible, et la surprise.
+    private void DrawCards(float wide)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var pad = new Vector2(10, 8) * scale;
+        var gap = MathF.Round(10 * scale);
+        var from = ImGui.GetCursorScreenPos() + new Vector2(0, MathF.Round(4 * scale));
+        var each = config.ShowSurpriseButton ? MathF.Floor((wide - gap) / 2) : wide;
+        var tall = 0f;
+        Card(0, DrawCopy);
+        if (config.ShowSurpriseButton) Card(1, _ => DrawSurprise());
+        if (tall != cardHigh) cardHigh = tall;
+        ImGui.SetCursorScreenPos(from);
+        ImGui.Dummy(new Vector2(wide, tall));
+
+        void Card(int rank, Action<float> body)
+        {
+            var corner = from + new Vector2(rank * (each + gap), 0);
+            ImGui.SetCursorScreenPos(corner + pad);
+            ImGui.BeginGroup();
+            body(corner.X + each - pad.X);
+            ImGui.EndGroup();
+            tall = MathF.Max(tall, ImGui.GetItemRectMax().Y + pad.Y - from.Y);
+            ImGui.GetWindowDrawList().AddRect(corner, corner + new Vector2(each, MathF.Max(tall, cardHigh)), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+        }
+    }
+
+    // Un look au hasard, mis tout de suite ; clic droit : ce qui est mélangé.
+    private void DrawSurprise()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var nothing = config.SurpriseMix == Blend.None;
+        ImGui.TextColored(Ui.Gold, "Surprise");
+        ImGui.TextColored(Ui.Muted, "Un look au hasard");
+        ImGui.BeginGroup();
+        if (Plugin.Flower("de") is { } die)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var side = MathF.Round(36 * scale);
+            ImGui.Dummy(new Vector2(side, ImGui.GetFrameHeight()));
+            var corner = new Vector2(at.X, MathF.Round(at.Y + (ImGui.GetFrameHeight() - side) / 2));
+            ImGui.GetWindowDrawList().AddImage(die, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : 1)));
+            ImGui.SameLine();
+        }
+
+        ImGui.BeginDisabled(nothing);
+        ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold with { W = 0.88f });
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Ui.Gold with { W = 0.75f });
+        ImGui.PushStyleColor(ImGuiCol.Text, Ui.Night(0.06f));
+        var pressed = ImGui.Button("Surprise !##mettre");
+        ImGui.PopStyleColor(4);
+        ImGui.EndDisabled();
+        ImGui.EndGroup();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            if (pressed) refused = window.SurpriseNow();
+            ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Un look au hasard, mis tout de suite.")) + "\nClic droit : choisir ce qui est mélangé");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
+        }
+        else refused = null;
+
+        Duration("Durée", config.SurpriseMinutes, v => { config.SurpriseMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour la surprise et la roulette. " + Ends);
     }
 
     private (SavedSkin Look, Part Part, DateTime At)? copied; // dernière copie, tant qu'elle est portée
@@ -77,20 +213,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     // Sous les cases : prendre l'apparence du joueur ou du PNJ ciblé. La copie se met tout de suite ; elle n'est rangée dans les listes que sur demande.
     private void DrawCopy(float right)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        // Un cadre à part, sous les cases ; le dé reste en dehors, à droite.
-        var corner = ImGui.GetCursorScreenPos() + new Vector2(0, 6 * scale);
-        var edge = right - (config.ShowSurpriseButton ? 56 * scale : 0);
-        var pad = new Vector2(10, 8) * scale;
-        ImGui.SetCursorScreenPos(corner + pad);
         var target = Plugin.Targets.Target;
         var refusal = target is null or Dalamud.Game.ClientState.Objects.Types.ICharacter ? Window.Uncopiable(target?.Address ?? 0) : "Seuls les joueurs et les PNJ peuvent être copiés.";
         var name = target?.Name.TextValue ?? string.Empty;
 
-        ImGui.BeginGroup();
         ImGui.TextColored(Ui.Gold, "Copier la cible");
         var at = ImGui.GetCursorScreenPos();
-        ImGui.PushClipRect(at, new Vector2(edge - pad.X, at.Y + ImGui.GetTextLineHeightWithSpacing()), true);
+        ImGui.PushClipRect(at, new Vector2(right, at.Y + ImGui.GetTextLineHeightWithSpacing()), true);
         ImGui.TextColored(refusal == null ? Ui.Cream : Ui.Muted, refusal == null ? name : target == null ? "Aucune cible" : "Cible impossible à copier");
         ImGui.PopClipRect();
 
@@ -114,31 +243,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
 
         // Le délai se choisit avant de copier.
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Ui.Muted, "Durée");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(ImGui.CalcTextSize(Span(0)).X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2);
-        if (ImGui.BeginCombo("##duree", Span(config.CopyMinutes)))
-        {
-            foreach (var minutes in new[] { 5, 15, 30, 60, 0 })
-                if (ImGui.Selectable(Span(minutes), minutes == config.CopyMinutes))
-                {
-                    config.CopyMinutes = minutes;
-                    Plugin.PluginInterface.SavePluginConfig(config);
-                }
-
-            ImGui.EndCombo();
-        }
-        else if (ImGui.IsItemHovered()) ImGui.SetTooltip("Durée de la prochaine copie. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
-
-        DrawCopied(edge - pad.X);
-        ImGui.EndGroup();
-        var end = new Vector2(edge, ImGui.GetItemRectMax().Y + pad.Y);
-        ImGui.GetWindowDrawList().AddRect(corner, end, ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
-        ImGui.SetCursorScreenPos(corner);
-        ImGui.Dummy(end - corner);
-
-        static string Span(int minutes) => minutes == 0 ? "Sans limite" : $"{minutes} min";
+        Duration("Durée", config.CopyMinutes, v => { config.CopyMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour les copies. " + Ends);
+        DrawCopied(right);
     }
 
     private void Take(nint address, string name, Part part)
@@ -155,13 +261,14 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         copied = (copy, part, DateTime.UtcNow);
         var next = After(copy, part);
         window.Follow(next);
+        lent = (next, name, null, 0);
         var minutes = config.CopyMinutes;
         Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes); else disguise.Set(next, Change.Copy, from: Origin.Copy); });
     }
 
     private (string Why, DateTime At)? refusedCopy; // pourquoi la dernière copie n'a pas pu se mettre
 
-    // Après une copie : le temps qui reste, et de quoi l'enregistrer.
+    // Après une copie : de quoi l'enregistrer.
     private void DrawCopied(float right)
     {
         if (refusedCopy is { } no)
@@ -170,29 +277,11 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             else refusedCopy = null;
         }
 
-        if (disguise.Loan is { } loan)
-        {
-            var left = loan.Until - DateTime.UtcNow;
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Ui.Muted, left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
-            ImGui.SameLine();
-            // Le même rouge que « Reset ».
-            var red = new Vector4(0.82f, 0.2f, 0.22f, 1);
-            ImGui.PushStyleColor(ImGuiCol.Button, red with { W = 0.85f });
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, red);
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, red with { W = 0.7f });
-            ImGui.PushStyleColor(ImGuiCol.Text, Vector4.One);
-            var remove = ImGui.Button("Supprimer");
-            ImGui.PopStyleColor(4);
-            if (remove) Plugin.Framework.RunOnFrameworkThread(disguise.GiveBack);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(disguise.Blocked(loan.Back?.Look) ?? "Retirer cette apparence et remettre ton skin d'avant tout de suite");
-        }
-
         if (copied is not { } last) return;
         // Une autre apparence a été mise depuis : plus rien à enregistrer.
         if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
         var called = last.Look.Name;
-        var pressed = Ui.GoldButton($"Enregistrer « {(called.Length > 16 ? called[..15].Trim() + "…" : called)} »###enregistrercopie");
+        var pressed = Ui.GoldButton($"Enregistrer « {(called.Length > 13 ? called[..12].Trim() + "…" : called)} »###enregistrercopie");
         if (last.Part == Part.Npc && ImGui.IsItemHovered()) ImGui.SetTooltip("Range aussi ses autres tenues, avec leur extension (ARR, HW, SB…).");
         if (!pressed) return;
         var kept = window.Store(last.Look, last.Part);
@@ -226,13 +315,14 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
 
         ImGui.SameLine();
-        const string arms = "Armes favorites";
+        const string arms = "Armes";
         if ((config.PanelArms ? Ui.GoldButton(arms) : ImGui.Button(arms)) && !config.PanelArms)
         {
             config.PanelArms = true;
             Plugin.PluginInterface.SavePluginConfig(config);
         }
 
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tes armes favorites, pour le job en cours");
         // Les PNJ enregistrés ont leur liste, après les armes.
         ImGui.SameLine();
         var npcs = !config.PanelArms && config.PanelList == Part.Npc;
@@ -242,6 +332,16 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             Plugin.PluginInterface.SavePluginConfig(config);
         }
 
+        if (config.PanelArms) Duration("Durée des armes", config.ArmMinutes, v => { config.ArmMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour les armes. " + Ends);
+        else
+        {
+            var list = config.PanelList;
+            var name = list switch { Part.Look => "personnages", Part.Outfit => "tenues", Part.Npc => "PNJ", _ => "skins" };
+            Duration("Durée des " + name, config.ListMinutes.GetValueOrDefault(list), v => { config.ListMinutes[list] = v; Plugin.PluginInterface.SavePluginConfig(config); }, $"Pour les {name}. " + Ends);
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(Ui.Muted, "min");
         if (config.PanelArms) DrawArms();
         else DrawList(config.PanelList);
     }
@@ -306,7 +406,20 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var next = new Skin(look, outfit, now?.Voice ?? 0);
             if (next.Voice == 0 && outfit.IsEmpty() && look.Equals(disguise.OwnLook)) next = null;
             window.FollowAuto(now, next);
-            Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, Change.Arm));
+            // Avec une durée. Déjà portée sans limite : à la fin, la vraie arme revient.
+            var minutes = gear == null || next == null ? 0 : config.ArmMinutes;
+            var home = on && disguise.Loan == null;
+            Skin? after = null;
+            if (home)
+            {
+                var bare = outfit.Copy();
+                bare.Weapons.Remove(real.Category);
+                after = new Skin(look, bare, now?.Voice ?? 0);
+                if (after.Voice == 0 && bare.IsEmpty() && look.Equals(disguise.OwnLook)) after = null;
+            }
+
+            lent = disguise.Loan is { } loan && loan.Kind != Change.Arm && lent is { } still && ReferenceEquals(still.Skin, now) ? still with { Skin = next } : (next, name, null, (gear ?? real).Icon);
+            Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes, Change.Arm, Origin.Skin, home, after); else disguise.Set(next, Change.Arm); });
         }
 
         ImGui.PopID();
@@ -448,13 +561,17 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     // Met cette case. saved null : la première, son propre personnage.
     private void Wear(SavedSkin? saved, Part part)
     {
+        var home = part is Part.Both or Part.Npc && disguise.Loan == null && Worn(saved, part); // déjà porté sans limite : à la fin, le vrai personnage
         clicked[part] = saved;
         // Un skin allume aussi son personnage et sa tenue dans leurs listes.
         if (part == Part.Both)
             foreach (var half in new[] { Part.Look, Part.Outfit }) clicked[half] = saved == null ? null : config.Skins.Find(s => s.Part == half && s.With(saved));
         var next = After(saved, part);
         window.Follow(next);
-        Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(next, part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin }));
+        var change = part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin };
+        var minutes = saved == null || next == null ? 0 : config.ListMinutes.GetValueOrDefault(part);
+        lent = (next, saved?.Name ?? string.Empty, saved, 0);
+        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes, change, Origin.Skin, home); else disguise.Set(next, change); });
     }
 
     private static ImTextureID? Icon(uint icon) => Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;

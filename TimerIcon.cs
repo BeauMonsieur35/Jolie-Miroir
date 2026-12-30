@@ -109,7 +109,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
     }
 
     // Signe infini, dessiné : toutes les polices ne l'ont pas.
-    private static void Endless(ImDrawListPtr draw, Vector2 middle, float scale)
+    internal static void Endless(ImDrawListPtr draw, Vector2 middle, float scale, uint color = 0xFFFFFFFF, bool edge = true)
     {
         var line = new Vector2[40];
         for (var i = 0; i < line.Length; i++)
@@ -118,8 +118,8 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
             line[i] = middle + new Vector2(cos, sin * cos * 1.15f) * (8 * scale / (1 + sin * sin));
         }
 
-        draw.AddPolyline(ref line[0], line.Length, 0xE6000000, ImDrawFlags.Closed, 1.7f * scale + 2);
-        draw.AddPolyline(ref line[0], line.Length, 0xFFFFFFFF, ImDrawFlags.Closed, 1.7f * scale);
+        if (edge) draw.AddPolyline(ref line[0], line.Length, 0xE6000000, ImDrawFlags.Closed, 1.7f * scale + 2);
+        draw.AddPolyline(ref line[0], line.Length, color, ImDrawFlags.Closed, 1.7f * scale);
     }
 
     // Première fois : à la suite des effets divers, à leur taille. Ensuite, l'icône ne dépend plus d'eux.

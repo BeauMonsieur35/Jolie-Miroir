@@ -249,7 +249,7 @@ public sealed partial class Window : IDisposable
         Ui.EndRow();
         Ui.EndCard();
         var gift = config.ShowSurpriseButton;
-        if (Ui.Card("Bouton Surprise", ref gift, "Le dé magique, en bas à droite de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
+        if (Ui.Card("Bouton Surprise", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
         var timer = config.ShowTimer;
         if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : masque bleu, dé vert pour une surprise, baguette verte pour une copie. Dessous, le temps restant, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }

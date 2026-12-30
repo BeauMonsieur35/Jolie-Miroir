@@ -125,14 +125,15 @@ public sealed unsafe partial class Disguise : IDisposable
     // À appeler sur le fil du jeu. null : retour au vrai personnage.
     // change : ce qu'on a demandé de changer, pour l'effet ; null : ce qui est différent de ce qui est porté.
     // auto : décidé par le plugin, à ne pas retenir. quiet : remis à la connexion, sans effet non plus.
-    public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false, Origin from = Origin.Skin)
+    // brief : pour un temps ; l'arme n'est alors pas retenue comme choisie.
+    public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false, Origin from = Origin.Skin, bool brief = false)
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
-        KeepArms(skin, change, from);
+        if (!brief || change != Change.Arm) KeepArms(skin, change, from);
         // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
-        if (change == Change.Arm && Loan is { } loan) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
+        if (change == Change.Arm && Loan is { } loan && loan.Kind != Change.Arm) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
         else Loan = null;
         if (change != Change.Arm) From = from; // une autre arme : toujours la même copie, ou la même surprise
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);

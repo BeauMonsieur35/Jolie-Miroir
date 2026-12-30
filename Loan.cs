@@ -5,7 +5,7 @@ namespace JolieMiroir;
 // D'où vient le skin porté : choisit son icône.
 public enum Origin { Skin, Surprise, Copy }
 
-// Copie ou surprise mise pour un temps : à la fin, ce qui était porté avant revient tout seul.
+// Skin, arme, copie ou surprise mis pour un temps : à la fin, ce qui était porté avant revient tout seul.
 public sealed partial class Disguise
 {
     // Back : ce qui revient (null : le vrai personnage). Kind : pour l'effet, au retour comme à l'aller.
@@ -14,20 +14,31 @@ public sealed partial class Disguise
     private Origin fromBack; // celle du skin qui revient
     public Action<Skin?, Skin?>? Returned { get; set; } // la copie, et ce qui l'a remplacée
 
+    private Dictionary<uint, Piece> armsBack = new(); // armes choisies avant le délai
+
     // Pas retenue pour la reconnexion : c'est le skin d'avant qui se remettrait.
-    public void Lend(Skin? skin, int minutes, Change? change = Change.Copy)
+    // home : ce qu'on met était déjà porté sans limite ; à la fin, on revient à « to » (null : le vrai personnage).
+    public void Lend(Skin? skin, int minutes, Change? change = Change.Copy, Origin from = Origin.Copy, bool home = false, Skin? to = null)
     {
-        var back = Loan is { } running ? running.Back : Wanted; // une copie après l'autre : toujours le skin d'origine
-        var origin = Loan != null ? fromBack : From;
-        Set(skin, change, auto: true, from: change == Change.Copy ? Origin.Copy : Origin.Surprise);
-        if (skin != null && ReferenceEquals(Wanted, skin)) (Loan, fromBack) = ((back, DateTime.UtcNow.AddMinutes(minutes), change), origin);
+        var running = Loan;
+        var back = home ? to : running is { } first ? first.Back : Wanted; // une copie après l'autre : toujours le skin d'origine
+        var origin = running != null ? fromBack : From;
+        var kept = running != null ? armsBack : arms;
+        Set(skin, change, auto: true, from: from, brief: true);
+        if (skin == null || !ReferenceEquals(Wanted, skin)) return;
+        // Une arme mise pour un temps pendant un autre délai part avec lui.
+        if (change == Change.Arm && running is { } other && other.Kind != Change.Arm) return;
+        (Loan, fromBack, armsBack) = ((back, DateTime.UtcNow.AddMinutes(minutes), change), origin, kept);
+        if (home) Chosen?.Invoke(to, origin); // ni remise à la reconnexion une fois le temps passé
     }
 
     public void GiveBack()
     {
         if (Loan is not { } loan || Blocked(loan.Back?.Look) != null) return;
         var copy = Wanted;
-        Set(loan.Back, loan.Kind, auto: true, from: fromBack); // met aussi fin au délai
+        Loan = null; // sinon, rendre une arme garderait le délai
+        Set(loan.Back, loan.Kind, auto: true, from: fromBack);
+        if (fromBack != Origin.Skin) arms = armsBack;
         Returned?.Invoke(copy, loan.Back);
     }
 
@@ -39,7 +50,7 @@ public sealed partial class Disguise
         if (change != Change.Arm)
         {
             if (from == Origin.Skin) arms = Armory(skin);
-            else if (From == Origin.Skin) arms = Armory(Wanted);
+            else if (From == Origin.Skin) arms = Loan is not { } running ? Armory(Wanted) : fromBack == Origin.Skin ? Armory(running.Back) : armsBack; // pas celles d'un skin passager
             return;
         }
 
@@ -48,6 +59,7 @@ public sealed partial class Disguise
         {
             Put(arms, kind);
             if (Loan is not { } loan) continue;
+            if (!ReferenceEquals(arms, armsBack)) Put(armsBack, kind);
             var outfit = loan.Back?.Outfit.Copy() ?? new Outfit();
             Put(outfit.Weapons, kind);
             Loan = loan with { Back = Dressed(loan.Back?.Look, outfit, loan.Back?.Voice ?? 0) };

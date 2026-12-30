@@ -141,6 +141,8 @@ public sealed class Config : IPluginConfiguration
     public bool FrameScenes { get; set; } // essai : cinématiques cadrées pour la race du skin
     public bool SheetSkin { get; set; } = true; // cette fenêtre montre le skin ; faux : le vrai personnage
     public int CopyMinutes { get; set; } = 15; // durée d'une copie de la cible, avant le retour au skin d'avant ; 0 : sans limite
+    public Dictionary<Part, int> ListMinutes { get; set; } = new(); // durée de ce qu'on met depuis chaque liste du panneau ; absente ou 0 : sans limite
+    public int ArmMinutes { get; set; } // la même, pour les armes favorites
     public bool ShowSurpriseButton { get; set; } = true; // en bas à droite du panneau des skins
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
     public bool AutoSkins { get; set; }
