@@ -55,6 +55,9 @@ public sealed unsafe class Preview : IDisposable
     private bool follow = true; // faux dès que la vue est réglée à la main, jusqu'au prochain cadrage
     private bool aim;
 
+    // Arme en main, ou rangée. Un personnage qui vient d'être chargé l'a toujours rangée.
+    public bool Drawn { get; set; } = true;
+
     public Preview(Func<ItemBook?> items)
     {
         this.items = items;
@@ -235,7 +238,7 @@ public sealed unsafe class Preview : IDisposable
             else if (Shown && !view->CharacterDataCopied && !view->CharacterLoaded) // les deux à faux : le personnage est fini de charger
             {
                 // Avant ce moment, le jeu ignore la demande de sortir l'arme.
-                if (armed && !drawn) { drawn = true; view->ToggleDrawWeapon(true); }
+                if (armed && drawn != Drawn) { drawn = Drawn; view->ToggleDrawWeapon(drawn); }
                 if (aim) Aim();
             }
         }

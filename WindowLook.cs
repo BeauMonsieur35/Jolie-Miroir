@@ -264,6 +264,9 @@ public sealed partial class Window
         if (ImGui.Button("-##loin", button)) preview.ZoomTo(preview.Scale / 1.1f, Vector2.Zero);
         ImGui.SameLine();
         var views = ImGui.CalcTextSize("VisageCorps").X + ImGui.GetStyle().FramePadding.X * 4;
+        // Largeur fixe : la rangée ne bouge pas quand le mot change.
+        var weapon = page == WeaponPage ? MathF.Max(ImGui.CalcTextSize("Dégainer").X, ImGui.CalcTextSize("Rengainer").X) + ImGui.GetStyle().FramePadding.X * 2 : 0;
+        if (weapon > 0) views += weapon + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - views - ImGui.GetStyle().ItemSpacing.X * 3));
         if (ImGui.SliderInt("##zoom", ref percent, 60, 600, "%d %%", ImGuiSliderFlags.Logarithmic | ImGuiSliderFlags.AlwaysClamp)) preview.ZoomTo(percent / 100f, Vector2.Zero);
         ImGui.SameLine();
@@ -273,6 +276,10 @@ public sealed partial class Window
         if (ImGui.Button("Visage")) preview.Look(Focus.Face);
         ImGui.SameLine();
         if (ImGui.Button("Corps")) preview.ResetView();
+        if (weapon <= 0) return;
+        ImGui.SameLine();
+        if (ImGui.Button(preview.Drawn ? "Rengainer###degainer" : "Dégainer###degainer", new Vector2(weapon, 0))) preview.Drawn = !preview.Drawn;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Dans l'aperçu seulement.");
     }
 
     private void DrawPreview()
