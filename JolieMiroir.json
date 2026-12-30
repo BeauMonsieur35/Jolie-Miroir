@@ -1,6 +1,6 @@
 {
   "Author": "BeauMonsieur",
-  "Name": "JolieMirroir",
+  "Name": "Jolie-Miroir",
   "Punchline": "Change la race de ton personnage, pour tes yeux seulement.",
   "Description": "Affiche ton personnage avec une autre race ou un autre genre. Visible par toi seule, rien n'est envoyé au serveur.",
   "Tags": [
@@ -8,5 +8,5 @@
     "apparence",
     "personnage"
   ],
-  "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/JolieMirroir/main/icon.png"
+  "IconUrl": "https://raw.githubusercontent.com/BeauMonsieur35/Jolie-Miroir/main/icon.png"
 }

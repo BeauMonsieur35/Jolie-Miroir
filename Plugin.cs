@@ -5,7 +5,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 
-namespace JolieMirroir;
+namespace JolieMiroir;
 
 public sealed class Plugin : IDalamudPlugin
 {
@@ -27,7 +27,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        Commands.AddHandler(Command, new CommandInfo((_, _) => open = !open) { HelpMessage = "Ouvre la fenêtre de JolieMirroir." });
+        Commands.AddHandler(Command, new CommandInfo((_, _) => open = !open) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -47,16 +47,16 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         if (!open) return;
-        if (ImGui.Begin("JolieMirroir##miroir", ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.Begin("Jolie-Miroir##miroir", ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
             // Le mog, puis le nom à côté, centré en hauteur.
-            if (Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMirroir.mog.png").GetWrapOrDefault() is { } mog)
+            if (Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.mog.png").GetWrapOrDefault() is { } mog)
             {
                 var side = ImGui.GetFontSize() * 3;
                 ImGui.Image(mog.Handle, new System.Numerics.Vector2(side * mog.Width / mog.Height, side));
                 ImGui.SameLine();
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (side - ImGui.GetTextLineHeight()) / 2);
-                ImGui.TextUnformatted("JolieMirroir");
+                ImGui.TextUnformatted("Jolie-Miroir");
                 ImGui.Separator();
             }
 
