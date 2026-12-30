@@ -336,11 +336,15 @@ public sealed partial class Window
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + area, ImGui.GetColorU32(Ui.Night(0.065f)), 8 * scale);
 
-        // L'image prend toute la hauteur ; ses bords vides sont coupés si la place manque en largeur.
+        // L'image prend au moins toute la hauteur ; ce qui dépasse du cadre est coupé.
         var picture = preview.Picture();
         var tall = area.Y;
-        preview.Decor.Draw();
-        DrawBackdrop(draw, at, area, picture?.Size ?? new Vector2(3, 5));
+        // Cadre plus large que l'image : elle est agrandie pour le remplir, afin que le personnage puisse aller partout.
+        var shape = picture?.Size ?? new Vector2(3, 5);
+        var crop = Math.Clamp(area.X * shape.Y / shape.X / area.Y, 1, Preview.MostCrop);
+        preview.Fill(crop);
+        preview.Decor.Draw(crop);
+        DrawBackdrop(draw, at, area, shape * (tall * crop / shape.Y));
         var io = ImGui.GetIO();
         var hovered = ImGui.IsItemHovered();
         if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
@@ -364,7 +368,7 @@ public sealed partial class Window
             return;
         }
 
-        var size = image.Size * (tall / image.Size.Y);
+        var size = image.Size * (tall * crop / image.Size.Y);
         var corner = at + (area - size) / 2;
         draw.PushClipRect(at, at + area, true);
         draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
@@ -372,19 +376,19 @@ public sealed partial class Window
     }
 
     // Le même décor que celui posé derrière le personnage ; si la fenêtre est plus large que l'image, ses bords se prolongent.
-    private void DrawBackdrop(ImDrawListPtr draw, Vector2 at, Vector2 area, Vector2 shape)
+    private void DrawBackdrop(ImDrawListPtr draw, Vector2 at, Vector2 area, Vector2 size)
     {
         if (preview.Decor.Picture is not { } decor) return;
-        var half = area.Y * shape.X / shape.Y / 2;
-        var (left, right) = (at.X + area.X / 2 - half, at.X + area.X / 2 + half);
+        var from = at + (area - size) / 2;
+        var (left, right) = (from.X, from.X + size.X);
         draw.PushClipRect(at, at + area, true);
         if (left > at.X)
         {
-            draw.AddImage(decor.Handle, at, new Vector2(left, at.Y + area.Y), new Vector2(0.002f, 0), new Vector2(0.002f, 1));
-            draw.AddImage(decor.Handle, new Vector2(right, at.Y), at + area, new Vector2(0.998f, 0), new Vector2(0.998f, 1));
+            draw.AddImage(decor.Handle, new Vector2(at.X, from.Y), new Vector2(left, from.Y + size.Y), new Vector2(0.002f, 0), new Vector2(0.002f, 1));
+            draw.AddImage(decor.Handle, new Vector2(right, from.Y), new Vector2(at.X + area.X, from.Y + size.Y), new Vector2(0.998f, 0), new Vector2(0.998f, 1));
         }
 
-        draw.AddImage(decor.Handle, new Vector2(left, at.Y), new Vector2(right, at.Y + area.Y));
+        draw.AddImage(decor.Handle, from, from + size);
         draw.PopClipRect();
     }
 

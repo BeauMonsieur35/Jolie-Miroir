@@ -17,6 +17,7 @@ public sealed class Backdrop : IDisposable
     private IDrawListTextureWrap? canvas;
     private ImDrawListPtr list;
     private bool drawn, broken;
+    private float crop = 1;
 
     public Backdrop()
     {
@@ -35,7 +36,8 @@ public sealed class Backdrop : IDisposable
     public IDalamudTextureWrap? Picture => drawn && !broken ? canvas : broken ? Plugin.Sky : null;
 
     // Une image de l'animation ; à appeler pendant le dessin de la fenêtre.
-    public unsafe void Draw()
+    // crop : l'image dépasse du cadre d'autant en hauteur ; le décor se resserre pour y tenir en entier.
+    public unsafe void Draw(float crop)
     {
         if (broken || Plugin.Sky is not { } sky || Plugin.Sparkles is not { } sprites) return;
         try
@@ -51,21 +53,22 @@ public sealed class Backdrop : IDisposable
             var now = (float)(ImGui.GetTime() % 3600);
             list._ResetForNewFrame();
             list.PushClipRect(Vector2.Zero, Size);
-            list.AddImage(sky.Handle, Vector2.Zero, Size);
+            this.crop = crop;
+            list.AddImage(sky.Handle, Place(Vector2.Zero), Place(Vector2.One));
 
             foreach (var b in bubbles)
             {
                 // De bas en haut, en apparaissant et en s'effaçant doucement.
                 var way = (b.Phase + now * b.Speed) % 1;
                 var at = new Vector2(b.At.X + 0.025f * MathF.Sin(now * 0.35f + b.Phase * 20), 0.9f - 0.5f * way);
-                Put(sprites, Bubble, at * Size, b.Side, b.Colour, b.Light * MathF.Sin(way * MathF.PI));
+                Put(sprites, Bubble, Place(at), b.Side, b.Colour, b.Light * MathF.Sin(way * MathF.PI));
             }
 
-            foreach (var s in stars) Put(sprites, Dot, s.At * Size, s.Side, s.Colour, s.Light * (0.6f + 0.4f * MathF.Sin(now * s.Speed + s.Phase)));
+            foreach (var s in stars) Put(sprites, Dot, Place(s.At), s.Side, s.Colour, s.Light * (0.6f + 0.4f * MathF.Sin(now * s.Speed + s.Phase)));
             foreach (var s in sparks)
             {
                 var beat = 0.5f + 0.5f * MathF.Sin(now * s.Speed + s.Phase);
-                Put(sprites, Spark, s.At * Size, s.Side * (0.65f + 0.35f * beat), s.Colour, s.Light * (0.35f + 0.65f * beat));
+                Put(sprites, Spark, Place(s.At), s.Side * (0.65f + 0.35f * beat), s.Colour, s.Light * (0.35f + 0.65f * beat));
             }
 
             Shoot(sprites, now);
@@ -80,9 +83,11 @@ public sealed class Backdrop : IDisposable
         }
     }
 
+    private Vector2 Place(Vector2 at) => new Vector2(at.X, 0.5f + (at.Y - 0.5f) / crop) * Size;
+
     private void Put(IDalamudTextureWrap sprites, int which, Vector2 at, float side, Vector3 colour, float light)
     {
-        var half = new Vector2(side / 2);
+        var half = new Vector2(side / 2 / crop);
         list.AddImage(sprites.Handle, at - half, at + half, new Vector2(which / 3f, 0), new Vector2((which + 1) / 3f, 1), ImGui.ColorConvertFloat4ToU32(new Vector4(colour, Math.Clamp(light, 0, 1))));
     }
 
@@ -93,11 +98,11 @@ public sealed class Backdrop : IDisposable
         var turn = MathF.Floor(now / every);
         var way = (now - turn * every) / lasts;
         if (way >= 1) return;
-        var from = new Vector2(0.2f + 0.3f * (turn * 0.618f % 1), 0.05f + 0.15f * (turn * 0.414f % 1)) * Size;
+        var from = new Vector2(0.2f + 0.3f * (turn * 0.618f % 1), 0.05f + 0.15f * (turn * 0.414f % 1));
         var along = Vector2.Normalize(new Vector2(1, 0.42f));
-        var across = new Vector2(-along.Y, along.X) * 3;
-        var head = from + along * 230 * way;
-        var tail = head - along * 95 * MathF.Sin(way * MathF.PI);
+        var across = new Vector2(-along.Y, along.X) * 3 / crop;
+        var head = Place(from) + along * 230 * way / crop;
+        var tail = head - along * 95 / crop * MathF.Sin(way * MathF.PI);
         var colour = ImGui.ColorConvertFloat4ToU32(new Vector4(1, 0.95f, 1, 0.85f * MathF.Sin(way * MathF.PI)));
         // La moitié droite du point doux : vive en tête, effacée au bout.
         list.AddImageQuad(sprites.Handle, head - across, tail - across, tail + across, head + across, new Vector2(0.5f, 0), new Vector2(2 / 3f, 0), new Vector2(2 / 3f, 1), new Vector2(0.5f, 1), colour);

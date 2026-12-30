@@ -54,6 +54,7 @@ public sealed unsafe class Preview : IDisposable
     public const float Far = 5, Near = 0.5f;
     private const float Start0 = 3, Notch = 0.2f, Mouse = 0.01f;
     private float yaw, height = Start0;
+    private float crop = 1; // hauteur de l'image divisée par celle du cadre : la caméra recule d'autant, le personnage garde sa taille
     private Vector2 pan; // déplacement du personnage, dans la même unité
     private Focus focus = Focus.Body;
     private bool follow = true; // faux dès que la vue est réglée à la main, jusqu'au prochain cadrage
@@ -115,12 +116,25 @@ public sealed unsafe class Preview : IDisposable
 
     private void SetScale(float scale, Vector2 at)
     {
-        var next = Math.Clamp(Start0 / MathF.Max(0.1f, scale), Near, Far);
+        var next = Math.Clamp(Start0 / MathF.Max(0.1f, scale), Near, Far / crop);
         var by = next - height;
         if (by == 0) return;
         height = next;
-        if (Shown) view->SetCameraDistance(by / Notch);
+        if (Shown) view->SetCameraDistance(by * crop / Notch);
         Shift(at * by);
+    }
+
+    // Plus grand réglage possible : la caméra du jeu ne recule pas plus loin.
+    public const float MostCrop = Far / Start0;
+
+    // Cadre plus large que l'image du jeu : elle est montrée plus grande, et dépasse en haut et en bas.
+    public void Fill(float by)
+    {
+        by = Math.Clamp(by, 1, MostCrop);
+        if (MathF.Abs(by - crop) < 0.0005f) return;
+        if (height > Far / by) SetScale(Start0 * by / Far, Vector2.Zero);
+        if (Shown && placed) view->SetCameraDistance(height * (by - crop) / Notch);
+        crop = by;
     }
 
     // by : en pixels de l'image, tall : sa hauteur.
@@ -141,7 +155,7 @@ public sealed unsafe class Preview : IDisposable
     private void Push(Vector2 by)
     {
         if (by == Vector2.Zero) return;
-        by /= Mouse * height / Start0; // le jeu attend des pixels de souris, réduits quand on est près
+        by /= Mouse * height * crop / Start0; // le jeu attend des pixels de souris, réduits quand on est près
         view->SetCameraXAndY(by.X, by.Y);
     }
 
@@ -257,7 +271,7 @@ public sealed unsafe class Preview : IDisposable
             {
                 placed = true;
                 if (yaw != 0) view->SetCameraYawAndPitch(yaw, 0);
-                if (height != Start0) view->SetCameraDistance((height - Start0) / Notch);
+                if (height * crop != Start0) view->SetCameraDistance((height * crop - Start0) / Notch);
                 Push(pan);
                 aim = follow && focus.Bone != null;
             }
