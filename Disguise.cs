@@ -140,7 +140,7 @@ public sealed unsafe class Disguise : IDisposable
                 if (Wanted is { } look && !Plugin.Condition[ConditionFlag.CreatingCharacter])
                 {
                     // Copie : le jeu garde ses propres données intactes.
-                    var changed = look.On(*customize);
+                    var changed = look.Data;
                     return create.Original(model, &changed, equipment, unknown);
                 }
             }
@@ -157,7 +157,7 @@ public sealed unsafe class Disguise : IDisposable
             if (Wanted is { } look && human != null && data != null && human->Customize.Tribe == look.Tribe && human->Customize.Sex == look.Sex && IsMine((CustomizeData*)data))
             {
                 var real = *(CustomizeData*)data;
-                *(CustomizeData*)data = look.On(real);
+                *(CustomizeData*)data = look.Data;
                 try { return update.Original(human, data, skipEquipment); }
                 finally { *(CustomizeData*)data = real; }
             }

@@ -384,6 +384,13 @@ internal static partial class Ui
         return pressed;
     }
 
+    // Pastille de couleur : un bouton sans texte, à la place des autres réglages.
+    public static bool PlaceSwatch(string id, float width)
+    {
+        Take(width, ImGui.GetFrameHeight());
+        return ImGui.Button(id, new Vector2(width, ImGui.GetFrameHeight()));
+    }
+
     public static bool PlaceButton(string label, bool danger = false)
     {
         var cut = label.IndexOf("##", StringComparison.Ordinal);

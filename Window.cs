@@ -2,24 +2,25 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
-using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using Lumina.Excel.Sheets;
 
 namespace JolieMiroir;
 
 // Fenêtre du plugin, sur le modèle des réglages de Jolie-Auras : bandeau, menu à gauche, cartes à droite.
-public sealed class Window : IDisposable
+public sealed partial class Window : IDisposable
 {
     private const float TextSize = 20, TitleSize = 26;
-    private static readonly (string Group, string Name)[] Pages = { ("Personnage", "Apparence"), ("Interface", "Bouton de la carte") };
+    private static readonly (string Group, string Name)[] Pages = 
+    {
+        ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
+        ("Interface", "Bouton de la carte"),
+    };
 
     private readonly Config config;
     private readonly Disguise disguise;
     private readonly Preview preview;
     private IFontHandle? textFont, titleFont;
     private int page;
-    private int race = 1, clan, sex;
-    private bool chosen, touched;
+    private bool touched;
 
     public bool IsOpen;
 
@@ -74,7 +75,7 @@ public sealed class Window : IDisposable
                 var (none, tab) = (false, 0);
                 Ui.Head(Pages[page].Name, Fonts.Push(titleFont, TitleSize * scale), ref none, false, Array.Empty<string>(), ref tab);
                 ImGui.PushID(page);
-                if (page == 0) DrawLook();
+                if (page < 5) DrawLook();
                 else DrawButtonPage();
                 ImGui.PopID();
             }
@@ -87,7 +88,7 @@ public sealed class Window : IDisposable
         ImGui.PopStyleVar();
         Ui.PopFields();
         Ui.PopStyle();
-        if (!touched) return;
+        if (!touched || ImGui.IsAnyItemActive()) return; // enregistré une fois la souris relâchée
         touched = false;
         Plugin.PluginInterface.SavePluginConfig(config);
     }
@@ -167,72 +168,6 @@ public sealed class Window : IDisposable
         ImGui.PopStyleVar();
     }
 
-    private void DrawLook()
-    {
-        if (!chosen) StartFromMine();
-        Ui.Split();
-        Ui.Card("Race", "Visible par toi seule. Tes vraies données ne changent pas.");
-        Ui.Row("Race");
-        Ui.List(RaceName(race), () =>
-        {
-            for (var i = 1; i <= 8; i++)
-                if (ImGui.Selectable($"{RaceName(i)}##{i}", i == race)) race = i;
-        });
-        Ui.EndRow();
-        Ui.Row("Clan");
-        Ui.Segments(ref clan, new[] { ClanName(race * 2 - 1), ClanName(race * 2) });
-        Ui.EndRow();
-        Ui.Row("Genre");
-        Ui.Segments(ref sex, new[] { "Homme", "Femme" });
-        Ui.EndRow();
-        Ui.EndCard();
-
-        var look = new Look((byte)(race * 2 - 1 + clan), (byte)sex);
-        var blocked = disguise.Blocked();
-        Ui.Card("Mon personnage");
-        Ui.Row("##actions");
-        Ui.FromLeft = true;
-        ImGui.BeginDisabled(blocked != null);
-        if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(look));
-        if (Ui.PlaceButton("Vraie apparence")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
-        ImGui.EndDisabled();
-        Ui.EndRow();
-        Ui.Note(blocked ?? disguise.Status);
-        if (Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded))
-            Ui.Note("Glamourer est activé : désactive-le, il change aussi l'apparence.", new Vector4(1, 0.7f, 0.2f, 1));
-        Ui.EndCard();
-
-        Ui.SecondColumn();
-        Ui.Card("Aperçu", "Glisse la souris pour tourner, molette pour zoomer.");
-        DrawPreview(look);
-        Ui.EndCard();
-        Ui.Join();
-    }
-
-    private void DrawPreview(Look look)
-    {
-        preview.Ask(look);
-        var at = ImGui.GetCursorScreenPos();
-        var area = new Vector2(MathF.Max(80, Ui.Right - at.X), 540 * ImGuiHelpers.GlobalScale);
-        ImGui.InvisibleButton("##apercu", area);
-        ImGuiP.SetItemUsingMouseWheel(); // la molette zoome sans faire défiler la page
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(at, at + area, ImGui.GetColorU32(Ui.Night(0.065f)), 8 * ImGuiHelpers.GlobalScale);
-        if (preview.Picture() is not { } picture)
-        {
-            const string wait = "Chargement…";
-            draw.AddText(at + (area - ImGui.CalcTextSize(wait)) / 2, ImGui.GetColorU32(Ui.Muted), wait);
-            return;
-        }
-
-        var io = ImGui.GetIO();
-        if (ImGui.IsItemActive() && io.MouseDelta.X != 0) preview.Turn(io.MouseDelta.X);
-        if (ImGui.IsItemHovered() && io.MouseWheel != 0) preview.Zoom(io.MouseWheel);
-        var size = picture.Size * MathF.Min(area.X / picture.Size.X, area.Y / picture.Size.Y);
-        var corner = at + (area - size) / 2;
-        draw.AddImage(picture.Image, corner, corner + size, Vector2.Zero, picture.Uv);
-    }
-
     private void DrawButtonPage()
     {
         Ui.Split();
@@ -245,18 +180,4 @@ public sealed class Window : IDisposable
         Ui.EndCard();
         Ui.Join();
     }
-
-    // Au départ, les choix sont ceux du vrai personnage.
-    private unsafe void StartFromMine()
-    {
-        var player = Control.GetLocalPlayer();
-        if (player == null) return;
-        ref var mine = ref player->DrawData.CustomizeData;
-        chosen = true;
-        if (!new Look(mine.Tribe, mine.Sex).Valid) return;
-        (race, clan, sex) = ((mine.Tribe + 1) / 2, (mine.Tribe + 1) % 2, mine.Sex);
-    }
-
-    private string RaceName(int id) => Plugin.DataManager.GetExcelSheet<Race>().GetRowOrDefault((uint)id) is { } row ? (sex == 0 ? row.Masculine : row.Feminine).ExtractText() : string.Empty;
-    private string ClanName(int id) => Plugin.DataManager.GetExcelSheet<Tribe>().GetRowOrDefault((uint)id) is { } row ? (sex == 0 ? row.Masculine : row.Feminine).ExtractText() : string.Empty;
 }

@@ -21,7 +21,9 @@ public sealed unsafe class Preview : IDisposable
     private CharaViewModelData shown;
     private Look? asked;
     private DateTime askedAt, changedAt, comparedAt;
-    private bool broken;
+    private bool broken, placed;
+    private float yaw, zoom;
+    private Vector2 pan;
 
     public Preview() => Plugin.Framework.Update += Tick;
 
@@ -36,7 +38,7 @@ public sealed unsafe class Preview : IDisposable
     public void Ask(Look look)
     {
         var now = DateTime.UtcNow;
-        if (asked != look) changedAt = now;
+        if (!look.Equals(asked)) changedAt = now;
         asked = look;
         askedAt = now;
     }
@@ -52,8 +54,19 @@ public sealed unsafe class Preview : IDisposable
         return (new ImTextureID((nint)texture->D3D11ShaderResourceView), size, size / new Vector2(texture->AllocatedWidth, texture->AllocatedHeight));
     }
 
-    public void Turn(float by) { if (view != null && view->State == Ready) view->SetCameraYawAndPitch(by, 0); }
-    public void Zoom(float by) { if (view != null && view->State == Ready) view->SetCameraDistance(by); }
+    // La vue est gardée en mémoire : l'aperçu repart de zéro à chaque changement d'apparence.
+    public void Turn(float by) { yaw += by; if (Shown) view->SetCameraYawAndPitch(by, 0); }
+    public void Zoom(float by) { zoom = Math.Clamp(zoom + by, -40, 40); if (Shown) view->SetCameraDistance(by); }
+    public void Move(Vector2 by) { pan += by; if (Shown) view->SetCameraXAndY(by.X, by.Y); }
+
+    public void ResetView()
+    {
+        (yaw, zoom, pan) = (0, 0, Vector2.Zero);
+        shown = default; // repart de zéro au prochain contrôle
+        comparedAt = DateTime.MinValue;
+    }
+
+    private bool Shown => view != null && view->State == Ready;
 
     private static bool Safe()
     {
@@ -78,7 +91,7 @@ public sealed unsafe class Preview : IDisposable
                 comparedAt = now;
                 var data = new CharaViewModelData();
                 data.CopyFromCharacter((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)player);
-                data.CustomizeData = look.On(data.CustomizeData);
+                data.CustomizeData = look.Data;
                 // Une nuance invisible : sans elle, l'aperçu de sa vraie race passerait pour le vrai personnage et prendrait l'apparence choisie.
                 data.CustomizeData.BustSize = (byte)(data.CustomizeData.BustSize > 0 ? data.CustomizeData.BustSize - 1 : 1);
                 data.WeaponHidden = true;
@@ -86,6 +99,13 @@ public sealed unsafe class Preview : IDisposable
             }
 
             if (view != null) view->Render(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance()->FrameCounter);
+            if (Shown && !placed)
+            {
+                placed = true;
+                if (yaw != 0) view->SetCameraYawAndPitch(yaw, 0);
+                if (zoom != 0) view->SetCameraDistance(zoom);
+                if (pan != Vector2.Zero) view->SetCameraXAndY(pan.X, pan.Y);
+            }
         }
         catch (Exception e)
         {
@@ -105,6 +125,7 @@ public sealed unsafe class Preview : IDisposable
         view->Initialize(null, Slot, 0);
         view->SetModelData(&data);
         shown = data;
+        placed = false;
     }
 
     private void Stop()

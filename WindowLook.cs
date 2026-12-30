@@ -1,0 +1,361 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using Lumina.Excel.Sheets;
+using B = JolieMiroir.ChoiceBook;
+
+namespace JolieMiroir;
+
+// Pages d'apparence : les réglages à gauche, l'aperçu toujours visible à droite.
+public sealed partial class Window
+{
+    private readonly ChoiceBook book = new(Plugin.DataManager.Excel, path => Plugin.DataManager.GetFile(path)?.Data);
+    private byte[]? draft; // apparence en préparation, au format du jeu
+
+    private void DrawLook()
+    {
+        draft ??= Restore() ?? Mine();
+        if (draft == null) { Ui.Note("Personnage pas encore chargé."); return; }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var room = ImGui.GetContentRegionAvail();
+        var gap = MathF.Round(14 * scale);
+        var left = MathF.Round((room.X - gap) * 0.54f);
+        var right = Ui.Right;
+
+        if (ImGui.BeginChild("reglages", new Vector2(left, room.Y)))
+        {
+            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
+            var c = book.Get(draft[4], draft[1]);
+            switch (page)
+            {
+                case 0: DrawBody(c); break;
+                case 1: DrawFace(c); break;
+                case 2: DrawEyes(c); break;
+                case 3: DrawHair(c); break;
+                default: DrawMakeup(c); break;
+            }
+        }
+
+        ImGui.EndChild();
+        ImGui.SameLine(0, gap);
+        if (ImGui.BeginChild("apercu", new Vector2(room.X - left - gap, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
+        {
+            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
+            DrawActions();
+            Ui.Card("Aperçu", "Clic gauche : tourner. Clic droit : déplacer. Molette : zoomer. Double-clic : vue de départ. La taille du personnage n'y change pas.");
+            DrawPreview();
+            Ui.EndCard();
+        }
+
+        ImGui.EndChild();
+        Ui.Right = right;
+    }
+
+    private void DrawBody(Choices c)
+    {
+        var (race, clan, sex) = ((draft![4] + 1) / 2, (draft[4] + 1) % 2, (int)draft[1]);
+        var before = (race, clan, sex);
+        Ui.Card("Race", "Visible seulement sur ton écran. Tes vraies données ne changent pas.");
+        Ui.Row("Race");
+        Ui.List(RaceName(race), () =>
+        {
+            for (var i = 1; i <= 8; i++)
+                if (ImGui.Selectable($"{RaceName(i)}##{i}", i == race)) race = i;
+        });
+        Ui.EndRow();
+        Ui.Row("Clan");
+        Ui.Segments(ref clan, new[] { ClanName(race * 2 - 1), ClanName(race * 2) });
+        Ui.EndRow();
+        Ui.Row("Genre");
+        Ui.Segments(ref sex, new[] { "Homme", "Femme" });
+        Ui.EndRow();
+        Ui.EndCard();
+
+        Ui.Card("Corps");
+        Slider("Taille", B.Height);
+        if (c.Muscle) Slider(Name(c, B.Muscle, "Musculature"), B.Muscle);
+        if (c.Bust) Slider(Name(c, B.Bust, "Poitrine"), B.Bust);
+        Colour(Name(c, B.Skin, "Couleur de peau"), c.Skin, B.Skin);
+        if (c.Tails.Length > 0)
+        {
+            var name = Name(c, B.Tail, "Queue ou oreilles");
+            if (c.Tails[0].Icon == 0) Shape(name, B.Tail, c.Tails.Length, 1);
+            else Icons(name, c.Tails, draft[B.Tail], v => Set(B.Tail, v));
+        }
+
+        if (c.Furs.Length > 0) Icons(Name(c, B.Lip, "Motif du pelage"), c.Furs, draft[B.Lip], v => Set(B.Lip, v));
+        Ui.EndCard();
+
+        // En dernier : la page en cours garde ses choix jusqu'au bout.
+        if ((race, clan, sex) == before) return;
+        draft[4] = (byte)(race * 2 - 1 + clan);
+        draft[1] = (byte)sex;
+        draft[12] = 0; // les signes distinctifs ne veulent plus rien dire sur un autre visage
+        book.Fix(draft);
+        Keep();
+    }
+
+    private void DrawFace(Choices c)
+    {
+        Ui.Card(Name(c, B.Face, "Visage"));
+        Icons(string.Empty, c.Faces, draft![B.Face], v =>
+        {
+            draft[B.Face] = v;
+            book.Fix(draft); // chez les Hrothgars, les coiffures dépendent du visage
+            Keep();
+        });
+        Shape(Name(c, B.Jaw, "Mâchoire"), B.Jaw, c.Jaws);
+        Shape(Name(c, B.Eyebrow, "Sourcils"), B.Eyebrow, c.Eyebrows);
+        Shape(Name(c, B.Nose, "Nez"), B.Nose, c.Noses);
+        Shape(Name(c, B.Mouth, "Bouche"), B.Mouth, c.Mouths);
+        Ui.EndCard();
+
+        Ui.Card("Signes distinctifs", "Cicatrices, tatouages, barbe, écailles… Plusieurs choix possibles.");
+        var at = Array.FindIndex(c.Faces, f => f.Value == draft[B.Face]);
+        if (at >= 0)
+        {
+            // Sept signes propres au visage, et l'ancien tatouage commun à tous.
+            var icons = c.Features[at].Append(137905u).Select((icon, i) => new Pick((byte)(1 << i), icon)).ToArray();
+            Grid("signes", icons, p => (draft[12] & p.Value) != 0, p => Set(12, (byte)(draft[12] ^ p.Value)));
+        }
+
+        Colour(Name(c, B.Tattoo, "Couleur des tatouages"), book.EyeColors, B.Tattoo);
+        Ui.EndCard();
+    }
+
+    private void DrawEyes(Choices c)
+    {
+        Ui.Card("Yeux");
+        Shape(Name(c, B.Eye, "Forme des yeux"), B.Eye, c.Eyes);
+        Flag("Petit iris", B.Eye);
+        var both = draft![9] == draft[B.EyeColor];
+        Colour(both ? "Couleur des yeux" : "Œil droit", book.EyeColors, 9, both ? B.EyeColor : -1);
+        Colour("Œil gauche", book.EyeColors, B.EyeColor);
+        Ui.EndCard();
+        Ui.Note("Pour des yeux de deux couleurs, change l'œil gauche.");
+    }
+
+    private void DrawHair(Choices c)
+    {
+        Ui.Card("Couleurs");
+        Colour(Name(c, B.HairColor, "Couleur des cheveux"), c.HairColors, B.HairColor);
+        Flag("Mèches", 7);
+        if ((draft![7] & 0x80) != 0) Colour("Couleur des mèches", book.Highlights, 11);
+        Ui.EndCard();
+        Ui.Card(Name(c, B.Hair, "Coupe de cheveux"), "Toutes les coiffures du jeu, même celles que tu n'as pas débloquées.");
+        Icons(string.Empty, c.HairFor(draft[B.Face]).ToArray(), draft[B.Hair], v => Set(B.Hair, v));
+        Ui.EndCard();
+    }
+
+    private void DrawMakeup(Choices c)
+    {
+        // Les Hrothgars ont un motif de pelage à la place du rouge à lèvres.
+        if (c.Furs.Length == 0)
+        {
+            Ui.Card("Lèvres");
+            Flag("Rouge à lèvres", B.Mouth);
+            Colour(Name(c, B.Lip, "Couleur des lèvres"), book.LipColors, B.Lip, toned: true);
+            Ui.EndCard();
+        }
+
+        Ui.Card(Name(c, B.Paint, "Maquillage"));
+        Colour(Name(c, 25, "Couleur du maquillage"), book.PaintColors, 25, toned: true);
+        Flag("Inversé", B.Paint);
+        Icons(string.Empty, c.Paints, (byte)(draft![B.Paint] & 0x7F), v => Set(B.Paint, (byte)(draft[B.Paint] & 0x80 | v)));
+        Ui.EndCard();
+    }
+
+    private void DrawActions()
+    {
+        var look = new Look(draft!);
+        var blocked = disguise.Blocked();
+        Ui.Card("Mon personnage");
+        Ui.Row("##actions");
+        Ui.FromLeft = true;
+        ImGui.BeginDisabled(blocked != null);
+        if (Ui.PlaceButton("Appliquer")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(look));
+        if (Ui.PlaceButton("Vraie apparence")) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
+        ImGui.EndDisabled();
+        Ui.EndRow();
+        Ui.Row("##depart");
+        Ui.FromLeft = true;
+        if (Ui.PlaceButton("Repartir de mon vrai personnage") && Mine() is { } mine) { draft = mine; Keep(); }
+        Ui.EndRow();
+        Ui.Note(blocked ?? disguise.Status);
+        if (Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded))
+            Ui.Note("Glamourer est activé : désactive-le, il change aussi l'apparence.", new Vector4(1, 0.7f, 0.2f, 1));
+        Ui.EndCard();
+    }
+
+    private void DrawPreview()
+    {
+        preview.Ask(new Look(draft!));
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
+        var area = new Vector2(MathF.Max(80, Ui.Right - at.X), MathF.Max(200 * scale, bottom - at.Y));
+        ImGui.InvisibleButton("##vue", area, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
+        ImGuiP.SetItemUsingMouseWheel(); // la molette zoome sans faire défiler la page
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + area, ImGui.GetColorU32(Ui.Night(0.065f)), 8 * scale);
+
+        var io = ImGui.GetIO();
+        if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
+        else if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
+        {
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) preview.Move(new Vector2(io.MouseDelta.X, -io.MouseDelta.Y));
+            else preview.Turn(io.MouseDelta.X);
+        }
+
+        if (ImGui.IsItemHovered() && io.MouseWheel != 0) preview.Zoom(io.MouseWheel);
+        if (preview.Picture() is not { } picture)
+        {
+            const string wait = "Chargement…";
+            draw.AddText(at + (area - ImGui.CalcTextSize(wait)) / 2, ImGui.GetColorU32(Ui.Muted), wait);
+            return;
+        }
+
+        var size = picture.Size * MathF.Min(area.X / picture.Size.X, area.Y / picture.Size.Y);
+        var corner = at + (area - size) / 2;
+        draw.AddImage(picture.Image, corner, corner + size, Vector2.Zero, picture.Uv);
+    }
+
+    // --- Réglages d'un octet de l'apparence.
+
+    private void Slider(string label, int index)
+    {
+        int value = draft![index];
+        if (Ui.Number(label, ref value, 0, 100)) Set(index, (byte)Math.Clamp(value, 0, 100));
+    }
+
+    // Formes numérotées ; le bit le plus haut (case à cocher) est gardé.
+    private void Shape(string label, int index, int count, int first = 0)
+    {
+        if (count == 0) return;
+        var value = (draft![index] & 0x7F) - first;
+        Ui.Row(label);
+        if (Ui.Segments(ref value, Enumerable.Range(1, count).Select(i => i.ToString()).ToArray())) Set(index, (byte)(draft[index] & 0x80 | value + first));
+        Ui.EndRow();
+    }
+
+    private void Flag(string label, int index)
+    {
+        var on = (draft![index] & 0x80) != 0;
+        if (Ui.Toggle(label, ref on)) Set(index, (byte)(draft[index] ^ 0x80));
+    }
+
+    private void Icons(string label, Pick[] picks, byte value, Action<byte> pick)
+    {
+        if (label.Length > 0) { Ui.Row(label); Ui.EndRow(); }
+        Grid(label, picks, p => p.Value == value, p => pick(p.Value));
+    }
+
+    private static void Grid(string id, Pick[] picks, Func<Pick, bool> on, Action<Pick> pick)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        var gap = MathF.Round(4 * scale);
+        var width = Ui.Right - at.X;
+        var columns = Math.Max(1, (int)((width + gap) / (56 * scale + gap)));
+        var side = MathF.Floor((width - gap * (columns - 1)) / columns);
+        var draw = ImGui.GetWindowDrawList();
+        ImGui.PushID("grille" + id);
+        for (var i = 0; i < picks.Length; i++)
+        {
+            var corner = at + new Vector2(i % columns, i / columns) * (side + gap);
+            ImGui.SetCursorScreenPos(corner);
+            if (ImGui.InvisibleButton("##" + i, new Vector2(side))) pick(picks[i]);
+            if (!ImGui.IsItemVisible()) continue; // hors de vue : son image n'est pas chargée
+            var hot = ImGui.IsItemHovered();
+            draw.AddRectFilled(corner, corner + new Vector2(side), ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 5 * scale);
+            var image = Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(picks[i].Icon), out var icon) ? icon.GetWrapOrDefault() : null;
+            if (image != null)
+            {
+                var size = image.Size * (side - 4 * scale) / MathF.Max(image.Size.X, image.Size.Y);
+                var from = corner + (new Vector2(side) - size) / 2;
+                draw.AddImage(image.Handle, from, from + size);
+            }
+
+            if (on(picks[i])) draw.AddRect(corner, corner + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 2.5f * scale);
+            if (hot) ImGui.SetTooltip((i + 1).ToString());
+        }
+
+        ImGui.PopID();
+        var rows = (picks.Length + columns - 1) / columns;
+        ImGui.SetCursorScreenPos(at);
+        ImGui.Dummy(new Vector2(width, rows * (side + gap)));
+    }
+
+    // Pastille de couleur ; un clic ouvre la palette du jeu. also : deuxième octet qui suit le premier.
+    private void Colour(string label, uint[] colours, int index, int also = -1, bool toned = false)
+    {
+        if (colours.Length == 0) return;
+        var scale = ImGuiHelpers.GlobalScale;
+        var now = toned ? B.TonedIndex(draft![index]) : draft![index];
+        Ui.Row(label);
+        ImGui.PushStyleColor(ImGuiCol.Button, now >= 0 && now < colours.Length ? colours[now] : 0xFF000000);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, now >= 0 && now < colours.Length ? colours[now] : 0xFF000000);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, now >= 0 && now < colours.Length ? colours[now] : 0xFF000000);
+        if (Ui.PlaceSwatch("##couleur", ImGui.GetFontSize() * 4)) ImGui.OpenPopup("palette");
+        ImGui.PopStyleColor(3);
+        if (ImGui.BeginPopup("palette"))
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var side = MathF.Round(22 * scale);
+            var draw = ImGui.GetWindowDrawList();
+            // Rangées de 8 comme dans le jeu, deux côte à côte.
+            for (var i = 0; i < colours.Length; i++)
+            {
+                var corner = at + new Vector2(i % 16 * side + (i % 16 >= 8 ? 6 * scale : 0), i / 16 * side + (toned && i >= 96 ? 8 * scale : 0));
+                ImGui.SetCursorScreenPos(corner);
+                if (ImGui.InvisibleButton("##c" + i, new Vector2(side)))
+                {
+                    var value = toned ? B.TonedValue(i) : (byte)i;
+                    if (also >= 0) draft[also] = value;
+                    Set(index, value);
+                }
+
+                draw.AddRectFilled(corner, corner + new Vector2(side - 1), colours[i]);
+                if (i == now || ImGui.IsItemHovered()) draw.AddRect(corner, corner + new Vector2(side - 1), i == now ? ImGui.GetColorU32(Ui.Gold) : 0xFFFFFFFF, 0, ImDrawFlags.None, 2 * scale);
+            }
+
+            ImGui.EndPopup();
+        }
+
+        Ui.EndRow();
+    }
+
+    private void Set(int index, byte value)
+    {
+        draft![index] = value;
+        Keep();
+    }
+
+    private void Keep()
+    {
+        config.Draft = draft!.ToArray();
+        touched = true;
+    }
+
+    private byte[]? Restore()
+    {
+        if (!Look.Check(config.Draft)) return null;
+        var saved = config.Draft!.ToArray();
+        book.Fix(saved);
+        return saved;
+    }
+
+    private static unsafe byte[]? Mine()
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null) return null;
+        var mine = player->DrawData.CustomizeData.Data.ToArray();
+        return Look.Check(mine) ? mine : null;
+    }
+
+    private static string Name(Choices c, int index, string other) => c.Names.GetValueOrDefault(index) is { Length: > 0 } name ? name : other;
+    private string RaceName(int id) => Plugin.DataManager.GetExcelSheet<Race>().GetRowOrDefault((uint)id) is { } row ? (draft![1] == 0 ? row.Masculine : row.Feminine).ExtractText() : string.Empty;
+    private string ClanName(int id) => Plugin.DataManager.GetExcelSheet<Tribe>().GetRowOrDefault((uint)id) is { } row ? (draft![1] == 0 ? row.Masculine : row.Feminine).ExtractText() : string.Empty;
+}
