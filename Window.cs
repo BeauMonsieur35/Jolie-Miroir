@@ -51,10 +51,11 @@ public sealed partial class Window : IDisposable
         Ui.PushStyle();
         Ui.PushFields();
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
-        ImGui.SetNextWindowSize(new Vector2(1080, 720) * scale, ImGuiCond.FirstUseEver);
+        // Grande au départ, sans dépasser de l'écran.
+        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1280, 900) * scale, ImGui.GetMainViewport().Size * 0.9f), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSizeConstraints(new Vector2(720, 420) * scale, new Vector2(4000, 4000));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        var shown = ImGui.Begin("Jolie-Miroir###joliemiroir", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
+        var shown = ImGui.Begin("Jolie-Miroir###joliemiroirgrand", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
         if (shown)
         {

@@ -4,6 +4,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
 using FFXIVClientStructs.FFXIV.Client.System.Memory;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 
@@ -11,6 +12,27 @@ namespace JolieMiroir;
 
 // Aperçu du personnage, dessiné par le moteur d'aperçu du jeu (celui de la fiche de personnage) dans une image à part.
 // L'apparence et la tenue se donnent au départ : pour en changer, l'aperçu repart de zéro.
+// Ce que l'aperçu cadre : un os du personnage, l'agrandissement, et un décalage vers le haut. Sans os : tout le corps.
+public readonly record struct Focus(string? Bone, float Scale = 1, float Up = 0)
+{
+    public static readonly Focus Body = new(null);
+    public static readonly Focus Face = new("j_kao", 4.5f, 0.06f);
+    public static readonly Focus Eyes = new("j_kao", 6, 0.06f);
+    public static readonly Focus Hair = new("j_kao", 3, 0.04f);
+
+    // Corps entier, un peu plus près, avec la place pour l'arme en main.
+    public static readonly Focus Weapon = new("j_sebo_b", 1.2f, -0.15f);
+
+    // Par emplacement de vêtement, dans l'ordre du jeu.
+    private static readonly Focus[] Slots =
+    {
+        Hair, new("j_sebo_b", 1.8f), new("j_te_r", 3.2f), new("j_asi_b_r", 1.8f), new("j_asi_d_r", 3.2f),
+        new("j_kao", 5, 0.05f), new("j_kubi", 4.5f), new("j_te_r", 4), new("j_te_r", 5), new("j_te_l", 5),
+    };
+
+    public static Focus Slot(int slot) => Slots[slot];
+}
+
 public sealed unsafe class Preview : IDisposable
 {
     // Une des 8 places du jeu : celle-ci ne sert qu'au portrait de groupe en fin de mission (voir Safe).
@@ -23,9 +45,15 @@ public sealed unsafe class Preview : IDisposable
     private Skin? asked;
     private bool armed;
     private DateTime askedAt, changedAt, comparedAt;
-    private bool broken, placed;
-    private float yaw, zoom;
-    private Vector2 pan;
+    private bool broken, placed, drawn;
+    // Hauteur visible, dans l'unité du jeu : 3 au départ, de 0,5 (tout près) à 5. Un cran de molette vaut 0,2.
+    public const float Far = 5, Near = 0.5f;
+    private const float Start0 = 3, Notch = 0.2f, Mouse = 0.01f;
+    private float yaw, height = Start0;
+    private Vector2 pan; // déplacement du personnage, dans la même unité
+    private Focus focus = Focus.Body;
+    private bool follow = true; // faux dès que la vue est réglée à la main, jusqu'au prochain cadrage
+    private bool aim;
 
     public Preview(Func<ItemBook?> items)
     {
@@ -62,12 +90,93 @@ public sealed unsafe class Preview : IDisposable
 
     // La vue est gardée en mémoire : l'aperçu repart de zéro à chaque changement d'apparence.
     public void Turn(float by) { yaw += by; if (Shown) view->SetCameraYawAndPitch(by, 0); }
-    public void Zoom(float by) { zoom = Math.Clamp(zoom + by, -40, 40); if (Shown) view->SetCameraDistance(by); }
-    public void Move(Vector2 by) { pan += by; if (Shown) view->SetCameraXAndY(by.X, by.Y); }
+
+    // Agrandissement : 1 au départ.
+    public float Scale => Start0 / height;
+
+    // at : point de l'image à garder en place, de -0,5 à 0,5 depuis le centre (vers la droite et vers le haut).
+    public void ZoomTo(float scale, Vector2 at)
+    {
+        follow = false;
+        SetScale(scale, at);
+    }
+
+    private void SetScale(float scale, Vector2 at)
+    {
+        var next = Math.Clamp(Start0 / MathF.Max(0.1f, scale), Near, Far);
+        var by = next - height;
+        if (by == 0) return;
+        height = next;
+        if (Shown) view->SetCameraDistance(by / Notch);
+        Shift(at * by);
+    }
+
+    // by : en pixels de l'image, tall : sa hauteur.
+    public void Move(Vector2 by, float tall)
+    {
+        follow = false;
+        Shift(by / tall * height);
+    }
+
+    private void Shift(Vector2 by)
+    {
+        var before = pan;
+        pan = Vector2.Clamp(pan + by, new Vector2(-1, -1.4f), new Vector2(1, 1.4f)); // limites du jeu
+        if (Shown) Push(pan - before);
+    }
+
+    private void Push(Vector2 by)
+    {
+        if (by == Vector2.Zero) return;
+        by /= Mouse * height / Start0; // le jeu attend des pixels de souris, réduits quand on est près
+        view->SetCameraXAndY(by.X, by.Y);
+    }
+
+    // Cadre une partie du corps ; se fait dès que le personnage est prêt, et se refait s'il change.
+    public void Look(Focus at)
+    {
+        focus = at;
+        follow = aim = true;
+    }
+
+    private void Aim()
+    {
+        if (focus.Bone == null)
+        {
+            aim = false;
+            SetScale(1, Vector2.Zero);
+            Shift(-pan);
+            return;
+        }
+
+        var body = view->GetCharacter();
+        var human = body == null ? null : (CharacterBase*)body->DrawObject;
+        if (human == null || human->Skeleton == null || human->Skeleton->PartialSkeletonCount == 0 || human->Skeleton->PartialSkeletons == null) return;
+        var pose = human->Skeleton->PartialSkeletons[0].GetHavokPose(0);
+        if (pose == null || pose->Skeleton == null || pose->ModelPose.Length == 0) return;
+        for (var i = 0; i < pose->Skeleton->Bones.Length && i < pose->ModelPose.Length; i++)
+        {
+            if (pose->Skeleton->Bones[i].Name.String != focus.Bone) continue;
+            var root = human->Skeleton->Transform;
+            var bone = pose->ModelPose[i].Translation;
+            var turn = new Quaternion(root.Rotation.X, root.Rotation.Y, root.Rotation.Z, root.Rotation.W);
+            var place = Vector3.Transform(new Vector3(bone.X * root.Scale.X, (bone.Y + focus.Up) * root.Scale.Y, bone.Z * root.Scale.Z), turn) + new Vector3(root.Position.X, root.Position.Y, root.Position.Z);
+            var ratio = view->ZoomRatio;
+            if (ratio <= 0 || !float.IsFinite(place.X + place.Y)) return;
+            aim = false;
+            SetScale(focus.Scale, Vector2.Zero);
+            // La caméra vise 1,4 de haut ; tout est divisé par le rapport de taille de la race.
+            Shift(new Vector2(-place.X * ratio, 1.4f - place.Y * ratio));
+            return;
+        }
+
+        aim = false; // os absent : on garde la vue
+    }
 
     public void ResetView()
     {
-        (yaw, zoom, pan) = (0, 0, Vector2.Zero);
+        (focus, follow, aim) = (Focus.Body, true, false);
+        (yaw, height, pan) = (0, Start0, Vector2.Zero);
         shown = default; // repart de zéro au prochain contrôle
         comparedAt = DateTime.MinValue;
     }
@@ -118,8 +227,16 @@ public sealed unsafe class Preview : IDisposable
             {
                 placed = true;
                 if (yaw != 0) view->SetCameraYawAndPitch(yaw, 0);
-                if (zoom != 0) view->SetCameraDistance(zoom);
-                if (pan != Vector2.Zero) view->SetCameraXAndY(pan.X, pan.Y);
+                if (height != Start0) view->SetCameraDistance((height - Start0) / Notch);
+                Push(pan);
+                drawn = false;
+                aim = follow && focus.Bone != null;
+            }
+            else if (Shown && !view->CharacterDataCopied && !view->CharacterLoaded) // les deux à faux : le personnage est fini de charger
+            {
+                // Avant ce moment, le jeu ignore la demande de sortir l'arme.
+                if (armed && !drawn) { drawn = true; view->ToggleDrawWeapon(true); }
+                if (aim) Aim();
             }
         }
         catch (Exception e)

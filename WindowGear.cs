@@ -11,7 +11,11 @@ public sealed partial class Window
 {
     private static readonly int[] GearOrder = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     private string search = string.Empty, dyeSearch = string.Empty, skinName = string.Empty;
-    private List<Gear>? found; // résultat de la recherche en cours
+    private List<Gear>? found; // contenu de la grille
+    private (string, string, bool, int, int) foundKey; // ce qui a servi à le calculer
+    private bool favorites; // la grille ne montre que les étoiles
+    private int gearSlot;
+    private uint weaponKind, mainKind; // type d'arme choisi, et celui en main à la dernière image
     private int sure = -1; // skin dont la suppression attend un second clic
 
     private unsafe void DrawGear()
@@ -20,29 +24,37 @@ public sealed partial class Window
         if (items() is not { } book || player == null) { Ui.Note("Liste des objets en préparation…"); return; }
         var look = Draft().Look;
         var main = player->DrawData.WeaponData[0].ModelId.Value;
-        Ui.Card("Vêtements", "Visible seulement sur ton écran. Les pièces proposées sont celles que la race et le genre choisis peuvent porter.");
+        var outfit = config.DraftOutfit;
+        Ui.Card("Vêtements", "Visible seulement sur ton écran. Les pièces proposées sont celles que la race et le genre choisis peuvent porter. Survole une pièce pour l'essayer dans l'aperçu, clique pour la choisir.");
+        var width = Ui.Right - ImGui.GetCursorScreenPos().X;
         foreach (var slot in GearOrder)
         {
-            var real = player->DrawData.EquipmentModelIds[slot].Value;
-            var piece = config.DraftOutfit.Gear.GetValueOrDefault(slot);
-            PieceRow("piece" + slot, ItemBook.SlotNames[slot], piece, book.Worn(slot, real), book, true,
-                () => book.ForSlot(slot).Where(g => book.Allows(g, look.Race, look.Sex)),
-                changed => Put(config.DraftOutfit.Gear, slot, changed));
+            var piece = outfit.Gear.GetValueOrDefault(slot);
+            var worn = book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value);
+            if (Tile(slot, GearOrder.Length, width, Shown(book, piece, worn), piece != null, slot == gearSlot, ItemBook.SlotNames[slot]))
+            {
+                gearSlot = slot;
+                preview.Look(Focus.Slot(slot));
+            }
+        }
 
-            // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
-            book.Dress(slot, real, main, config.DraftOutfit, look.Race, look.Sex, out var refused, out var instead);
-            if (slot == ItemBook.Hands && book.Chosen(main, config.DraftOutfit) is { Gear.IsGloves: true } fists) Ui.Note($"Cachés par ton arme : {fists.Gear.Name}.");
+        var real = player->DrawData.EquipmentModelIds[gearSlot].Value;
+        var own = book.Worn(gearSlot, real);
+        var place = gearSlot;
+        Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, true, (to, changed) => Put(to.Gear, place, changed));
+
+        // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
+        foreach (var slot in GearOrder)
+        {
+            book.Dress(slot, player->DrawData.EquipmentModelIds[slot].Value, main, outfit, look.Race, look.Sex, out var refused, out var instead);
             if (refused != null) Ui.Note($"{refused.Name} : impossible pour cette race ou ce genre. {(instead != null ? $"Remplacé par {instead.Name}." : "Pièce retirée, choisis-en une autre.")}", Warm);
         }
 
+        if (place == ItemBook.Hands && book.Chosen(main, outfit) is { Gear.IsGloves: true } fists) Ui.Note($"Cachés par ton arme : {fists.Gear.Name}.");
+        if (outfit.Gear.Count > 0 && ImGui.Button("Reprendre toute ma vraie tenue")) { outfit.Gear.Clear(); Keep(); }
         Ui.EndCard();
-        if (config.DraftOutfit.Gear.Count > 0)
-        {
-            Ui.Row("##vrais");
-            Ui.FromLeft = true;
-            if (Ui.PlaceButton("Reprendre ma vraie tenue")) { config.DraftOutfit.Gear.Clear(); Keep(); }
-            Ui.EndRow();
-        }
+
+        Grid("piece" + place, look, () => book.ForSlot(place).Where(g => book.Allows(g, look.Race, look.Sex)), outfit.Gear.GetValueOrDefault(place), own, (to, changed) => Put(to.Gear, place, changed));
     }
 
     private static readonly Vector4 Warm = new(1, 0.7f, 0.2f, 1);
@@ -53,64 +65,114 @@ public sealed partial class Window
         if (items() is not { } book || player == null) { Ui.Note("Liste des objets en préparation…"); return; }
         var main = book.Weapon(player->DrawData.WeaponData[0].ModelId.Value);
         var off = book.Weapon(player->DrawData.WeaponData[1].ModelId.Value);
-        Ui.Card("Arme du job en cours", "Seules les armes de ce job sont proposées. Un choix est retenu par type d'arme : change de job pour choisir les autres.");
+        if (off is { TwoHands: true } || off?.Category == main?.Category) off = null; // seulement un bouclier ou un outil secondaire
+        var outfit = config.DraftOutfit;
+
+        // L'arme en main, la main gauche, puis les choix déjà faits pour d'autres jobs.
+        var kinds = new List<(uint Category, Gear? Real)>();
+        if (main != null) kinds.Add((main.Category, main));
+        if (off != null) kinds.Add((off.Category, off));
+        foreach (var category in outfit.Weapons.Keys.Order())
+            if (category != main?.Category && category != off?.Category) kinds.Add((category, null));
+
+        // Changement de job : la grille passe à la nouvelle arme.
+        if ((main?.Category ?? 0) != mainKind) weaponKind = mainKind = main?.Category ?? 0;
+        if (kinds.Count > 0 && kinds.All(k => k.Category != weaponKind)) weaponKind = kinds[0].Category;
+
+        Ui.Card("Armes", "Seules les armes du job en cours sont proposées. Un choix est retenu par type d'arme : change de job pour choisir les autres. Survole une arme pour l'essayer dans l'aperçu, clique pour la choisir.");
         if (main == null) Ui.Note("Aucune arme reconnue en main.");
-        else Weapon(main);
-        if (off is { TwoHands: false } && off.Category != main?.Category) Weapon(off); // bouclier ou outil secondaire
-        Ui.EndCard();
+        if (kinds.Count == 0) { Ui.EndCard(); return; }
+        var width = Ui.Right - ImGui.GetCursorScreenPos().X;
+        const int columns = 10;
+        for (var i = 0; i < kinds.Count; i++)
+        {
+            var piece = outfit.Weapons.GetValueOrDefault(kinds[i].Category);
+            if (Tile(i, columns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"))) weaponKind = kinds[i].Category;
+        }
 
-        var others = config.DraftOutfit.Weapons.Where(w => w.Key != main?.Category && w.Key != off?.Category).ToArray();
-        if (others.Length == 0) return;
-        Ui.Card("Autres jobs", "S'affichent toutes seules quand tu prends le job.");
-        foreach (var (category, piece) in others)
-            PieceRow("arme" + category, book.CategoryNames.GetValueOrDefault(category, "Arme"), piece, null, book, false,
-                () => book.ByCategory.GetValueOrDefault(category) ?? [], changed => Put(config.DraftOutfit.Weapons, category, changed));
+        var kind = weaponKind;
+        var real = kinds.First(k => k.Category == kind).Real;
+        Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, false, (to, changed) => Put(to.Weapons, kind, changed));
+        if (real == null) Ui.Note("Arme d'un autre job : elle s'affichera quand tu le prendras, l'aperçu ne peut pas la montrer maintenant.");
         Ui.EndCard();
-
-        void Weapon(Gear real) => PieceRow("arme" + real.Category, book.CategoryNames.GetValueOrDefault(real.Category, "Arme"), config.DraftOutfit.Weapons.GetValueOrDefault(real.Category), real, book, false,
-            () => book.ByCategory.GetValueOrDefault(real.Category) ?? [], changed => Put(config.DraftOutfit.Weapons, real.Category, changed));
+        Grid("arme" + kind, Draft().Look, () => book.ByCategory.GetValueOrDefault(kind) ?? [], outfit.Weapons.GetValueOrDefault(kind), real, (to, changed) => Put(to.Weapons, kind, changed));
     }
 
-    private void Put<T>(Dictionary<T, Piece> to, T key, Piece piece) where T : notnull
+    // Objet montré pour un choix ; null : rien.
+    private static Gear? Shown(ItemBook book, Piece? piece, Gear? real) => piece?.Item is { } id ? book.ById.GetValueOrDefault(id) : real;
+
+    private static Piece With(Piece? piece, int kind, uint? value)
+    {
+        var next = piece?.Copy() ?? new Piece();
+        if (kind == 0) next.Item = value;
+        else if (kind == 1) next.Dye1 = (byte?)value;
+        else next.Dye2 = (byte?)value;
+        return next;
+    }
+
+    // Case de la rangée du haut : un emplacement ou un type d'arme. Contour doré : choisi par toi.
+    private static bool Tile(int index, int columns, float width, Gear? gear, bool changed, bool open, string name)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 4 * scale;
+        var side = MathF.Floor((width - gap * (columns - 1)) / columns);
+        if (index % columns != 0) ImGui.SameLine(0, gap);
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##case" + index, new Vector2(side));
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(open || ImGui.IsItemHovered() ? 0.28f : 0.12f)), 5 * scale);
+        if (gear != null) Picture(draw, gear.Icon, at, side);
+        if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
+        if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{name} : {gear?.Name ?? "rien"}");
+        return clicked;
+    }
+
+    private static void Put<T>(Dictionary<T, Piece> to, T key, Piece piece) where T : notnull
     {
         if (piece.IsEmpty()) to.Remove(key);
         else to[key] = piece;
-        Keep();
     }
 
-    // Une pièce : son image, son nom (clic : la liste), ses deux teintures.
-    private void PieceRow(string id, string label, Piece? piece, Gear? real, ItemBook book, bool none, Func<IEnumerable<Gear>> choices, Action<Piece> change)
+    // Montre un essai dans l'aperçu. Le même essai garde le même objet : l'aperçu ne repart pas à chaque image.
+    private void Try(string id, uint? value, int kind, Piece piece, Action<Outfit, Piece> put)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var side = MathF.Round(44 * scale);
-        var at = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        var line = ImGui.GetTextLineHeight();
-        var chosen = piece?.Item is { } wanted ? book.ById.GetValueOrDefault(wanted) : null;
-        var gear = piece?.Item == null ? real : chosen;
-        ImGui.PushID(id);
-
-        var dye = MathF.Round(24 * scale);
-        var width = Ui.Right - at.X;
-        var clicked = ImGui.InvisibleButton("##choisir", new Vector2(MathF.Max(60, width - 2 * (dye + 6 * scale)), side));
-        draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(ImGui.IsItemHovered() ? 0.22f : 0.12f)), 5 * scale);
-        if (gear != null) Picture(draw, gear.Icon, at, side);
-        var text = at + new Vector2(side + 10 * scale, (side - line * 2) / 2);
-        draw.PushClipRect(at, at + new Vector2(width - 2 * (dye + 6 * scale), side), true);
-        draw.AddText(text, ImGui.GetColorU32(Ui.Muted), label);
-        draw.AddText(text + new Vector2(0, line), ImGui.GetColorU32(piece?.Item != null ? Ui.Gold : Ui.Cream), piece?.Item == 0 ? "Rien" : gear?.Name ?? "Rien");
-        draw.PopClipRect();
-        if (clicked)
+        if (triedSkin == null || triedKey != (id, value, kind))
         {
-            search = string.Empty;
-            found = null;
-            ImGui.OpenPopup("choix");
+            var outfit = config.DraftOutfit.Copy();
+            put(outfit, piece);
+            triedSkin = new Skin(Draft().Look, outfit);
+            triedKey = (id, value, kind);
         }
 
+        tried = triedSkin;
+    }
+
+    // Sous la rangée : le nom de la pièce choisie, ses teintures, et le retour à la vraie.
+    private void Selected(string id, string label, Piece? piece, Gear? real, ItemBook book, bool none, Action<Outfit, Piece> put)
+    {
+        void Change(Piece next) { put(config.DraftOutfit, next); Keep(); }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var gear = Shown(book, piece, real);
+        ImGui.PushID(id);
+        ImGui.Dummy(new Vector2(1, 3 * scale));
+        var at = ImGui.GetCursorScreenPos();
+        var width = Ui.Right - at.X;
+        var line = ImGui.GetTextLineHeight();
+        var dye = MathF.Round(24 * scale);
+        var dyes = Math.Min(gear?.Dyes ?? 0, 2);
+        var high = MathF.Max(dye, line * 2);
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect(at, at + new Vector2(width - dyes * (dye + 6 * scale), high), true);
+        draw.AddText(at, ImGui.GetColorU32(Ui.Muted), label);
+        draw.AddText(at + new Vector2(0, line), ImGui.GetColorU32(piece?.Item != null ? Ui.Gold : Ui.Cream), gear?.Name ?? "Rien");
+        draw.PopClipRect();
+
         // Teintures : seulement si la pièce en accepte.
-        for (var i = 0; i < (gear?.Dyes ?? 0) && i < 2; i++)
+        for (var i = 0; i < dyes; i++)
         {
-            var corner = at + new Vector2(width - (2 - i) * (dye + 6 * scale) + 6 * scale, (side - dye) / 2);
+            var corner = at + new Vector2(width - (dyes - i) * (dye + 6 * scale) + 6 * scale, (high - dye) / 2);
             ImGui.SetCursorScreenPos(corner);
             var open = ImGui.InvisibleButton("##teinture" + i, new Vector2(dye));
             var value = i == 0 ? piece?.Dye1 : piece?.Dye2;
@@ -119,24 +181,24 @@ public sealed partial class Window
             draw.AddRect(corner, corner + new Vector2(dye), ImGui.GetColorU32(value != null ? Ui.Gold : Ui.Muted), 4 * scale, ImDrawFlags.None, 1.5f * scale);
             if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Teinture {i + 1} : {(value == null ? "celle de ma vraie pièce" : colour.Name ?? "aucune")}");
             if (open) { dyeSearch = string.Empty; ImGui.OpenPopup("teintures" + i); }
-            DyeList(i, book, value, picked =>
-            {
-                var next = piece?.Copy() ?? new Piece();
-                if (i == 0) next.Dye1 = picked;
-                else next.Dye2 = picked;
-                change(next);
-            });
+            var kind = i + 1;
+            DyeList(i, book, value, picked => Change(With(piece, kind, picked)), over => Try(id, over, kind, With(piece, kind, over), put));
         }
 
-        ItemList(none, choices, picked =>
-        {
-            var next = piece?.Copy() ?? new Piece();
-            next.Item = picked;
-            change(next);
-        });
-        ImGui.PopID();
         ImGui.SetCursorScreenPos(at);
-        ImGui.Dummy(new Vector2(width, side + 2 * scale));
+        ImGui.Dummy(new Vector2(width, high));
+        ImGui.BeginDisabled(piece?.Item == null);
+        if (ImGui.Button(none ? "Ma vraie pièce" : "Ma vraie arme")) Change(With(piece, 0, null));
+        ImGui.EndDisabled();
+        if (none)
+        {
+            ImGui.SameLine();
+            ImGui.BeginDisabled(piece?.Item == 0);
+            if (ImGui.Button("Rien")) Change(With(piece, 0, 0));
+            ImGui.EndDisabled();
+        }
+
+        ImGui.PopID();
     }
 
     private static void Picture(ImDrawListPtr draw, uint icon, Vector2 at, float side)
@@ -145,50 +207,108 @@ public sealed partial class Window
             draw.AddImage(image.Handle, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f));
     }
 
-    // Liste avec recherche. Seules les lignes visibles sont dessinées : il y a plus de 3000 pièces par emplacement.
-    private void ItemList(bool none, Func<IEnumerable<Gear>> choices, Action<uint?> pick)
+    // Grille d'images. Seules les rangées visibles sont dessinées : il y a plus de 3000 pièces par emplacement.
+    private void Grid(string id, Look look, Func<IEnumerable<Gear>> choices, Piece? piece, Gear? real, Action<Outfit, Piece> put)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (!ImGui.BeginPopup("choix")) return;
-        if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
-        ImGui.SetNextItemWidth(420 * scale);
-        if (ImGui.InputTextWithHint("##recherche", "Rechercher…", ref search, 60)) found = null;
-        found ??= choices().Where(g => Matches(g.Name, search)).ToList();
+        var button = ImGui.CalcTextSize("Favoris").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetFrameHeight();
+        ImGui.SetNextItemWidth(MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X - button - ImGui.GetStyle().ItemSpacing.X));
+        ImGui.InputTextWithHint("##recherche", "Rechercher…", ref search, 60);
+        ImGui.SameLine();
+        ImGui.Checkbox("Favoris", ref favorites);
 
-        if (ImGui.Selectable("Ma vraie pièce")) pick(null);
-        if (none && ImGui.Selectable("Rien")) pick(0);
-        ImGui.Separator();
-        if (ImGui.BeginChild("liste", new Vector2(420, 380) * scale))
+        var key = (id, search, favorites, (int)look.Race, (int)look.Sex);
+        var fresh = found == null || foundKey != key;
+        if (fresh)
         {
-            var high = MathF.Round(34 * scale);
-            var draw = ImGui.GetWindowDrawList();
-            var first = Math.Max(0, (int)(ImGui.GetScrollY() / high));
-            var last = Math.Min(found.Count, first + (int)(380 * scale / high) + 2);
+            found = choices().Where(g => (!favorites || config.Favorites.Contains(g.Id)) && Matches(g.Name, search)).ToList();
+            foundKey = key;
+        }
+
+        var list = found!;
+        var size = new Vector2(Ui.Right - ImGui.GetCursorScreenPos().X, MathF.Max(170 * scale, ImGui.GetContentRegionAvail().Y - 4 * scale));
+        if (ImGui.BeginChild("grille", size))
+        {
+            if (fresh) ImGui.SetScrollY(0);
+            const int columns = GridColumns;
+            var space = MathF.Round(6 * scale);
+            // La largeur de la barre de défilement est toujours réservée : la taille ne saute pas pendant une recherche.
+            var side = MathF.Max(16 * scale, MathF.Floor((size.X - ImGui.GetStyle().ScrollbarSize - space * columns) / columns));
+            var step = side + space;
+            var rows = (list.Count + columns - 1) / columns;
             var top = ImGui.GetCursorPos();
-            for (var i = first; i < last; i++)
+            var first = Math.Max(0, (int)(ImGui.GetScrollY() / step));
+            var last = Math.Min(list.Count, (first + (int)(size.Y / step) + 2) * columns);
+            var draw = ImGui.GetWindowDrawList();
+            var current = piece?.Item ?? real?.Id;
+            for (var i = first * columns; i < last; i++)
             {
-                ImGui.SetCursorPos(top + new Vector2(0, i * high));
+                var gear = list[i];
+                ImGui.SetCursorPos(top + new Vector2(i % columns * step, i / columns * step));
                 var at = ImGui.GetCursorScreenPos();
-                if (ImGui.Selectable("##" + i, false, ImGuiSelectableFlags.None, new Vector2(0, high - ImGui.GetStyle().ItemSpacing.Y)))
+                var clicked = ImGui.InvisibleButton("##" + gear.Id, new Vector2(side));
+                var hovered = ImGui.IsItemHovered();
+                draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(hovered ? 0.28f : 0.12f)), 5 * scale);
+                Picture(draw, gear.Icon, at, side);
+
+                // Étoile, dans le coin haut droit.
+                var star = at + new Vector2(side - 8 * scale, 8 * scale);
+                var onStar = hovered && Vector2.Distance(ImGui.GetIO().MousePos, star) < 10 * scale;
+                var loved = config.Favorites.Contains(gear.Id);
+                Star(draw, star, (onStar ? 8.5f : 7) * scale, loved ? new Vector4(1, 0.9f, 0.25f, 1) : new Vector4(0.8f, 0.8f, 0.82f, onStar ? 1 : 0.65f));
+                if (clicked && onStar)
                 {
-                    pick(found[i].Id);
-                    ImGui.CloseCurrentPopup();
+                    if (!config.Favorites.Remove(gear.Id)) config.Favorites.Add(gear.Id);
+                    if (favorites) found = null;
+                    touched = true;
+                }
+                else if (clicked && gear.Id != piece?.Item)
+                {
+                    put(config.DraftOutfit, With(piece, 0, gear.Id));
+                    Keep();
                 }
 
-                Picture(draw, found[i].Icon, at, high - 4 * scale);
-                draw.AddText(at + new Vector2(high + 6 * scale, (high - ImGui.GetTextLineHeight()) / 2 - 2 * scale), ImGui.GetColorU32(Ui.Cream), found[i].Name);
+                if (gear.Id == current)
+                {
+                    var gold = ImGui.GetColorU32(Ui.Gold);
+                    draw.AddRect(at, at + new Vector2(side), gold, 5 * scale, ImDrawFlags.None, 2 * scale);
+                    var tick = at + new Vector2(side - 17 * scale, side - 11 * scale);
+                    draw.AddLine(tick, tick + new Vector2(4, 5) * scale, gold, 2.5f * scale);
+                    draw.AddLine(tick + new Vector2(4, 5) * scale, tick + new Vector2(12, -5) * scale, gold, 2.5f * scale);
+                }
+
+                if (!hovered) continue;
+                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name);
+                if (!onStar) Try(id, gear.Id, 0, With(piece, 0, gear.Id), put);
             }
 
             ImGui.SetCursorPos(top);
-            ImGui.Dummy(new Vector2(1, found.Count * high));
-            if (found.Count == 0) { ImGui.SetCursorPos(top); ImGui.TextDisabled("Aucun résultat"); }
+            if (list.Count == 0) ImGui.TextDisabled(favorites ? "Aucun favori ici : clique sur l'étoile d'une image." : "Aucun résultat");
+            else ImGui.Dummy(new Vector2(1, rows * step));
         }
 
         ImGui.EndChild();
-        ImGui.EndPopup();
     }
 
-    private void DyeList(int index, ItemBook book, byte? value, Action<byte?> pick)
+    private static void Star(ImDrawListPtr draw, Vector2 middle, float radius, Vector4 color)
+    {
+        void Shape(float r, uint c)
+        {
+            for (var i = 0; i < 10; i++)
+                draw.AddTriangleFilled(middle, Point(i, r), Point(i + 1, r), c);
+        }
+
+        Vector2 Point(int i, float r)
+        {
+            var (sin, cos) = MathF.SinCos(i * MathF.PI / 5);
+            return middle + new Vector2(sin, -cos) * (i % 2 == 0 ? r : r * 0.45f);
+        }
+
+        Shape(radius * 1.3f, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.55f * color.W)));
+        Shape(radius, ImGui.GetColorU32(color));
+    }
+
+    private void DyeList(int index, ItemBook book, byte? value, Action<byte?> pick, Action<byte?> over)
     {
         var scale = ImGuiHelpers.GlobalScale;
         if (!ImGui.BeginPopup("teintures" + index)) return;
@@ -205,6 +325,7 @@ public sealed partial class Window
             {
                 var at = ImGui.GetCursorScreenPos();
                 if (ImGui.Selectable("##" + id, value == id)) { pick(id); ImGui.CloseCurrentPopup(); }
+                if (ImGui.IsItemHovered()) over(id);
                 draw.AddRectFilled(at, at + new Vector2(side * 1.6f, side), colour, 3 * scale);
                 draw.AddText(at + new Vector2(side * 1.6f + 8 * scale, 0), ImGui.GetColorU32(Ui.Cream), name);
             }

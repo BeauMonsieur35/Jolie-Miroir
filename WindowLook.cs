@@ -13,6 +13,10 @@ public sealed partial class Window
     private readonly ChoiceBook book = new(Plugin.DataManager.Excel, path => Plugin.DataManager.GetFile(path)?.Data);
     private byte[]? draft; // apparence en préparation, au format du jeu
     private Skin? ready;
+    private float actionsHigh = 190;
+    private int framed = -1;
+    private Skin? tried, triedSkin;
+    private (string, uint?, int) triedKey;
 
     private void DrawLook()
     {
@@ -22,10 +26,12 @@ public sealed partial class Window
         var scale = ImGuiHelpers.GlobalScale;
         var room = ImGui.GetContentRegionAvail();
         var gap = MathF.Round(14 * scale);
-        var left = MathF.Round((room.X - gap) * 0.54f);
+        var left = MathF.Round((room.X - gap) * 0.47f);
         var right = Ui.Right;
 
-        if (ImGui.BeginChild("reglages", new Vector2(left, room.Y)))
+        // Réglages en haut, boutons d'application toujours visibles en bas ; l'aperçu a toute la hauteur.
+        ImGui.BeginGroup();
+        if (ImGui.BeginChild("reglages", new Vector2(left, MathF.Max(120 * scale, room.Y - actionsHigh))))
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
             var c = book.Get(draft[4], draft[1]);
@@ -43,12 +49,21 @@ public sealed partial class Window
         }
 
         ImGui.EndChild();
+        if (ImGui.BeginChild("actions", new Vector2(left, actionsHigh), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
+        {
+            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
+            DrawActions();
+            actionsHigh = ImGui.GetCursorPosY() + 4 * scale; // hauteur exacte à l'image suivante
+        }
+
+        ImGui.EndChild();
+        ImGui.EndGroup();
         ImGui.SameLine(0, gap);
         if (ImGui.BeginChild("apercu", new Vector2(room.X - left - gap, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-            DrawActions();
-            Ui.Card("Aperçu", "Clic gauche : tourner. Clic droit : déplacer. Molette : zoomer. Double-clic : vue de départ. La taille du personnage n'y change pas.");
+            Ui.Card("Aperçu", "Clic gauche : tourner. Clic droit : déplacer. Molette ou boutons : zoomer. Double-clic : vue de départ. La taille du personnage n'y change pas.");
+            DrawZoom();
             DrawPreview();
             Ui.EndCard();
         }
@@ -195,9 +210,40 @@ public sealed partial class Window
         Ui.EndCard();
     }
 
+    // Rangée de zoom : moins, le curseur, plus, puis deux vues toutes prêtes.
+    private void DrawZoom()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var percent = (int)MathF.Round(preview.Scale * 100);
+        var button = new Vector2(ImGui.GetFrameHeight());
+        ImGui.PushButtonRepeat(true);
+        if (ImGui.Button("-##loin", button)) preview.ZoomTo(preview.Scale / 1.1f, Vector2.Zero);
+        ImGui.SameLine();
+        var views = ImGui.CalcTextSize("VisageCorps").X + ImGui.GetStyle().FramePadding.X * 4;
+        ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - views - ImGui.GetStyle().ItemSpacing.X * 3));
+        if (ImGui.SliderInt("##zoom", ref percent, 60, 600, "%d %%", ImGuiSliderFlags.Logarithmic | ImGuiSliderFlags.AlwaysClamp)) preview.ZoomTo(percent / 100f, Vector2.Zero);
+        ImGui.SameLine();
+        if (ImGui.Button("+##pres", button)) preview.ZoomTo(preview.Scale * 1.1f, Vector2.Zero);
+        ImGui.PopButtonRepeat();
+        ImGui.SameLine();
+        if (ImGui.Button("Visage")) preview.Look(Focus.Face);
+        ImGui.SameLine();
+        if (ImGui.Button("Corps")) preview.ResetView();
+    }
+
     private void DrawPreview()
     {
-        preview.Ask(Draft(), page == WeaponPage);
+        // Page ouverte : la vue va sur ce qu'on y règle.
+        if (page != framed)
+        {
+            framed = page;
+            preview.Look(page switch { 1 or 4 => Focus.Face, 2 => Focus.Eyes, 3 => Focus.Hair, GearPage => Focus.Slot(gearSlot), WeaponPage => Focus.Weapon, _ => Focus.Body });
+        }
+
+        // Objet survolé dans une liste : montré sans être choisi.
+        preview.Ask(tried ?? Draft(), page == WeaponPage);
+        if (tried == null) triedKey = default;
+        tried = null;
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
@@ -207,25 +253,37 @@ public sealed partial class Window
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + area, ImGui.GetColorU32(Ui.Night(0.065f)), 8 * scale);
 
+        // L'image prend toute la hauteur ; ses bords vides sont coupés si la place manque en largeur.
+        var picture = preview.Picture();
+        var tall = area.Y;
         var io = ImGui.GetIO();
-        if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
+        var hovered = ImGui.IsItemHovered();
+        if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) preview.ResetView();
         else if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
         {
-            if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) preview.Move(new Vector2(io.MouseDelta.X, -io.MouseDelta.Y));
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) preview.Move(new Vector2(io.MouseDelta.X, -io.MouseDelta.Y), tall);
             else preview.Turn(io.MouseDelta.X);
         }
 
-        if (ImGui.IsItemHovered() && io.MouseWheel != 0) preview.Zoom(io.MouseWheel);
-        if (preview.Picture() is not { } picture)
+        if (hovered && io.MouseWheel != 0)
+        {
+            // Le point sous la souris reste en place.
+            var from = (io.MousePos - at - area / 2) / tall;
+            preview.ZoomTo(preview.Scale * MathF.Pow(1.12f, io.MouseWheel), new Vector2(from.X, -from.Y));
+        }
+
+        if (picture is not { } image)
         {
             const string wait = "Chargement…";
             draw.AddText(at + (area - ImGui.CalcTextSize(wait)) / 2, ImGui.GetColorU32(Ui.Muted), wait);
             return;
         }
 
-        var size = picture.Size * MathF.Min(area.X / picture.Size.X, area.Y / picture.Size.Y);
+        var size = image.Size * (tall / image.Size.Y);
         var corner = at + (area - size) / 2;
-        draw.AddImage(picture.Image, corner, corner + size, Vector2.Zero, picture.Uv);
+        draw.PushClipRect(at, at + area, true);
+        draw.AddImage(image.Image, corner, corner + size, Vector2.Zero, image.Uv);
+        draw.PopClipRect();
     }
 
     // --- Réglages d'un octet de l'apparence.
@@ -252,6 +310,9 @@ public sealed partial class Window
         if (Ui.Toggle(label, ref on)) Set(index, (byte)(draft[index] ^ 0x80));
     }
 
+    // Images par rangée, partout : agrandir la fenêtre agrandit les images, sans en changer le nombre.
+    private const int GridColumns = 9;
+
     private void Icons(string label, Pick[] picks, byte value, Action<byte> pick)
     {
         if (label.Length > 0) { Ui.Row(label); Ui.EndRow(); }
@@ -264,7 +325,7 @@ public sealed partial class Window
         var at = ImGui.GetCursorScreenPos();
         var gap = MathF.Round(4 * scale);
         var width = Ui.Right - at.X;
-        var columns = Math.Max(1, (int)((width + gap) / (56 * scale + gap)));
+        const int columns = GridColumns;
         var side = MathF.Floor((width - gap * (columns - 1)) / columns);
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushID("grille" + id);
