@@ -16,7 +16,13 @@ public sealed unsafe class Sparkle
         ("Paillettes", "itm_kira_01f"), ("Étoiles", "itm_star_g0f"), ("Fleurs de cerisier", "itm_skhana0f"), ("Fleurs de prunier", "itm_umhana0f"),
     };
 
-    // chemin, lanceur, cible, durée (négative : celle du jeu), puis trois options laissées à zéro, comme le fait le jeu.
+    // Mog : un peu plus petit que dans le jeu.
+    private static float SizeOf(string file) => file == "mog_transform0f" ? 0.75f : 1;
+
+    // Passage de niveau : il ne commence qu'au bout de 0,8 s à la vitesse normale. Négative : celle du jeu.
+    private static float SpeedOf(string file) => file == "levelup1f" ? 2 : -1;
+
+    // chemin, lanceur, cible, vitesse (négative : celle du jeu), puis trois options laissées à zéro, comme le fait le jeu.
     private readonly delegate* unmanaged<byte*, nint, nint, float, byte, ushort, byte, nint> create;
 
     public bool Ready => create != null;
@@ -37,6 +43,13 @@ public sealed unsafe class Sparkle
         if (create == null || player == null || player->DrawObject == null) return;
         var path = $"vfx/common/eff/{file}.avfx";
         if (!Plugin.DataManager.FileExists(path)) { Plugin.Log.Warning($"Effet absent du jeu : {path}"); return; }
-        fixed (byte* text = Encoding.ASCII.GetBytes(path + "\0")) create(text, (nint)player, (nint)player, -1, 0, 0, 0);
+        nint made;
+        fixed (byte* text = Encoding.ASCII.GetBytes(path + "\0")) made = create(text, (nint)player, (nint)player, SpeedOf(file), 0, 0, 0);
+        var size = SizeOf(file);
+        if (made == 0 || size == 1) return;
+        // Sa place par rapport au personnage : une matrice 4 x 4, neutre au départ, que le jeu relit à chaque image.
+        var place = (float*)(made + 0x10);
+        if (place[0] != 1 || place[5] != 1 || place[10] != 1) { Plugin.Log.Warning("Taille de l'effet laissée telle quelle : réglage inattendu"); return; }
+        place[0] = place[5] = place[10] = size;
     }
 }
