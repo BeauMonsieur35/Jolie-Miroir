@@ -225,6 +225,10 @@ public sealed partial class Window : IDisposable
         if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : masque bleu, dé pour une surprise, baguette pour une copie. Dessous, le temps restant, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }
         var wide = config.TimerSize > 0 ? config.TimerSize : 34;
         if (Ui.Number("Taille##chrono", ref wide, 16, 150)) { config.TimerSize = wide; touched = true; }
+        var when = config.TimerWhen;
+        Ui.Row("Visible##chrono");
+        if (Ui.Segments(ref when, new[] { "Toujours", "En combat", "Hors combat" }, 0, "quand")) { config.TimerWhen = when; touched = true; }
+        Ui.EndRow();
         var locked = config.TimerLocked;
         if (Ui.Toggle("Verrouiller", ref locked, "L'icône ne se déplace plus à la souris. Le clic droit marche toujours.")) { config.TimerLocked = locked; touched = true; }
         TimerPlace();
