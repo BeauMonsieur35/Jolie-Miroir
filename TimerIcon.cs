@@ -36,17 +36,8 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
     private bool Hushed()
     {
         var c = Plugin.Condition;
-        if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51] || c[ConditionFlag.OccupiedInQuestEvent] || c[ConditionFlag.OccupiedInEvent]
-            || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene78]) return true;
-        // Intermission en défi ou raid : le jeu cache son interface de combat sans lancer de cinématique.
-        if (c[ConditionFlag.BoundByDuty] && Gone("_ActionBar") && Gone("_ParameterWidget")) return true;
+        if (MapButton.Hidden() || c[ConditionFlag.OccupiedInQuestEvent] || c[ConditionFlag.OccupiedInEvent]) return true;
         return config.TimerWhen switch { 1 => !c[ConditionFlag.InCombat], 2 => c[ConditionFlag.InCombat], _ => false };
-    }
-
-    private static bool Gone(string name)
-    {
-        var addon = MapButton.Find(name);
-        return addon != null && !addon->IsVisible;
     }
 
     public void Draw()

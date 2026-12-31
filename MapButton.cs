@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
@@ -29,10 +30,26 @@ internal static unsafe class MapButton
         catch (Exception e) { Plugin.Log.Warning(e, "Place des boutons de Jolie-Auras illisible"); }
     }
 
+    // Rien à l'écran, comme Jolie-Auras : chargement, changement de zone, cinématique, intermission.
+    public static bool Hidden()
+    {
+        var c = Plugin.Condition;
+        if (!Plugin.ClientState.IsLoggedIn || c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51]
+            || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene78]) return true;
+        // Intermission en défi ou raid : le jeu cache son interface de combat sans lancer de cinématique.
+        return c[ConditionFlag.BoundByDuty] && Gone("_ActionBar") && Gone("_ParameterWidget");
+    }
+
+    private static bool Gone(string name)
+    {
+        var addon = Find(name);
+        return addon != null && !addon->IsVisible;
+    }
+
     // Clics sur les deux boutons : la fenêtre, et le panneau des skins.
     public static (bool Window, bool Panel) Draw(Config config)
     {
-        if (!config.ShowButton && !config.ShowSkinButton) return default;
+        if ((!config.ShowButton && !config.ShowSkinButton) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return default;
