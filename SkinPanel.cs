@@ -207,7 +207,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         ImGui.TextColored(Ui.Gold, "Surprise");
         ImGui.TextColored(Ui.Muted, "Un look au hasard");
         ImGui.BeginGroup();
-        if (Plugin.Flower("de_bleu") is { } die)
+        if (Plugin.Flower("de_rose") is { } die)
         {
             var at = ImGui.GetCursorScreenPos();
             var side = MathF.Round(36 * scale);

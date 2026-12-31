@@ -28,10 +28,10 @@ internal static partial class Ui
         return Vector4.Min(color + new Vector4(more, more, more, 0), Vector4.One);
     }
 
-    public static readonly Vector4 StripDefault = new(0.333f, 0.773f, 1f, 1f); // le bleu du masque
+    public static readonly Vector4 StripDefault = new(0.89f, 0.604f, 0.706f, 1f); // rose poudré
 
     // Fond des fenêtres, pris dans les réglages avant chaque image. Le gris de Frost UI, comme Jolie-Auras.
-    public static readonly Vector4 BackDefault = new(0.129f, 0.129f, 0.129f, 0.98f);
+    public static readonly Vector4 BackDefault = new(0.022f, 0.025f, 0.047f, 0.98f); // bleu nuit
     public static Vector4 BackColor { get; set; } = BackDefault;
 
     // Le fond (0.065), puis des tons de plus en plus clairs de la même teinte : cartes, champs et boutons.
