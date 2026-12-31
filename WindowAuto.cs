@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
 using Lumina.Excel.Sheets;
 
 namespace JolieMiroir;

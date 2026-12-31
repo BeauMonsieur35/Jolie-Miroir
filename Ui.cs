@@ -19,7 +19,6 @@ internal static partial class Ui
             return (light < 0.45f ? Vector4.Lerp(StripColor, Vector4.One, (0.45f - light) / (1 - light)) : StripColor) with { W = 1 };
         }
     }
-    public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
     public static Vector4 Muted => Clear(new(0.56f, 0.57f, 0.67f, 1f));
     public static readonly Vector4 Cream = new(0xF6 / 255f, 0xEE / 255f, 0xD4 / 255f, 1f); // le blanc cassé de Jolie-Auras
     public static Vector4 Dim => Clear(new(0.35f, 0.36f, 0.46f, 1f));
@@ -214,61 +213,6 @@ internal static partial class Ui
         var open = ImGui.BeginTabItem(label, flags);
         ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(open ? Gold : new Vector4(0.33f, 0.33f, 0.33f, 1f)), 0, ImDrawFlags.None, 1f);
         return open;
-    }
-
-    // Titre de section : petit, doré, en majuscules, avec un filet dessous.
-    public static void Section(string text)
-    {
-        ImGui.Spacing();
-        ImGui.PushStyleColor(ImGuiCol.Text, Gold);
-        ImGui.TextUnformatted(text.ToUpperInvariant());
-        ImGui.PopStyleColor();
-        ImGui.Separator();
-    }
-
-    // Même chose pour un nombre à virgule : un dixième par clic.
-    public static bool Float(string label, ref float value, float min, float max, string format = "%.3f")
-    {
-        var shown = StartSlider(label);
-        var changed = ImGui.SliderFloat("##v", ref value, min, max, format);
-        var step = Steps();
-        if (step != 0 && Math.Clamp(MathF.Round(value * 10 + step) / 10, min, max) is var next && next != value) { value = next; changed = true; }
-        EndSlider(shown);
-        return changed;
-    }
-
-    private static float StepGap => 2 * ImGuiHelpers.GlobalScale;
-
-    private static string StartSlider(string label)
-    {
-        var width = ImGui.CalcItemWidth() - (ImGui.GetFrameHeight() + StepGap) * 2;
-        ImGui.BeginGroup();
-        ImGui.PushID(label);
-        ImGui.SetNextItemWidth(MathF.Max(50 * ImGuiHelpers.GlobalScale, width));
-        var cut = label.IndexOf("##", StringComparison.Ordinal);
-        return cut < 0 ? label : label[..cut];
-    }
-
-    private static void EndSlider(string shown)
-    {
-        if (shown.Length > 0)
-        {
-            ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(shown);
-        }
-
-        ImGui.PopID();
-        ImGui.EndGroup();
-    }
-
-    // Boutons « - » et « + » à la suite du curseur : -1, 1, ou 0 sans clic. Bouton maintenu : la valeur défile.
-    private static int Steps()
-    {
-        ImGui.SameLine(0, StepGap);
-        var step = StepButton("-") ? -1 : 0;
-        ImGui.SameLine(0, StepGap);
-        return StepButton("+") ? 1 : step;
     }
 
     private static bool StepButton(string sign)

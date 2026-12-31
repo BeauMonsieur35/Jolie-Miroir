@@ -372,7 +372,7 @@ public sealed class ItemBook
         }
 
         var model = real & WeaponMask;
-        Gear? shown = null;
+        Gear? shown;
         if (piece.Item is { } id && ById.TryGetValue(id, out shown) && shown.Category == kind.Category) model = (own != null ? shown.Main : shown.OffHand) & WeaponMask;
         else shown = null;
         if (model == 0) return 0;
