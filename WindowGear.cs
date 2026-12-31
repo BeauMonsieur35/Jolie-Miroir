@@ -718,7 +718,7 @@ public sealed partial class Window
         if (!config.Skins.Exists(s => s.Part == part)) Ui.Note(part switch { Part.Look => "Aucun personnage pour l'instant.", Part.Outfit => "Aucune tenue pour l'instant.", Part.Npc => "Aucun PNJ pour l'instant : cible-en un, copie-le depuis le panneau, puis enregistre-le.", _ => "Aucun skin pour l'instant." });
         (int From, int To)? move = null;
         var gone = -1;
-        // Contour vert : celui que montre l'aperçu, survolé ou, sans survol, pareil aux réglages en cours.
+        // Contour de couleur : celui que montre l'aperçu, survolé ou, sans survol, pareil aux réglages en cours.
         var current = part == Part.Both ? Saved(string.Empty) : Saved(string.Empty).Only(part);
         var seenNow = lastPointed ?? config.Skins.Find(current.Same);
         if (part == Part.Npc) DrawNpcs(seenNow, config.Skins.Find(current.Same));
