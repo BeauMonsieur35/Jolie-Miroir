@@ -31,7 +31,7 @@ public sealed partial class Window
     {
         if (IsOpen && !reduced && page < AutoPage) return; // l'aperçu est à l'écran : c'est lui qui s'en occupe
         if (developedAt == ImGui.GetFrameCount() || items() == null || Plugin.Condition[ConditionFlag.InCombat]) return;
-        if (posing == null && !config.Skins.Exists(Waiting)) return;
+        if (posing == null && Next() == null) return;
         developedAt = ImGui.GetFrameCount();
         alone = true;
         if (Pose() is { } photo)
@@ -45,11 +45,14 @@ public sealed partial class Window
         alone = false;
     }
 
+    // La prochaine photo à faire : « Moi » d'abord, si le vrai personnage a changé.
+    private SavedSkin? Next() => Myself(false) ?? Myself(true) ?? config.Skins.Find(Waiting);
+
     // Le skin à montrer pour sa photo ; null : rien à photographier.
     private Skin? Pose()
     {
         if (posing != null && (!alone && page != SkinPage || posing.Of.Length == 0 && !config.Skins.Contains(posing))) StopPose();
-        if (posing == null && (alone ? config.Skins.Find(Waiting) : page == SkinPage && framed == page ? Myself(false) ?? Myself(true) ?? config.Skins.Find(Waiting) : null) is { } next)
+        if (posing == null && (alone || page == SkinPage && framed == page ? Next() : null) is { } next)
         {
             (posing, waited, steady) = (next, 0, 0);
             // Une tenue est photographiée sur le vrai personnage, comme dans l'aperçu.
@@ -112,7 +115,7 @@ public sealed partial class Window
         draw.PopClipRect();
     }
 
-    private string triedSelf = string.Empty, triedFace = string.Empty; // dernier état photographié ou essayé : pas de nouvel essai
+    private string triedSelf = string.Empty, triedFace = string.Empty; // dernier état photographié, ou essayé jusqu'au bout : pas de nouvel essai. Une photo interrompue se refait.
 
     // Le haut porté en ce moment cache la tête (costume entier).
     private unsafe bool HoodedTop()
@@ -136,8 +139,6 @@ public sealed partial class Window
         // Seul ce qui se voit sur la photo compte : la tête, la coiffe et le haut. Le premier chiffre change avec le cadrage, pour la refaire.
         var now = $"4-{PlayerState.Instance()->ContentId:X}-{Convert.ToHexString(look)}-{(bare || worn.IsHatHidden ? 0 : worn.EquipmentModelIds[0].Value):X}-{worn.EquipmentModelIds[1].Value:X}";
         if (now == (bare ? triedFace : triedSelf) || (bare ? MyFace : Me) is { Photo.Length: > 0 } old && old.Of == now && File.Exists(PhotoPath(old.Photo))) return null;
-        if (bare) triedFace = now;
-        else triedSelf = now;
         return new SavedSkin { Name = "Moi", Look = look, Of = now, Part = bare ? Part.Look : Part.Both, Outfit = bare ? SavedSkin.BareHead() : new Outfit() };
     }
 
@@ -156,6 +157,12 @@ public sealed partial class Window
         steady = picture != null && preview.Settled ? steady + passed : 0;
         if (steady < Steady && waited < 15) return;
         seen.Add(skin);
+        if (skin.Of.Length > 0)
+        {
+            if (skin.Part == Part.Look) triedFace = skin.Of;
+            else triedSelf = skin.Of;
+        }
+
         taken++;
         if (steady >= Steady && picture is { } image) Shoot(skin, image);
         else Plugin.Log.Warning($"Pas de photo pour « {skin.Name} » : l'aperçu n'était pas prêt");

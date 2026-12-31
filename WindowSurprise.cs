@@ -61,6 +61,11 @@ public sealed partial class Window
         Ui.EndRow();
         Ui.EndCard();
 
+        Ui.Card("Temps de recharge", "Attente entre deux surprises, avec le dé de la carte, la fenêtre des skins ou la commande. La roulette et le bouton de cette page n'attendent pas.");
+        var wait = config.SurpriseWait;
+        if (Ui.Number("Secondes", ref wait, 0, 3600, "0 : aucune attente.", "%d s")) { config.SurpriseWait = wait; touched = true; }
+        Ui.EndCard();
+
         var roulette = config.SurpriseRoulette;
         if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
         Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");
@@ -74,8 +79,14 @@ public sealed partial class Window
     }
 
     // Depuis le panneau ou à l'entrée d'une instance : un look au hasard à partir de ce qui est porté, mis tout de suite. Rend la raison si c'est impossible.
-    public string? SurpriseNow()
+    // byHand : demandé par un clic ou une commande, donc soumis au temps de recharge ; la roulette ne l'est pas.
+    private DateTime surprised;
+    public float SurpriseLeft => MathF.Max(0, config.SurpriseWait - (float)(DateTime.UtcNow - surprised).TotalSeconds);
+    public static string LeftWords(float left) => left >= 60 ? $"Encore {(int)MathF.Ceiling(left) / 60} min {(int)MathF.Ceiling(left) % 60:00} s" : $"Encore {MathF.Ceiling(left):0} s";
+
+    public string? SurpriseNow(bool byHand = false)
     {
+        if (byHand && SurpriseLeft is > 0 and var left) return "Surprise en recharge. " + LeftWords(left) + ".";
         var worn = disguise.Wanted;
         if (items() == null) return "Liste des objets en préparation…";
         if ((disguise.Blocked(worn?.Look) ?? (disguise.OwnLook is { Valid: true } ? null : "Personnage pas encore chargé.")) is { } reason) return reason;
@@ -94,6 +105,7 @@ public sealed partial class Window
         if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
         var minutes = config.SurpriseMinutes;
         Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null, Origin.Surprise); else disguise.Set(skin, from: Origin.Surprise); });
+        if (byHand) surprised = DateTime.UtcNow;
         return null;
     }
 

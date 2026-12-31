@@ -138,7 +138,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sky => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sparkles => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.eclats.png").GetWrapOrDefault();
 
-    private void Surprise() => Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow());
+    private void Surprise() => Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow(true));
 
     private void Mix()
     {
@@ -171,10 +171,10 @@ public sealed class Plugin : IDalamudPlugin
         sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins, surprise, mix) = MapButton.Draw(config);
+        var (opened, skins, surprise, mix) = MapButton.Draw(config, window.SurpriseLeft);
         if (opened) window.Toggle();
         if (skins) panel.Toggle();
-        if (surprise) Surprise();
+        if (surprise && window.SurpriseLeft <= 0) Surprise(); // en recharge : l'info-bulle le dit déjà
         if (mix) Mix();
         label.Draw();
         timer.Draw();

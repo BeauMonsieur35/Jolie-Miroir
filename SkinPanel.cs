@@ -217,7 +217,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.SameLine();
         }
 
-        ImGui.BeginDisabled(nothing);
+        var left = window.SurpriseLeft;
+        ImGui.BeginDisabled(nothing || left > 0);
         ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold with { W = 0.88f });
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, Ui.Gold with { W = 0.75f });
@@ -228,8 +229,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         ImGui.EndGroup();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            if (pressed) refused = window.SurpriseNow();
-            ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : "Un look au hasard, mis tout de suite.")) + "\nClic droit : choisir ce qui est mélangé");
+            if (pressed) refused = window.SurpriseNow(true);
+            ImGui.SetTooltip((refused ?? (nothing ? "Rien à mélanger pour l'instant." : left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Un look au hasard, mis tout de suite.")) + "\nClic droit : choisir ce qui est mélangé");
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
         }
         else refused = null;

@@ -47,7 +47,7 @@ internal static unsafe class MapButton
     }
 
     // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, et ce qui est mélangé (clic droit sur le dé).
-    public static (bool Window, bool Panel, bool Surprise, bool Mix) Draw(Config config)
+    public static (bool Window, bool Panel, bool Surprise, bool Mix) Draw(Config config, float wait)
     {
         if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
@@ -69,7 +69,15 @@ internal static unsafe class MapButton
         if (config.ShowSkinButton) at += along;
 
         if (config.ShowDieButton && Plugin.Flower("de") is { } die)
-            surprise = MapSquare("##joliemiroirsurprise", at, size, scale, "Jolie-Miroir : clic pour un look au hasard, tout de suite\nClic droit : choisir ce qui est mélangé", Picture(die), out mix);
+            surprise = MapSquare("##joliemiroirsurprise", at, size, scale, (wait > 0 ? $"Jolie-Miroir : surprise en recharge\n{Window.LeftWords(wait)}" : "Jolie-Miroir : clic pour un look au hasard, tout de suite") + "\nClic droit : choisir ce qui est mélangé", (draw, min, max, tint) =>
+            {
+                Picture(die)(draw, min, max, tint);
+                if (wait <= 0) return;
+                // En recharge : un voile qui descend jusqu'à disparaître.
+                var pad = min - new Vector2(MathF.Round(size.X * 0.14f));
+                var part = Math.Clamp(wait / Math.Max(1, config.SurpriseWait), 0, 1);
+                draw.AddRectFilled(pad + new Vector2(0, size.Y * (1 - part)), pad + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f)), Math.Max(2f, size.X * 0.1f));
+            }, out mix);
         return (window, panel, surprise, mix);
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>

@@ -162,6 +162,7 @@ public sealed class Config : IPluginConfiguration
     // Bouton Surprise.
     public Blend SurpriseMix { get; set; } = Blend.All;
     public int SurpriseMinutes { get; set; } // durée d'une surprise mise en jeu, avant le retour au skin d'avant ; 0 : sans limite
+    public int SurpriseWait { get; set; } // secondes entre deux surprises demandées à la main ; 0 : aucune attente
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
     public bool SurpriseLoose { get; set; } // pièces dépareillées
     public bool SurpriseChaos { get; set; } // chaque pièce et chaque teinture tirée à part
