@@ -387,6 +387,7 @@ public sealed partial class Window
     private void Grid(string id, Look look, Func<IEnumerable<Gear>> choices, Piece? piece, Gear? real, Action<Outfit, Piece> put)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        Ui.Card("Choisir");
         var button = ImGui.CalcTextSize("Favoris").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetFrameHeight();
         Ui.Search("##recherche", ref search, MathF.Max(80, Ui.Right - ImGui.GetCursorScreenPos().X - button - ImGui.GetStyle().ItemSpacing.X));
         ImGui.SameLine();
@@ -429,7 +430,7 @@ public sealed partial class Window
         }
 
         var list = found!;
-        var size = new Vector2(Ui.Right - ImGui.GetCursorScreenPos().X, MathF.Max(170 * scale, ImGui.GetContentRegionAvail().Y - 4 * scale));
+        var size = new Vector2(Ui.Right - ImGui.GetCursorScreenPos().X, MathF.Max(170 * scale, ImGui.GetContentRegionAvail().Y - 24 * scale)); // reste le bas du cadre
         if (ImGui.BeginChild("grille", size, false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             if (fresh) ImGui.SetScrollY(0);
@@ -500,6 +501,7 @@ public sealed partial class Window
         }
 
         ImGui.EndChild();
+        Ui.EndCard();
     }
 
     private readonly Dictionary<uint, List<Gear>> twins = new(); // objets non montrés, de même apparence que celui de la liste

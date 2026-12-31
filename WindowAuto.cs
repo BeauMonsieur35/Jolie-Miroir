@@ -19,24 +19,24 @@ public sealed partial class Window
         if (ImGui.BeginChild("auto", ImGui.GetContentRegionAvail(), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             var right = Ui.Right;
-            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * ImGuiHelpers.GlobalScale;
+            Ui.Right = Ui.ScrollRight;
             var on = config.AutoSkins;
-            if (Ui.Card("Skins automatiques", ref on, "Le skin choisi se met tout seul, dès que possible et jamais en plein combat.")) { config.AutoSkins = on; touched = true; }
-            Ui.Note("Un skin mis à la main reste jusqu'au prochain changement de job, de lieu ou de moment.");
+            Ui.Note("Le skin choisi se met tout seul, dès que possible et jamais en plein combat. Un skin mis à la main reste jusqu'au prochain changement de job, de lieu ou de moment.");
             if (!config.Skins.Exists(s => s.Part is Part.Both or Part.Npc)) Ui.Note("Enregistre d'abord un skin dans « Skins et tenues ».");
-            Ui.EndCard();
+            Ui.Gap();
 
             ImGui.BeginDisabled(!on);
-            Ui.Split();
+            Ui.Columns();
             Ui.Card("Lieu et moment", "Passe avant le job. Si plusieurs vont ensemble : donjon d'abord, puis nuit, puis ville. En partant, le skin du job ou celui d'avant revient.");
             MomentRow("Donjon", Moment.Duty, "Donjons, défis, raids et JcJ.");
             MomentRow("Nuit", Moment.Night, "De 18 h à 6 h, heure d'Éorzéa : environ 35 minutes sur 70.");
             MomentRow("Ville", Moment.Town, "Villes, auberges, quartiers résidentiels et maisons.");
             Ui.EndCard();
             DrawSets();
-            for (var role = 0; role < Roles.Length; role++)
+            // Artisans et récolteurs à gauche, sous le reste ; les jobs de combat à droite.
+            foreach (var role in new[] { 5, 6, 0, 1, 2, 3, 4 })
             {
-                if (role == 3) Ui.SecondColumn();
+                if (role == 0) Ui.SecondColumn();
                 Ui.Card(Roles[role]);
                 foreach (var job in jobs)
                     if (job.Role == role && JobRow("job" + job.Id, job.Name, job.Icon, config.JobSkins.GetValueOrDefault(job.Id)) is { } choice) { config.JobSkins[job.Id] = choice; touched = true; }
@@ -88,7 +88,7 @@ public sealed partial class Window
 
     private string? JobRow(string id, string name, uint icon, string? now)
     {
-        Ui.Row("##" + id, half: true);
+        Ui.Row("##" + id);
         var at = Ui.RowAt;
         var high = ImGui.GetFrameHeight();
         var em = ImGui.GetFontSize();
@@ -130,10 +130,9 @@ public sealed partial class Window
 
     private void DrawSparkle()
     {
-        Ui.Split();
-        var on = config.Sparkle;
-        if (Ui.Card("Effet de transformation", ref on, "Joué sur ton personnage quand son apparence change. Toi seule le vois.")) { config.Sparkle = on; touched = true; }
-        ImGui.BeginDisabled(!on);
+        Ui.Columns();
+        Ui.Card("Effets", "Joués sur ton personnage quand son apparence change. Toi seule les vois.");
+        ImGui.BeginDisabled(!config.Sparkle);
         EffectRow("Skin", Change.Skin, "Un skin entier, avec son personnage et sa tenue.");
         EffectRow("Personnage", Change.Look, "Seulement le personnage ou la voix.");
         EffectRow("Tenue", Change.Outfit, "Seulement les vêtements.");

@@ -31,29 +31,6 @@ public sealed partial class Window
         _ => "Les boutons près de la mini-carte et les options",
     };
 
-    // Point du menu : allumé, éteint, ou absent quand la page n'a rien à allumer.
-    private bool? Lights(int index, Look? own) => index switch
-    {
-        0 => Differs(own, 1, 4, B.Height, B.Muscle, B.Bust, B.Skin, B.Tail),
-        1 => Differs(own, B.Face, 12, B.Tattoo, B.Jaw, B.Eyebrow, B.Nose, B.Mouth),
-        2 => Differs(own, B.Eye, 9, B.EyeColor),
-        3 => Differs(own, B.Hair, B.HairColor, 7, 11),
-        4 => Differs(own, B.Paint, 25, B.Lip),
-        GearPage => config.DraftOutfit.Gear.Count > 0,
-        WeaponPage => config.DraftOutfit.Weapons.Count > 0,
-        SurprisePage => config.SurpriseRoulette,
-        AutoPage => config.AutoSkins,
-        SparklePage => config.Sparkle,
-        _ => null,
-    };
-
-    private bool Differs(Look? own, params int[] places)
-    {
-        if (draft == null || own == null) return false;
-        var mine = own.Bytes;
-        return places.Any(p => draft[p] != mine[p]);
-    }
-
     // Ouvre, ferme, ou rouvre en grand quand elle est réduite.
     public void Toggle()
     {
@@ -176,6 +153,7 @@ public sealed partial class Window
         Glow(draw, at.X, end, window.Y + ImGui.GetStyle().WindowRounding, window.Y + line);
 
         var x = at.X + MathF.Round(24 * scale);
+        var top = window.Y + MathF.Round(13 * scale);
         float low;
         using (Fonts.Push(titleFont, TitleSize * scale))
         {
@@ -198,6 +176,22 @@ public sealed partial class Window
         signAt = spot + new Vector2(-frame / 2, frame / 2);
         ImGui.SetCursorScreenPos(spot - new Vector2(frame, 0));
         if (WindowSign('-', frame, "Réduire, pour voir ton personnage")) reduced = true;
+
+        // Pages qui s'activent en entier.
+        if (page != AutoPage && page != SparklePage) return;
+        ImGui.SetCursorScreenPos(new Vector2(x, top - 1));
+        Ui.Right = spot.X - frame - MathF.Round(16 * scale);
+        Ui.Row("##module");
+        var on = page == AutoPage ? config.AutoSkins : config.Sparkle;
+        if (Ui.Switch(ref on))
+        {
+            if (page == AutoPage) config.AutoSkins = on;
+            else config.Sparkle = on;
+            touched = true;
+        }
+
+        Ui.Word(on ? "Activé" : "Désactivé", on ? Ui.Cream : Ui.Muted);
+        ImGui.PopID();
     }
 
     // Bandeau : un reflet qui descend jusqu'au trait de lumière. Le trait, de plus en plus vif vers la droite, y monte en une longue vague.

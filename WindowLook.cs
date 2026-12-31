@@ -30,7 +30,7 @@ public sealed partial class Window
         var right = Ui.Right;
         if (ImGui.BeginChild("reglages", new Vector2(left, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
-            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
+            Ui.Right = Ui.ScrollRight;
             var c = book.Get(draft[4], draft[1]);
             if (page is >= 0 and <= 4 or GearPage or WeaponPage && Locked) DrawLocked();
             else switch (page)
@@ -215,8 +215,8 @@ public sealed partial class Window
         var both = draft![9] == draft[B.EyeColor];
         Colour(both ? "Couleur des yeux" : "Œil droit", book.EyeColors, 9, both ? B.EyeColor : -1);
         Colour("Œil gauche", book.EyeColors, B.EyeColor);
-        Ui.EndCard();
         Ui.Note("Pour des yeux de deux couleurs, change l'œil gauche.");
+        Ui.EndCard();
     }
 
     private void DrawHair(Choices c)

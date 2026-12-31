@@ -7,7 +7,10 @@ namespace JolieMiroir;
 // Style des fenêtres (bleu nuit et crème, coins arrondis, titres dorés, fin liseré en haut) et quelques composants maison.
 internal static partial class Ui
 {
-    // Titres, choix en cours et repères : la couleur du liseré, éclaircie si elle est trop sombre pour être lue.
+    // Titres des cadres : jaune doux, comme dans Jolie-Auras ; la couleur du plugin marque ce qui se règle ou s'allume.
+    public static readonly Vector4 TitleInk = new(0xF0 / 255f, 0xD6 / 255f, 0x8C / 255f, 1f);
+
+    // Titres du menu, choix en cours et repères : la couleur du liseré, éclaircie si elle est trop sombre pour être lue.
     public static Vector4 Gold
     {
         get
@@ -18,7 +21,7 @@ internal static partial class Ui
     }
     public static readonly Vector4 Green = new(0.30f, 0.82f, 0.42f, 1f);
     public static Vector4 Muted => Clear(new(0.56f, 0.57f, 0.67f, 1f));
-    public static readonly Vector4 Cream = new(0.976f, 0.933f, 0.875f, 1f);
+    public static readonly Vector4 Cream = new(0xF6 / 255f, 0xEE / 255f, 0xD4 / 255f, 1f); // le blanc cassé de Jolie-Auras
     public static Vector4 Dim => Clear(new(0.35f, 0.36f, 0.46f, 1f));
 
     // Textes discrets : éclaircis d'autant que le fond est clair, pour rester lisibles.
@@ -96,7 +99,7 @@ internal static partial class Ui
 
     // Titres des parties d'une page : plus petits, en capitales.
     public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? SectionFont { get; set; }
-    public const float SectionSize = 16;
+    public const float SectionSize = 18;
 
     private static IDisposable? SectionHeading() => SectionFont == null ? null : Fonts.Push(SectionFont, SectionSize * ImGuiHelpers.GlobalScale);
 
@@ -109,6 +112,10 @@ internal static partial class Ui
     // À appeler avant Begin ; PopStyle après End.
     private static readonly Dictionary<uint, (float Now, float Goal)> Scrolls = new();
     private static int wheelFrame;
+
+    // Bord droit d'une zone qui défile. La place de la barre de défilement est toujours réservée : sinon elle rétrécit les images,
+    // qui n'ont alors plus besoin d'elle, elle part, elles regrandissent, et la fenêtre tremble.
+    public static float ScrollRight => ImGui.GetWindowPos().X + ImGui.GetWindowSize().X - ImGui.GetStyle().ScrollbarSize - 6 * ImGuiHelpers.GlobalScale;
 
     // Molette douce, à appeler juste avant EndChild dans une zone ouverte avec NoScrollWithMouse.
     // reset : le contenu a changé, on repart de là où est la zone.

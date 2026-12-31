@@ -3,7 +3,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace JolieMiroir;
 
-// Mise en page des réglages : cartes sur deux colonnes, une ligne par réglage (nom à gauche, réglage à droite).
+// Mise en page des réglages : un cadre par sujet, sur deux colonnes, une ligne par réglage (nom à gauche, réglage à droite).
 internal static partial class Ui
 {
     private static Vector4 CardBack => Night(0.105f);
@@ -14,7 +14,7 @@ internal static partial class Ui
 
     private static float Em => ImGui.GetFontSize();
     private static float Pad => MathF.Round(Em * 0.8f);
-    private static float RowHeight => ImGui.GetFrameHeight() + 2;
+    private static float RowHeight => ImGui.GetFrameHeight() + MathF.Round(Em * 0.3f);
     private static float Between => MathF.Round(Em * 0.5f);
 
     // --- Recherche : chaque ligne dessinée dit où elle se trouve ; celle qu'on a choisie est surlignée.
@@ -45,32 +45,100 @@ internal static partial class Ui
         Color(ImGuiCol.Button, 0.18f, 0.18f, 0.18f);
         Color(ImGuiCol.ButtonHovered, 0.25f, 0.25f, 0.25f);
         Color(ImGuiCol.ButtonActive, 0.31f, 0.31f, 0.31f);
+        Color(ImGuiCol.Border, 0.27f, 0.27f, 0.27f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
     }
 
-    public static void PopFields() => ImGui.PopStyleColor(5);
+    public static void PopFields()
+    {
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor(6);
+    }
 
-    // --- Entre Split et Join, les lignes d'une partie se rangent deux par deux ; une seule colonne quand la fenêtre est étroite.
-    private static bool paired;
+    // --- Entre Split et Join, les cadres se rangent sur deux colonnes ; une seule quand la fenêtre est étroite.
+    private static Vector2 splitTop;
+    private static float splitRight, splitShift, splitGap;
+    private static readonly float[] SplitLow = new float[2];
+    private static int splitSide;
+    private static ulong splitWindow; // une petite fenêtre ouverte par-dessus ne suit pas ces colonnes
 
-    public static void Split() => paired = Right - ImGui.GetCursorScreenPos().X >= Em * 42;
+    // Chaque cadre garde sa colonne tant que la page reste ouverte : en déplier un ne fait pas sauter les autres.
+    private static readonly Dictionary<string, int> Sides = new();
+    private static string sidesOf = string.Empty;
 
-    // L'ancienne seconde colonne : ses parties viennent maintenant à la suite, sur toute la largeur.
-    public static void SecondColumn() { }
+    // Colonnes fixes : ce qui est dessiné avant SecondColumn va à gauche, le reste à droite. Les mêmes cartes restent ainsi au même endroit sur toutes les pages.
+    private static bool fixedSides;
+    private static int fixedSide;
 
-    public static void Join() => paired = false;
+    public static void Columns()
+    {
+        Split();
+        (fixedSides, fixedSide) = (true, 0);
+    }
 
-    // --- Parties d'une page : un titre, puis ses lignes sur un fond rayé. Le fond est peint avec la hauteur de l'image précédente.
+    public static void Split()
+    {
+        fixedSides = false;
+        if (Collecting) return;
+        if (sidesOf != Page + PageTab) { sidesOf = Page + PageTab; Sides.Clear(); }
+        splitTop = ImGui.GetCursorScreenPos();
+        splitRight = Right;
+        splitSide = 0;
+        splitWindow = WindowKey();
+        splitGap = MathF.Round(Between * 1.6f);
+        SplitLow[0] = SplitLow[1] = splitTop.Y;
+        var width = Right - splitTop.X;
+        splitShift = width < Em * 42 ? 0 : MathF.Round((width + splitGap) / 2);
+        if (splitShift > 0) Right = splitTop.X + splitShift - splitGap;
+    }
+
+    // Va dans la colonne demandée, sous ce qui s'y trouve déjà.
+    private static void GoSide(int side)
+    {
+        if (side != splitSide)
+        {
+            if (side == 1) ImGui.Indent(splitShift);
+            else ImGui.Unindent(splitShift);
+            splitSide = side;
+        }
+
+        Right = side == 1 ? splitRight : splitTop.X + splitShift - splitGap;
+        ImGui.SetCursorScreenPos(new Vector2(splitTop.X + side * splitShift, SplitLow[side]));
+    }
+
+    // Un nouveau cadre va dans la colonne la plus courte.
+    private static void PickSide(string key)
+    {
+        if (splitShift <= 0 || splitWindow != WindowKey()) return;
+        SplitLow[splitSide] = ImGui.GetCursorScreenPos().Y;
+        if (fixedSides) { GoSide(fixedSide); return; }
+        if (!Sides.TryGetValue(key, out var side)) Sides[key] = side = SplitLow[1] < SplitLow[0] - 1 ? 1 : 0;
+        GoSide(side);
+    }
+
+    // Après Split, les cadres choisissent leur colonne tout seuls ; après Columns, les suivants vont à droite.
+    public static void SecondColumn() => fixedSide = 1;
+
+    public static void Join()
+    {
+        if (splitShift <= 0) return;
+        SplitLow[splitSide] = ImGui.GetCursorScreenPos().Y;
+        SplitLow[0] = MathF.Max(SplitLow[0], SplitLow[1]);
+        GoSide(0);
+        Right = splitRight;
+        splitShift = 0;
+    }
+
+    // --- Cadres : un titre sur une bande de couleur, puis une ligne par réglage. Le fond est peint avec la hauteur de l'image précédente.
     private static readonly Dictionary<string, float> Heights = new();
     private static readonly HashSet<string> Opened = new();
     private static (string Key, Vector2 At, float Right) card;
 
-    // La partie en cours, et où en sont ses lignes. Une petite fenêtre ouverte par-dessus a la sienne (voir Keep).
+    // Le cadre en cours, et où en sont ses lignes. Une petite fenêtre ouverte par-dessus a le sien (voir Keep).
     private struct Flow
     {
-        public ulong Window; // liste de dessin de la partie ; 0 : aucune partie ouverte
-        public bool Pairs, Waiting, Second, Placed;
-        public Vector2 Next; // où ImGui se trouve après la ligne de gauche : si rien n'a été dessiné depuis, la suivante va à droite
-        public float FreeY, Right;
+        public ulong Window; // liste de dessin du cadre ; 0 : aucun cadre ouvert
+        public float Next; // où ImGui se trouve après la dernière ligne : plus bas, autre chose a été dessiné depuis
         public int Line;
     }
 
@@ -78,52 +146,49 @@ internal static partial class Ui
 
     private static unsafe ulong WindowKey() => (ulong)ImGui.GetWindowDrawList().Handle;
 
-    // Place une ligne : à gauche, à droite, ou sur toute la largeur. Peint sa bande.
-    private static void PlaceRow(bool whole)
+    // Un trait fin entre deux lignes.
+    private static void RowLine()
     {
-        flow.Placed = false;
-        if (titleRow || flow.Window == 0 || flow.Window != WindowKey()) return;
-        flow.Placed = true;
-        flow.Right = Right;
-        flow.Second = false;
-        var at = ImGui.GetCursorScreenPos();
-        var middle = card.At.X + MathF.Round((card.Right - card.At.X) / 2);
-        var gap = ImGui.GetStyle().ItemSpacing.Y;
-        if (flow.Waiting && !whole && (at - flow.Next).LengthSquared() < 1)
-        {
-            flow.Waiting = false;
-            flow.Second = true;
-            ImGui.SetCursorScreenPos(new Vector2(at.X + middle + 1 - card.At.X, flow.FreeY));
-            return;
-        }
-
-        flow.Waiting = false;
-        var draw = ImGui.GetWindowDrawList();
-        var ink = ImGui.GetColorU32(Night(flow.Line++ % 2 == 0 ? 0.105f : 0.082f));
-        var (top, low) = (at.Y - gap / 2, at.Y + RowHeight + gap / 2);
-        if (!flow.Pairs || whole) { draw.AddRectFilled(new Vector2(card.At.X, top), new Vector2(card.Right, low), ink); return; }
-        draw.AddRectFilled(new Vector2(card.At.X, top), new Vector2(middle - 1, low), ink);
-        draw.AddRectFilled(new Vector2(middle + 1, top), new Vector2(card.Right, low), ink);
-        flow.Waiting = true;
-        flow.FreeY = at.Y;
-        Right = middle - 1 - Pad;
+        if (titleRow || flow.Window == 0 || flow.Window != WindowKey() || flow.Line++ == 0) return;
+        var y = MathF.Round(ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y / 2);
+        ImGui.GetWindowDrawList().AddRectFilled(new Vector2(card.At.X + 1, y), new Vector2(card.Right - 1, y + 1), ImGui.GetColorU32(Night(0.165f)));
     }
 
-    private static float TitleGap => MathF.Round(Between * 0.5f);
+    // Marge au-dessus et au-dessous du titre : la première ligne commence juste sous la bande.
+    private static float TitleGap => MathF.Round(ImGui.GetStyle().ItemSpacing.Y / 2);
 
     private static void StartCard(string title, bool plain = false)
     {
+        var key = (Collecting ? "?" : string.Empty) + Page + title;
+        PickSide(key);
         var at = ImGui.GetCursorScreenPos();
-        card = ((Collecting ? "?" : string.Empty) + Page + title, at, Right);
-        flow = new Flow { Window = WindowKey(), Pairs = paired && !plain && !Collecting };
-        // Sous le titre seulement ; rien quand la partie n'a pas de lignes.
-        var skip = plain ? 0 : TitleGap + RowHeight + ImGui.GetStyle().ItemSpacing.Y / 2;
-        if (Heights.TryGetValue(card.Key, out var height) && height > skip + 4)
-            ImGui.GetWindowDrawList().AddRectFilled(at + new Vector2(0, skip), new Vector2(Right, at.Y + height), ImGui.GetColorU32(Night(0.092f)), Round(3));
+        card = (key, at, Right);
+        flow = new Flow { Window = WindowKey() };
+        if (Heights.TryGetValue(key, out var height)) Frame(at, new Vector2(Right, at.Y + height), plain ? 0 : TitleGap * 2 + RowHeight);
         ImGui.PushID(title);
         ImGui.Indent(Pad);
         ImGui.SetCursorScreenPos(new Vector2(at.X + Pad, at.Y + (plain ? Between * 0.7f : TitleGap)));
         Right -= Pad;
+    }
+
+    private static void Frame(Vector2 min, Vector2 max, float head)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var round = Round(8);
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(CardBack), round);
+        if (head > 0)
+        {
+            // Bande du titre, qui pâlit vers la droite ; ses deux bouts suivent l'arrondi du cadre.
+            var (strong, soft) = (ImGui.GetColorU32(Accent with { W = 0.2f }), ImGui.GetColorU32(Accent with { W = 0.03f }));
+            var low = MathF.Min(max.Y, min.Y + head);
+            var closed = max.Y - low < 2;
+            draw.AddRectFilled(min, new Vector2(min.X + round, low), strong, round, closed ? ImDrawFlags.RoundCornersLeft : ImDrawFlags.RoundCornersTopLeft);
+            draw.AddRectFilledMultiColor(new Vector2(min.X + round, min.Y), new Vector2(max.X - round, low), strong, soft, soft, strong);
+            draw.AddRectFilled(new Vector2(max.X - round, min.Y), new Vector2(max.X, low), soft, round, closed ? ImDrawFlags.RoundCornersRight : ImDrawFlags.RoundCornersTopRight);
+            if (!closed) draw.AddRectFilled(new Vector2(min.X, low - 1), new Vector2(max.X, low), ImGui.GetColorU32(Accent with { W = 0.22f }));
+        }
+
+        draw.AddRect(min, max, ImGui.GetColorU32(Accent with { W = 0.24f }), round);
     }
 
     private static void CardTitle(string title, string help)
@@ -208,7 +273,9 @@ internal static partial class Ui
 
     public static void EndCard()
     {
-        var low = ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y / 2 + (flow.Placed ? 0 : Between * 0.5f);
+        // Un peu d'air en bas, sauf quand le cadre finit par une ligne ou par son titre.
+        var y = ImGui.GetCursorScreenPos().Y;
+        var low = y - TitleGap + (MathF.Abs(y - flow.Next) < 1 ? 0 : Between * 0.5f);
         flow = default;
         Heights[card.Key] = low - card.At.Y;
         ImGui.Unindent(Pad);
@@ -216,7 +283,7 @@ internal static partial class Ui
         Right = card.Right;
         ImGui.SetCursorScreenPos(card.At);
         ImGui.Dummy(new Vector2(MathF.Max(1, Right - card.At.X), MathF.Max(1, low - card.At.Y)));
-        ImGui.Dummy(new Vector2(1, Between * 0.3f));
+        ImGui.Dummy(new Vector2(1, 1));
         openFold = string.Empty;
     }
 
@@ -244,11 +311,9 @@ internal static partial class Ui
     // Où commence la ligne en cours, une fois placée.
     public static Vector2 RowAt => rowAt;
 
-    // half : une ligne sans nom qui se range quand même à deux par rangée.
-    public static void Row(string label, string help = "", bool half = false)
+    public static void Row(string label, string help = "")
     {
-        // Une ligne sans nom (condition, rangée de boutons) prend toute la largeur.
-        PlaceRow(!half && label.StartsWith("##", StringComparison.Ordinal));
+        RowLine();
         rowAt = ImGui.GetCursorScreenPos();
         rowRight = Right;
         rowLeft = rowAt.X;
@@ -269,9 +334,8 @@ internal static partial class Ui
         Vector2 size;
         using (titleRow ? SectionHeading() : null)
         {
-            var name = titleRow ? shown.ToUpperInvariant() : shown;
-            size = ImGui.CalcTextSize(name);
-            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(Gold) : ImGui.GetColorU32(ImGuiCol.Text), name);
+            size = ImGui.CalcTextSize(shown);
+            draw.AddText(new Vector2(rowAt.X, rowAt.Y + (high - size.Y) / 2), titleRow ? ImGui.GetColorU32(TitleInk) : ImGui.GetColorU32(ImGuiCol.Text), shown);
         }
 
         helpEnd = rowAt.X + size.X;
@@ -304,9 +368,7 @@ internal static partial class Ui
         ImGui.PopID();
         ImGui.SetCursorScreenPos(rowAt);
         ImGui.Dummy(new Vector2(MathF.Max(1, Right - rowAt.X), RowHeight));
-        if (!flow.Placed || flow.Window != WindowKey()) return;
-        Right = flow.Right;
-        if (flow.Waiting) flow.Next = ImGui.GetCursorScreenPos();
+        if (flow.Window == WindowKey()) flow.Next = ImGui.GetCursorScreenPos().Y;
     }
 
     // Réserve une place à droite et y met le curseur.
@@ -326,6 +388,9 @@ internal static partial class Ui
 
     // Début de la place laissée au réglage qui remplit la ligne.
     private static float FillLeft => MathF.Max(rowAt.X + Em * 8.6f, helpEnd + Em * 0.7f);
+
+    // Largeur d'un réglage qui remplit la ligne : jamais plus large qu'il ne faut, pour ne pas faire un bloc.
+    private static float Fill(float most) => MathF.Max(Em * 5, MathF.Min(Em * most, rowRight - FillLeft));
 
     private static Vector2 SwitchSize => new(MathF.Round(Em * 1.9f), MathF.Round(Em * 1.05f));
 
@@ -381,6 +446,35 @@ internal static partial class Ui
         ImGui.Image(texture, new Vector2(side));
     }
 
+    // Pastille d'une couleur toute prête, cerclée quand c'est celle en cours.
+    public static bool Dot(Vector4 color, string name, bool on)
+    {
+        var side = ImGui.GetFrameHeight();
+        rowRight += Between * 0.4f;
+        Take(side, side);
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##" + name, new Vector2(side));
+        var over = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddCircleFilled(at + new Vector2(side / 2), side * 0.34f, ImGui.GetColorU32(color));
+        if (on || over) draw.AddCircle(at + new Vector2(side / 2), side * 0.46f, ImGui.GetColorU32(on ? Cream : Muted), 0, Round(2));
+        if (over) ImGui.SetTooltip(name);
+        return pressed;
+    }
+
+    // Image à cliquer, pâle quand elle est éteinte.
+    public static bool PictureToggle(ImTextureID texture, string id, string tip, bool on)
+    {
+        var side = ImGui.GetFrameHeight();
+        Take(side, side);
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##" + id, new Vector2(side));
+        var over = ImGui.IsItemHovered();
+        ImGui.GetWindowDrawList().AddImage(texture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, on ? 1f : over ? 0.45f : 0.2f)));
+        if (over) ImGui.SetTooltip(tip);
+        return pressed;
+    }
+
     // Monter, descendre, retirer : même trio au bout de chaque ligne d'une liste. -1, 1, 0, ou rien.
     public static int? Order(bool remove = true)
     {
@@ -402,36 +496,52 @@ internal static partial class Ui
         return move;
     }
 
-    // Bouton « police et taille » avec un petit crayon : ouvre le style du texte.
-    // PillWidth : plus étroit quand la ligne porte aussi l'alignement du texte.
-    public static float PillWidth { get; set; } = 9;
+    // --- Un texte : une ligne avec sa police et sa taille, qui s'ouvre sur tous ses réglages. CloseText seulement quand elle est ouverte.
+    private static float textTop;
 
-    public static bool Pill(string text)
+    public static bool OpenText(string label, string summary, string help, bool? on, out bool switched)
     {
-        var width = FromLeft ? Em * 9 : MathF.Max(Em * 5, MathF.Min(Em * PillWidth, rowRight - FillLeft));
-        Take(width, ImGui.GetFrameHeight());
-        var at = ImGui.GetCursorScreenPos();
-        ImGui.PushStyleColor(ImGuiCol.Button, Night(0.155f));
-        var pressed = ImGui.Button("##style", new Vector2(width, 0));
-        ImGui.PopStyleColor();
-        var high = ImGui.GetFrameHeight();
+        var key = $"{Page}{PageTab}{card.Key}texte{label}";
+        var shift = Em * 1.05f;
+        ImGui.Indent(shift);
+        Row(label, help);
+        switched = false;
+        if (on is { } active) switched = Switch(ref active);
+        else NoSwitch();
+        var from = rowAt.X - shift;
+        var open = !Collecting && Opened.Contains(key);
+        ImGui.SetCursorScreenPos(new Vector2(from, rowAt.Y));
+        if (ImGui.InvisibleButton("ouvrir", new Vector2(MathF.Max(1, rowRight - from), RowHeight)))
+        {
+            if (!Opened.Remove(key)) Opened.Add(key);
+        }
+
+        var over = ImGui.IsItemHovered();
+        if (over) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         var draw = ImGui.GetWindowDrawList();
-        draw.PushClipRect(at, at + new Vector2(width - Em * 1.2f, high), true);
-        draw.AddText(at + ImGui.GetStyle().FramePadding, ImGui.GetColorU32(ImGuiCol.Text), text);
+        var ink = ImGui.GetColorU32(over || open ? Gold : Muted);
+        var (middle, arm) = (new Vector2(from + Em * 0.4f, rowAt.Y + RowHeight / 2), Em * 0.24f);
+        if (open) draw.AddTriangleFilled(middle + new Vector2(-arm, -arm * 0.6f), middle + new Vector2(arm, -arm * 0.6f), middle + new Vector2(0, arm * 0.8f), ink);
+        else draw.AddTriangleFilled(middle + new Vector2(-arm * 0.6f, -arm), middle + new Vector2(arm * 0.8f, 0), middle + new Vector2(-arm * 0.6f, arm), ink);
+        var size = ImGui.CalcTextSize(summary);
+        var left = MathF.Max(helpEnd + Em * 0.6f, rowRight - size.X);
+        draw.PushClipRect(new Vector2(left, rowAt.Y), new Vector2(MathF.Max(left, rowRight), rowAt.Y + RowHeight), true);
+        draw.AddText(new Vector2(left, rowAt.Y + (RowHeight - size.Y) / 2), ink, summary);
         draw.PopClipRect();
-        var tip = at + new Vector2(width - Em * 1.05f, high / 2 + Em * 0.28f);
-        var end = tip + new Vector2(Em * 0.55f, -Em * 0.55f);
-        var ink = ImGui.GetColorU32(Gold);
-        draw.AddLine(tip + new Vector2(Em * 0.1f, -Em * 0.1f), end, ink, MathF.Max(2, Em * 0.14f));
-        draw.AddLine(tip, tip + new Vector2(Em * 0.15f, -Em * 0.15f), ink, 1f);
-        return pressed;
+        EndRow();
+        if (!open) { ImGui.Unindent(shift); return false; }
+        textTop = ImGui.GetCursorScreenPos().Y;
+        ImGui.PushID(label);
+        return true;
     }
 
-    // Pastille de couleur : un bouton sans texte, à la place des autres réglages.
-    public static bool PlaceSwatch(string id, float width)
+    public static void CloseText()
     {
-        Take(width, ImGui.GetFrameHeight());
-        return ImGui.Button(id, new Vector2(width, ImGui.GetFrameHeight()));
+        var at = ImGui.GetCursorScreenPos();
+        var x = MathF.Round(at.X - Em * 0.65f);
+        ImGui.GetWindowDrawList().AddRectFilled(new Vector2(x, textTop), new Vector2(x + 2, at.Y - ImGui.GetStyle().ItemSpacing.Y), ImGui.GetColorU32(Accent with { W = 0.4f }));
+        ImGui.PopID();
+        ImGui.Unindent(Em * 1.05f);
     }
 
     public static bool PlaceButton(string label, bool danger = false)
@@ -505,8 +615,7 @@ internal static partial class Ui
     // Trait à glisser, sur la place qui reste.
     private static bool Track(ref float part)
     {
-        var left = FillLeft;
-        var width = rowRight - left;
+        var width = MathF.Min(Em * 11, rowRight - FillLeft);
         if (width < Em * 1.5f) return false;
         Take(width, RowHeight);
         var at = ImGui.GetCursorScreenPos();
@@ -519,15 +628,14 @@ internal static partial class Ui
         var y = at.Y + RowHeight / 2;
         var x = at.X + width * Math.Clamp(part, 0, 1);
         draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(at.X + width, y + 2), ImGui.GetColorU32(Night(0.21f)), 2);
-        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(x, y + 2), ImGui.GetColorU32(Accent with { W = 0.9f }), 2);
-        draw.AddCircleFilled(new Vector2(x, y), Em * (hot ? 0.36f : 0.31f), ImGui.GetColorU32(hot ? Vector4.One : Cream), 20);
+        draw.AddRectFilled(new Vector2(at.X, y - 2), new Vector2(x, y + 2), ImGui.GetColorU32(Gold), 2);
+        draw.AddCircleFilled(new Vector2(x, y), Em * (hot ? 0.36f : 0.31f), ImGui.GetColorU32(Cream), 20);
         return changed;
     }
 
     public static void List(string preview, Action list, float width = 0, string id = "liste")
     {
-        var left = FillLeft;
-        if (width <= 0) width = MathF.Max(Em * 5, rowRight - left);
+        if (width <= 0) width = Fill(13);
         Take(width, ImGui.GetFrameHeight());
         ImGui.SetNextItemWidth(width);
         if (!ImGui.BeginCombo("##" + id, preview, ImGuiComboFlags.HeightLarge)) return;
@@ -537,7 +645,7 @@ internal static partial class Ui
 
     public static bool Segments(ref int index, string[] names, float width = 0, string id = "choix")
     {
-        if (width <= 0) width = MathF.Max(Em * 5, rowRight - FillLeft);
+        if (width <= 0) width = Fill(MathF.Max(13, names.Length * (names.Max(n => ImGui.CalcTextSize(n).X) / Em + 1)));
         var each = MathF.Floor((width - 2 * (names.Length - 1)) / names.Length);
         // Un nom trop long pour des cases égales : chacune prend la place de son nom, et le reste est partagé.
         var words = names.Select(n => ImGui.CalcTextSize(n).X + 4).ToArray();
@@ -545,26 +653,31 @@ internal static partial class Ui
         Take(width, ImGui.GetFrameHeight());
         var at = ImGui.GetCursorScreenPos();
         var changed = false;
-        var left = 0f;
         ImGui.PushID(id);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, ImGui.GetStyle().FramePadding.Y));
+        var left = 0f;
         for (var i = 0; i < names.Length; i++)
         {
             var wide = spare < 0 ? each : MathF.Floor(words[i] + spare);
             ImGui.SetCursorScreenPos(at + new Vector2(left, 0));
             left += wide + 2;
             var on = i == index;
-            // Le choix en cours : plein, de la couleur du plugin.
-            ImGui.PushStyleColor(ImGuiCol.Button, on ? Accent with { W = 0.88f } : Night(0.155f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, on ? Accent : Night(0.20f));
-            ImGui.PushStyleColor(ImGuiCol.Text, on ? Bright(Accent) ? Night(0.05f) with { W = 1 } : Cream : Muted);
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Night(0.29f) : Night(0.155f));
+            ImGui.PushStyleColor(ImGuiCol.Text, on ? Gold : Muted);
             if (ImGui.Button($"{names[i]}##{i}", new Vector2(wide, 0)) && !on) { index = i; changed = true; }
-            ImGui.PopStyleColor(3);
+            ImGui.PopStyleColor(2);
         }
 
         ImGui.PopStyleVar();
         ImGui.PopID();
         return changed;
+    }
+
+    // Pastille de couleur : un bouton sans texte, à la place des autres réglages.
+    public static bool PlaceSwatch(string id, float width)
+    {
+        Take(width, ImGui.GetFrameHeight());
+        return ImGui.Button(id, new Vector2(width, ImGui.GetFrameHeight()));
     }
 
     // --- Lignes toutes faites.
@@ -599,7 +712,7 @@ internal static partial class Ui
     public static bool Input(string label, ref string text, string hint, int length, string help = "")
     {
         Row(label, help);
-        var width = MathF.Max(Em * 5, rowRight - FillLeft);
+        var width = Fill(16);
         Take(width, ImGui.GetFrameHeight());
         ImGui.SetNextItemWidth(width);
         var changed = ImGui.InputTextWithHint("##texte", hint, ref text, length);
@@ -671,7 +784,7 @@ internal static partial class Ui
     }
 
     // Haut d'une page : titre, interrupteur du module et onglets.
-    public static bool Head(string title, IDisposable? font, ref bool on, bool module, string[] tabs, ref int tab)
+    public static bool Head(string title, IDisposable? font, ref bool on, bool module, string[] tabs, ref int tab, Action? more = null, string note = "")
     {
         rowAt = ImGui.GetCursorScreenPos();
         Vector2 size;
@@ -685,8 +798,12 @@ internal static partial class Ui
         rowAt.Y += (high - RowHeight) / 2;
         rowLeft = rowAt.X + size.X + Em * 0.7f;
         FromLeft = true;
+        if (note.Length > 0) Word(note);
         var changed = module && Switch(ref on, "module");
         FromLeft = false;
+        // Boutons de droite, sur la ligne du titre.
+        rowRight = Right;
+        more?.Invoke();
         if (tabs.Length > 1) PageTabs(tabs, ref tab);
         ImGui.SetCursorScreenPos(rowAt);
         ImGui.Dummy(new Vector2(1, high + Between * 0.8f));
@@ -695,12 +812,38 @@ internal static partial class Ui
 
     public static void Gap() => ImGui.Dummy(new Vector2(1, Em * 0.3f));
 
+    // Pastille à choisir, avec un point allumé ou éteint devant le nom (lit : null, sans point).
+    public static float ChipHeight => MathF.Round(Em * 1.6f);
+    public static float ChipWidth(string name, bool dot) => MathF.Round(ImGui.CalcTextSize(name).X + Em * (dot ? 1.6f : 0.9f));
+
+    public static bool Chip(string name, bool? lit, bool on)
+    {
+        var size = new Vector2(ChipWidth(name, lit != null), ChipHeight);
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##pastille" + name, size);
+        var hot = ImGui.IsItemHovered();
+        if (hot) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var draw = ImGui.GetWindowDrawList();
+        var dark = Bright(Accent) ? Night(0.065f) with { W = 1 } : Cream;
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? Accent : Night(hot ? 0.24f : 0.18f)), Round(8));
+        if (!on) draw.AddRect(at, at + size, ImGui.GetColorU32(Night(0.27f)), Round(8));
+        var x = at.X + Em * 0.45f;
+        if (lit is { } active)
+        {
+            draw.AddCircleFilled(new Vector2(x + Em * 0.2f, at.Y + size.Y / 2), Em * 0.18f, ImGui.GetColorU32(!active ? on ? dark with { W = 0.35f } : Night(0.33f) : on ? dark : Accent), 16);
+            x += Em * 0.7f;
+        }
+
+        draw.AddText(new Vector2(MathF.Round(x), MathF.Round(at.Y + (size.Y - ImGui.GetFontSize()) / 2)), ImGui.GetColorU32(on ? dark : hot ? Cream : Muted), name);
+        return pressed;
+    }
+
     // Onglets du haut d'une page : texte doré et filet sous celui qui est ouvert.
     public static bool PageTabs(string[] names, ref int index)
     {
         var gap = Em * 1.1f;
         var width = names.Sum(n => ImGui.CalcTextSize(n).X) + gap * (names.Length - 1);
-        rowRight = Right;
+        if (!FromLeft) rowRight = Right;
         Take(width, RowHeight);
         var at = ImGui.GetCursorScreenPos();
         var changed = false;
@@ -711,7 +854,7 @@ internal static partial class Ui
             if (ImGui.InvisibleButton("onglet" + i, new Vector2(size.X, RowHeight)) && i != index) { index = i; changed = true; }
             var hot = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
-            draw.AddText(new Vector2(at.X, at.Y + (RowHeight - size.Y) / 2), i == index ? ImGui.GetColorU32(Gold) : hot ? ImGui.GetColorU32(Vector4.One) : ImGui.GetColorU32(ImGuiCol.Text), names[i]);
+            draw.AddText(new Vector2(at.X, at.Y + (RowHeight - size.Y) / 2), ImGui.GetColorU32(i == index || hot ? Cream : Muted), names[i]);
             if (i == index) draw.AddRectFilled(new Vector2(at.X, at.Y + RowHeight), new Vector2(at.X + size.X, at.Y + RowHeight + 2), ImGui.GetColorU32(Gold));
             at.X += size.X + gap;
         }

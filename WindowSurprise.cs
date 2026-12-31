@@ -33,18 +33,6 @@ public sealed partial class Window
         ImGui.EndDisabled();
         Ui.EndCard();
 
-        Ui.Card("Durée", "Pour la surprise et la roulette. Se règle aussi dans la fenêtre des skins. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
-        var span = Math.Max(0, Array.IndexOf(Spans, config.SurpriseMinutes));
-        Ui.Row("Minutes");
-        if (Ui.Segments(ref span, SpanNames, 0, "dureesurprise")) { config.SurpriseMinutes = Spans[span]; touched = true; }
-        Ui.EndRow();
-        Ui.EndCard();
-
-        var roulette = config.SurpriseRoulette;
-        if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
-        Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");
-        Ui.EndCard();
-
         Ui.Card("À mélanger", "Ce qui est éteint reste comme maintenant.");
         Choice("Race et genre", Blend.Race, "La voix suit : une de celles de la race et du genre tirés.");
         Choice("Visage et corps", Blend.Face);
@@ -64,6 +52,18 @@ public sealed partial class Window
         if (Ui.Segments(ref loose, new[] { "Ensemble", "Dépareillée" })) { config.SurpriseLoose = loose == 1; touched = true; }
         Ui.EndRow();
         ImGui.EndDisabled();
+        Ui.EndCard();
+
+        Ui.Card("Durée", "Pour la surprise et la roulette. Se règle aussi dans la fenêtre des skins. À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
+        var span = Math.Max(0, Array.IndexOf(Spans, config.SurpriseMinutes));
+        Ui.Row("Minutes");
+        if (Ui.Segments(ref span, SpanNames, 0, "dureesurprise")) { config.SurpriseMinutes = Spans[span]; touched = true; }
+        Ui.EndRow();
+        Ui.EndCard();
+
+        var roulette = config.SurpriseRoulette;
+        if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
+        Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");
         Ui.EndCard();
 
         void Choice(string name, Blend part, string help = "")

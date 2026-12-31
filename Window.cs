@@ -160,7 +160,6 @@ public sealed partial class Window : IDisposable
         var high = MathF.Round(ImGui.GetFontSize() * 1.6f);
         var draw = ImGui.GetWindowDrawList();
         var group = string.Empty;
-        var own = draft == null ? null : disguise.OwnLook;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
         for (var i = 0; i < Pages.Length; i++)
         {
@@ -185,12 +184,7 @@ public sealed partial class Window : IDisposable
                 draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
             }
 
-            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), Pages[i].Name);
-            // Allumé : page modifiée, ou option en marche.
-            if (Lights(i, own) is not { } lit) continue;
-            var dot = at + new Vector2(width - MathF.Round(18 * scale), high / 2);
-            if (lit) draw.AddCircleFilled(dot, 6.5f * scale, ImGui.GetColorU32(Ui.Gold with { W = 0.22f }), 20);
-            draw.AddCircleFilled(dot, 3.5f * scale, ImGui.GetColorU32(lit ? Ui.Gold : Ui.Night(0.24f)), 16);
+            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(i == AutoPage && !config.AutoSkins || i == SparklePage && !config.Sparkle ? Ui.Dim : Ui.Cream), Pages[i].Name); // pâle : éteint
         }
 
         ImGui.PopStyleVar();
@@ -208,33 +202,32 @@ public sealed partial class Window : IDisposable
 
     private void DrawButtonPage()
     {
-        Ui.Split();
+        Ui.Columns();
         var on = config.ShowButton;
-        if (Ui.Card("Bouton", ref on, "La fleur à côté de la mini-carte.")) { config.ShowButton = on; touched = true; }
+        if (Ui.Card("Bouton de la fenêtre", ref on, "La fleur à côté de la mini-carte.")) { config.ShowButton = on; touched = true; }
         var (size, x, y) = (config.ButtonSize, config.ButtonX, -config.ButtonY);
         if (Ui.Number("Taille", ref size, 16, 64)) { config.ButtonSize = size; touched = true; }
-        if (Ui.Number("Décalage X", ref x, -400, 400)) { config.ButtonX = x; touched = true; }
-        if (Ui.Number("Décalage Y", ref y, -400, 400)) { config.ButtonY = -y; touched = true; }
+        if (Ui.Number("Décalage X", ref x, -400, 400, "Depuis le coin de la mini-carte.")) { config.ButtonX = x; touched = true; }
+        if (Ui.Number("Décalage Y", ref y, -400, 400, "Depuis le coin de la mini-carte. Il monte quand le nombre grandit.")) { config.ButtonY = -y; touched = true; }
         Ui.EndCard();
         var skins = config.ShowSkinButton;
         if (Ui.Card("Bouton des skins", ref skins, "Ouvre le panneau des skins. Même taille que la fleur, qu'il suit partout.")) { config.ShowSkinButton = skins; touched = true; }
         var side = config.SkinButtonSide;
-        Ui.Row("Place");
-        if (Ui.Segments(ref side, new[] { "Gauche", "Droite", "Dessus", "Dessous" })) { config.SkinButtonSide = side; touched = true; }
+        Ui.Row("Côté", "Son côté par rapport à la fleur.");
+        if (Ui.Segments(ref side, new[] { "À gauche", "À droite", "En haut", "En bas" })) { config.SkinButtonSide = side; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
         var gift = config.ShowSurpriseButton;
         if (Ui.Card("Bouton Surprise", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
+        Ui.SecondColumn();
         var timer = config.ShowTimer;
         if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : masque bleu, dé pour une surprise, baguette pour une copie. Dessous, le temps restant, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }
         var wide = config.TimerSize > 0 ? config.TimerSize : 34;
         if (Ui.Number("Taille##chrono", ref wide, 16, 150)) { config.TimerSize = wide; touched = true; }
         var locked = config.TimerLocked;
         if (Ui.Toggle("Verrouiller", ref locked, "L'icône ne se déplace plus à la souris. Le clic droit marche toujours.")) { config.TimerLocked = locked; touched = true; }
-        Ui.Row("Position");
-        if (Ui.PlaceButton("Près des effets divers")) { config.TimerSpot = null; touched = true; }
-        Ui.EndRow();
+        TimerPlace();
         Ui.EndCard();
         var label = config.SheetLabel;
         if (Ui.Card("Fenêtre Personnage", ref label, "« Métamorphosé ! » dans la fenêtre Personnage du jeu : un clic y montre ton vrai personnage ou le skin. En jeu, rien ne change.")) { config.SheetLabel = label; touched = true; }
@@ -243,5 +236,33 @@ public sealed partial class Window : IDisposable
         if (Ui.Card("Cadrage des cinématiques (essai)", ref frame, "Donne la race et la taille du skin à la copie de ton personnage que le jeu montre en cinématique, pour qu'il la cadre comme telle. Ton vrai personnage n'est pas touché. À couper si une scène s'affiche mal.")) { config.FrameScenes = disguise.FrameScenes = frame; touched = true; }
         Ui.EndCard();
         Ui.Join();
+    }
+
+    // Comme les modules de Jolie-Auras : distance entre le milieu de l'écran et celui de l'icône, puis de quoi la centrer.
+    private void TimerPlace()
+    {
+        if (config.TimerSpot is { } spot)
+        {
+            var room = ImGui.GetMainViewport().Size;
+            var box = TimerIcon.SizeOf(config);
+            var (x, y) = ((int)MathF.Round(spot.X + (box.X - room.X) / 2), -(int)MathF.Round(spot.Y + (box.Y - room.Y) / 2));
+            if (Ui.Number("Position X", ref x, -4000, 4000, "Depuis le milieu de l'écran.")) Put(new Vector2(x + (room.X - box.X) / 2, spot.Y));
+            if (Ui.Number("Position Y", ref y, -3000, 3000, "Depuis le milieu de l'écran. Elle monte quand le nombre grandit.")) Put(new Vector2(spot.X, (room.Y - box.Y) / 2 - y));
+            Ui.Row("Centrer", "Au milieu de l'écran.");
+            if (Ui.PlaceButton("En hauteur")) Put(new Vector2(spot.X, (room.Y - box.Y) / 2));
+            if (Ui.PlaceButton("En largeur")) Put(new Vector2((room.X - box.X) / 2, spot.Y));
+            Ui.EndRow();
+
+            void Put(Vector2 to)
+            {
+                config.TimerSpot = Vector2.Clamp(to, Vector2.Zero, Vector2.Max(Vector2.Zero, room - box));
+                touched = true;
+            }
+        }
+        else Ui.Note("La place se règle une fois l'icône affichée, donc avec un skin sur toi.");
+
+        Ui.Row("Place de départ");
+        if (Ui.PlaceButton("Près des effets divers")) { config.TimerSpot = null; touched = true; }
+        Ui.EndRow();
     }
 }

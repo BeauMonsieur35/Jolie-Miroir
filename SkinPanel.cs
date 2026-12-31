@@ -204,7 +204,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     {
         var scale = ImGuiHelpers.GlobalScale;
         var nothing = config.SurpriseMix == Blend.None;
-        ImGui.TextColored(Ui.Gold, "Surprise");
+        ImGui.TextColored(Ui.TitleInk, "Surprise");
         ImGui.TextColored(Ui.Muted, "Un look au hasard");
         ImGui.BeginGroup();
         if (Plugin.Flower("de") is { } die)
@@ -272,7 +272,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var refusal = target is null or Dalamud.Game.ClientState.Objects.Types.ICharacter ? Window.Uncopiable(target?.Address ?? 0) : "Seuls les joueurs et les PNJ peuvent être copiés.";
         var name = target?.Name.TextValue ?? string.Empty;
 
-        ImGui.TextColored(Ui.Gold, "Copier la cible");
+        ImGui.TextColored(Ui.TitleInk, "Copier la cible");
         var at = ImGui.GetCursorScreenPos();
         ImGui.PushClipRect(at, new Vector2(right, at.Y + ImGui.GetTextLineHeightWithSpacing()), true);
         ImGui.TextColored(refusal == null ? Ui.Cream : Ui.Muted, refusal == null ? name : target == null ? "Aucune cible" : "Cible impossible à copier");

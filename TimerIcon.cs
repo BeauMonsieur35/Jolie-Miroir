@@ -19,6 +19,8 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
     private IFontHandle? font;
     private float made;
 
+    public static Vector2 SizeOf(Config config) => new Vector2(Wide, High) * (Math.Clamp(config.TimerSize > 0 ? config.TimerSize : 34, 16, 150) / Wide);
+
     public void Dispose() => font?.Dispose();
 
     private IFontHandle Font(float size)
