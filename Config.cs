@@ -132,6 +132,7 @@ public sealed class Config : IPluginConfiguration
     public bool PanelArms { get; set; } // ou celle des armes favorites
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
+    public bool ShowDieButton { get; set; } = true; // le dé, à la suite sur la mini-carte
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
     public bool ShowTimer { get; set; } = true; // skin en cours : temps restant, ou infini
     public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu

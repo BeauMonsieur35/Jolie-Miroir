@@ -46,10 +46,10 @@ internal static unsafe class MapButton
         return addon != null && !addon->IsVisible;
     }
 
-    // Clics sur les deux boutons : la fenêtre, et le panneau des skins.
-    public static (bool Window, bool Panel) Draw(Config config)
+    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, et ce qui est mélangé (clic droit sur le dé).
+    public static (bool Window, bool Panel, bool Surprise, bool Mix) Draw(Config config)
     {
-        if ((!config.ShowButton && !config.ShowSkinButton) || Hidden()) return default;
+        if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return default;
@@ -57,7 +57,7 @@ internal static unsafe class MapButton
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        var (window, panel) = (false, false);
+        var (window, panel, surprise, mix) = (false, false, false, false);
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
@@ -66,7 +66,11 @@ internal static unsafe class MapButton
 
         if (config.ShowSkinButton && Plugin.Flower("masque") is { } mask)
             panel = MapSquare("##joliemiroirskins", at, size, scale, "Jolie-Miroir : clic pour ouvrir ou fermer le panneau des skins", Picture(mask));
-        return (window, panel);
+        if (config.ShowSkinButton) at += along;
+
+        if (config.ShowDieButton && Plugin.Flower("de") is { } die)
+            surprise = MapSquare("##joliemiroirsurprise", at, size, scale, "Jolie-Miroir : clic pour un look au hasard, tout de suite\nClic droit : choisir ce qui est mélangé", Picture(die), out mix);
+        return (window, panel, surprise, mix);
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
             (draw, min, max, tint) => draw.AddImage(image, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint);
@@ -75,10 +79,13 @@ internal static unsafe class MapButton
     public static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
 
     // Un bouton de la mini-carte : fond, liserés, image et info-bulle. Vrai au clic.
+    private static bool MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, string tip, Action<ImDrawListPtr, Vector2, Vector2, uint> paint) =>
+        MapSquare(id, rectMin, size, scale, tip, paint, out _);
+
     private static bool MapSquare(string id, Vector2 rectMin, Vector2 size, float scale, string tip,
-        Action<ImDrawListPtr, Vector2, Vector2, uint> paint)
+        Action<ImDrawListPtr, Vector2, Vector2, uint> paint, out bool right)
     {
-        var result = false;
+        var result = right = false;
         rectMin = new Vector2(MathF.Round(rectMin.X), MathF.Round(rectMin.Y));
 
         // Toujours là tant que la mini-carte est affichée, même par-dessus une fenêtre du jeu (la grande carte, surtout).
@@ -92,6 +99,7 @@ internal static unsafe class MapButton
         {
             var pos = ImGui.GetCursorScreenPos();
             result = ImGui.InvisibleButton("##jabtn", size);
+            right = ImGui.IsItemClicked(ImGuiMouseButton.Right);
             var hovered = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
             var rounding = Math.Max(2f, size.X * 0.1f);

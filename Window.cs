@@ -217,8 +217,11 @@ public sealed partial class Window : IDisposable
         if (Ui.Segments(ref side, new[] { "À gauche", "À droite", "En haut", "En bas" })) { config.SkinButtonSide = side; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
+        var die = config.ShowDieButton;
+        if (Ui.Card("Bouton Surprise de la carte", ref die, "Le dé à côté de la mini-carte, à la suite des deux autres : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
+        Ui.EndCard();
         var gift = config.ShowSurpriseButton;
-        if (Ui.Card("Bouton Surprise", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
+        if (Ui.Card("Bouton Surprise du panneau", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
         Ui.SecondColumn();
         var timer = config.ShowTimer;

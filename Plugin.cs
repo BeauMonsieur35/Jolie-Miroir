@@ -99,11 +99,8 @@ public sealed class Plugin : IDalamudPlugin
             switch (words.Trim().ToLowerInvariant())
             {
                 case "skins": panel.Toggle(); break;
-                case "surprise": Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow()); break;
-                case "melange" or "mélange":
-                    window.Open();
-                    window.OpenSurprise();
-                    break;
+                case "surprise": Surprise(); break;
+                case "melange" or "mélange": Mix(); break;
                 case "retirer": TakeOff(); break;
                 default: window.Toggle(); break;
             }
@@ -141,6 +138,14 @@ public sealed class Plugin : IDalamudPlugin
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sky => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sparkles => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.eclats.png").GetWrapOrDefault();
 
+    private void Surprise() => Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow());
+
+    private void Mix()
+    {
+        window.Open();
+        window.OpenSurprise();
+    }
+
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
 
     private void Mix(IFramework framework) => mixes.Tick();
@@ -166,9 +171,11 @@ public sealed class Plugin : IDalamudPlugin
         sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins) = MapButton.Draw(config);
+        var (opened, skins, surprise, mix) = MapButton.Draw(config);
         if (opened) window.Toggle();
         if (skins) panel.Toggle();
+        if (surprise) Surprise();
+        if (mix) Mix();
         label.Draw();
         timer.Draw();
         window.Draw();
