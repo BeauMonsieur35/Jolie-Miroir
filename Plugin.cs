@@ -100,11 +100,12 @@ public sealed class Plugin : IDalamudPlugin
             {
                 case "skins": panel.Toggle(); break;
                 case "surprise": Surprise(); break;
+                case "piece" or "pièce": Tell(window.TossCoin()); break;
                 case "melange" or "mélange": Mix(); break;
                 case "retirer": TakeOff(); break;
                 default: window.Toggle(); break;
             }
-        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir melange » : choisir ce qui est mélangé. « /miroir retirer » : retire le skin porté." });
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir retirer » : retire le skin porté." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -171,10 +172,11 @@ public sealed class Plugin : IDalamudPlugin
         sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins, surprise, mix) = MapButton.Draw(config, window.SurpriseLeft);
+        var (opened, skins, surprise, mix, coin) = MapButton.Draw(config, window.SurpriseLeft, window.CoinLeft);
         if (opened) window.Toggle();
         if (skins) panel.Toggle();
         if (surprise && window.SurpriseLeft <= 0) Surprise(); // en recharge : l'info-bulle le dit déjà
+        if (coin && window.CoinLeft <= 0) Tell(window.TossCoin());
         if (mix) Mix();
         label.Draw();
         timer.Draw();

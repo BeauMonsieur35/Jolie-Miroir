@@ -1,3 +1,4 @@
+using Dalamud.Game;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 
@@ -13,7 +14,7 @@ public static class NpcPast
     private const int Most = 12;
     private const int MostFaces = 4; // au-delà, le nom est celui de plusieurs personnes
 
-    private static readonly string[] Eras = { "ARR", "HW", "SB", "ShB", "EW", "DT" };
+    internal static readonly string[] Eras = { "ARR", "HW", "SB", "ShB", "EW", "DT" };
     // Les fiches sont numérotées dans l'ordre des mises à jour : première fiche de chaque extension, d'après leurs quêtes.
     private static readonly uint[] Starts = { 1011700, 1018000, 1026500, 1036000, 1046200 };
 
@@ -38,6 +39,36 @@ public static class NpcPast
         if (kept.Select(f => f[0].Form.Look[5]).Distinct().Count() > MostFaces) return new();
         // La même tenue avec son arme, si une fiche la donne ; l'extension reste celle de sa première apparition.
         return kept.Select(f => (f.Find(x => x.Form.Main != 0) is { Form: not null } armed ? armed.Form : f[0].Form) with { Era = f[0].Form.Era }).ToList();
+    }
+
+    public static int EraRank(string era) => Array.IndexOf(Eras, era);
+
+    // Ces personnes, trouvées par leur nom français, avec leurs tenues habituelles. Leur nom est rendu dans la langue du jeu.
+    public static List<(string Name, List<NpcForm> Forms)> Stars(IDataManager data, string[] names)
+    {
+        var wanted = names.ToDictionary(n => n, _ => new List<(uint Id, NpcForm Form)>(), StringComparer.OrdinalIgnoreCase);
+        var sheets = data.GetExcelSheet<ENpcBase>();
+        foreach (var person in data.GetExcelSheet<ENpcResident>(ClientLanguage.French))
+            if (wanted.TryGetValue(person.Singular.ExtractText(), out var mine) && sheets.GetRowOrDefault(person.RowId) is { } npc && Read(npc, person.RowId) is { } form && Look.Check(form.Look))
+                mine.Add((person.RowId, form));
+
+        var here = data.GetExcelSheet<ENpcResident>();
+        var made = new List<(string, List<NpcForm>)>();
+        foreach (var (name, all) in wanted)
+        {
+            if (all.Count == 0) continue;
+            // Sa race, son clan et son genre les plus fréquents : le reste est un déguisement, ou quelqu'un du même nom.
+            var self = all.GroupBy(x => (x.Form.Look[0], x.Form.Look[4], x.Form.Look[1])).MaxBy(g => g.Count())!;
+            var looks = self.GroupBy(x => Key(x.Form.Look, x.Form.Gear)).OrderByDescending(g => g.Count()).Select(g => g.ToList()).ToList();
+            // Rarement vu : seulement son apparence la plus fréquente.
+            var often = looks.Where(f => f.Count >= Often).Take(Most).ToList();
+            var forms = (often.Count > 0 ? often : looks.Take(1).ToList())
+                .Select(f => (f.Find(x => x.Form.Main != 0) is { Form: not null } armed ? armed.Form : f[0].Form) with { Era = f[0].Form.Era }).ToList();
+            var called = here.GetRowOrDefault(self.First().Id)?.Singular.ExtractText();
+            made.Add((string.IsNullOrEmpty(called) ? name : called, forms));
+        }
+
+        return made;
     }
 
     // Ce qui se voit : le visage, la coiffure et les cinq grandes pièces.

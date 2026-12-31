@@ -72,12 +72,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var at = from + new Vector2(pad);
         if ((known?.Photo is { } photo ? window.Thumb(photo) : known?.Icon is > 0 and var icon ? Icon(icon) : null) is { } picture)
             draw.AddImageRounded(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
-        else if (Plugin.Flower(disguise.From switch { Origin.Surprise => "de", Origin.Copy => "baguette", _ => "masque" }) is { } drawing)
+        else if (Plugin.Flower(disguise.From switch { Origin.Surprise => "de", Origin.Coin => "piece", Origin.Copy => "baguette", _ => "masque" }) is { } drawing)
             draw.AddImage(drawing, at, at + new Vector2(side));
 
         var left = loan.Until - DateTime.UtcNow;
         var clock = left > TimeSpan.Zero ? $"{(int)left.TotalMinutes}:{left.Seconds:00}" : "0:00";
-        var name = known?.Name ?? disguise.From switch { Origin.Surprise => "Surprise", Origin.Copy => "Copie", _ => "Skin" };
+        var name = known?.Name ?? disguise.From switch { Origin.Surprise => "Surprise", Origin.Coin => disguise.CoinFace, Origin.Copy => "Copie", _ => "Skin" };
         var line = ImGui.GetTextLineHeight();
         var button = new Vector2(ImGui.CalcTextSize("Supprimer").X + 20 * scale, ImGui.GetFrameHeight());
         var stop = from.X + wide - 10 * scale - button.X;
@@ -184,6 +184,19 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         Card(0, DrawCopy);
         if (config.ShowSurpriseButton) Card(1, _ => DrawSurprise());
         if (tall != cardHigh) cardHigh = tall;
+        if (config.ShowCoinPanel)
+        {
+            // La pièce, dessous, sur toute la largeur.
+            var corner = from + new Vector2(0, tall + gap);
+            ImGui.SetCursorScreenPos(corner + pad);
+            ImGui.BeginGroup();
+            DrawCoin();
+            ImGui.EndGroup();
+            var end = ImGui.GetItemRectMax().Y + pad.Y;
+            ImGui.GetWindowDrawList().AddRect(corner, new Vector2(corner.X + wide, end), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+            tall = end - from.Y;
+        }
+
         ImGui.SetCursorScreenPos(from);
         ImGui.Dummy(new Vector2(wide, tall));
 
@@ -196,6 +209,63 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.EndGroup();
             tall = MathF.Max(tall, ImGui.GetItemRectMax().Y + pad.Y - from.Y);
             ImGui.GetWindowDrawList().AddRect(corner, corner + new Vector2(each, MathF.Max(tall, cardHigh)), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+        }
+    }
+
+    // Bouton plein, comme « Surprise ! ».
+    private static bool Filled(string label)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold with { W = 0.88f });
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Ui.Gold with { W = 0.75f });
+        ImGui.PushStyleColor(ImGuiCol.Text, Ui.Night(0.06f));
+        var pressed = ImGui.Button(label);
+        ImGui.PopStyleColor(4);
+        return pressed;
+    }
+
+    private string? coinRefused; // pourquoi le dernier lancer n'a rien donné, tant que la souris y reste
+
+    // Pièce aux mille facettes : l'apparence d'un PNJ, pour un temps ; clic droit : ses réglages.
+    private void DrawCoin()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var left = window.CoinLeft;
+        ImGui.TextColored(Ui.TitleInk, Window.CoinTitle);
+        ImGui.TextColored(Ui.Muted, $"L'apparence d'un PNJ pendant {(config.CoinMinutes == 60 ? "1 h" : config.CoinMinutes + " min")}");
+        ImGui.BeginGroup();
+        if (Plugin.Flower("piece") is { } coin)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var side = MathF.Round(36 * scale);
+            ImGui.Dummy(new Vector2(side, ImGui.GetFrameHeight()));
+            var corner = new Vector2(at.X, MathF.Round(at.Y + (ImGui.GetFrameHeight() - side) / 2));
+            ImGui.GetWindowDrawList().AddImage(coin, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, left > 0 ? 0.4f : 1)));
+            ImGui.SameLine();
+        }
+
+        ImGui.BeginDisabled(left > 0);
+        var pressed = Filled("Lancer la pièce !");
+        ImGui.EndDisabled();
+        ImGui.EndGroup();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            if (pressed) coinRefused = window.TossCoin();
+            ImGui.SetTooltip((coinRefused ?? (left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Un PNJ au hasard, mis tout de suite.")) + "\nClic droit : ses réglages");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
+        }
+        else coinRefused = null;
+
+        ImGui.SameLine(0, 14 * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Ui.Muted, "Parmi");
+        for (var i = 0; i < Window.CoinFrom.Length; i++)
+        {
+            ImGui.SameLine(0, (i == 0 ? 8 : 4) * scale);
+            var on = config.CoinMine == (i == 1);
+            if (!(on ? Filled(Window.CoinFrom[i]) : ImGui.Button(Window.CoinFrom[i])) || on) continue;
+            config.CoinMine = i == 1;
+            Plugin.PluginInterface.SavePluginConfig(config);
         }
     }
 

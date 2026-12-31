@@ -133,6 +133,13 @@ public sealed class Config : IPluginConfiguration
     public bool ShowSkinButton { get; set; } = true;
     public int SkinButtonSide { get; set; }
     public bool ShowDieButton { get; set; } = true; // le dé, à la suite sur la mini-carte
+    public bool ShowCoinButton { get; set; } = true; // la pièce, à la suite du dé
+    public bool ShowCoinPanel { get; set; } = true; // son cadre dans le panneau des skins
+    // Pièce aux mille facettes.
+    public bool CoinMine { get; set; } // parmi les PNJ enregistrés ; sinon des personnages importants du jeu
+    public int CoinUntil { get; set; } = 5; // dernière extension permise (rang dans NpcPast.Eras)
+    public int CoinMinutes { get; set; } = 60;
+    public int CoinWait { get; set; } // secondes entre deux lancers ; 0 : aucune attente
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
     public bool ShowTimer { get; set; } = true; // skin en cours : temps restant, ou infini
     public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu

@@ -66,6 +66,8 @@ public sealed partial class Window
         if (Ui.Number("Secondes", ref wait, 0, 3600, "0 : aucune attente.", "%d s")) { config.SurpriseWait = wait; touched = true; }
         Ui.EndCard();
 
+        DrawCoinCard();
+
         var roulette = config.SurpriseRoulette;
         if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
         Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");

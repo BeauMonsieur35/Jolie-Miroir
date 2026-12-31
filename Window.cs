@@ -220,12 +220,18 @@ public sealed partial class Window : IDisposable
         var die = config.ShowDieButton;
         if (Ui.Card("Bouton Surprise de la carte", ref die, "Le dé à côté de la mini-carte, à la suite des deux autres : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
         Ui.EndCard();
+        var coin = config.ShowCoinButton;
+        if (Ui.Card("Bouton de la pièce sur la carte", ref coin, "La Pièce aux mille facettes, à la suite des autres boutons : l'apparence d'un PNJ au hasard, mise d'un clic. Clic droit : ses réglages.")) { config.ShowCoinButton = coin; touched = true; }
+        Ui.EndCard();
         var gift = config.ShowSurpriseButton;
         if (Ui.Card("Bouton Surprise du panneau", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         Ui.EndCard();
+        var purse = config.ShowCoinPanel;
+        if (Ui.Card("Pièce dans le panneau", ref purse, "Le cadre « Pièce aux mille facettes », en bas de la fenêtre des skins.")) { config.ShowCoinPanel = purse; touched = true; }
+        Ui.EndCard();
         Ui.SecondColumn();
         var timer = config.ShowTimer;
-        if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : masque bleu, dé pour une surprise, baguette pour une copie. Dessous, le temps restant, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }
+        if (Ui.Card("Icône du skin en cours", ref timer, "Tant que tu portes un skin : masque bleu, dé pour une surprise, pièce pour un PNJ au hasard, baguette pour une copie. Dessous, le temps restant, ou ∞ sans durée. Glisse-la à la souris pour la déplacer. Clic droit dessus : le skin s'en va, et celui d'avant revient s'il avait une durée.")) { config.ShowTimer = timer; touched = true; }
         var wide = config.TimerSize > 0 ? config.TimerSize : 34;
         if (Ui.Number("Taille##chrono", ref wide, 16, 150)) { config.TimerSize = wide; touched = true; }
         var when = config.TimerWhen;

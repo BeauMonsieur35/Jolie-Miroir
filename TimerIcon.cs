@@ -83,7 +83,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
 
             var draw = ImGui.GetWindowDrawList();
             Badge(draw, at, scale, over, from == Origin.Skin);
-            if (Plugin.Flower(from switch { Origin.Surprise => "de", Origin.Copy => "baguette", _ => "masque" }) is { } picture)
+            if (Plugin.Flower(from switch { Origin.Surprise => "de", Origin.Coin => "piece", Origin.Copy => "baguette", _ => "masque" }) is { } picture)
             {
                 var (middle, half) = (at + new Vector2(12, 16) * scale, new Vector2(10) * scale);
                 draw.AddImage(picture, middle - half, middle + half);
@@ -109,7 +109,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
         if (over && drag == null)
         {
             ImGui.BeginTooltip();
-            ImGui.TextColored(Ui.Gold, from switch { Origin.Surprise => "Surprise", Origin.Copy => "Copie", _ => "Skin" });
+            ImGui.TextColored(Ui.Gold, from switch { Origin.Surprise => "Surprise", Origin.Coin => disguise.CoinFace, Origin.Copy => "Copie", _ => "Skin" });
             ImGui.TextUnformatted(loan == null ? "Sans durée" : left > TimeSpan.Zero ? $"Retour à ton skin dans {(int)left.TotalMinutes}:{left.Seconds:00}" : "Retour à ton skin dès que possible");
             ImGui.TextColored(Ui.Muted, disguise.Blocked(loan?.Back?.Look) ?? "Clic droit : retirer maintenant");
             if (!config.TimerLocked) ImGui.TextColored(Ui.Muted, "Glisse-la pour la déplacer");

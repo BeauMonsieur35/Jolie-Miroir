@@ -112,10 +112,7 @@ public sealed partial class Window
             {
                 var key = NpcPast.Key(form.Look, form.Gear);
                 if (key == mine || known.ContainsKey(key)) continue;
-                var outfit = new Outfit { Npc = true, HatHidden = false, VisorUp = form.VisorUp, Size = form.Size };
-                PutGear(all, form.Gear, outfit, true);
-                outfit.Gear[ItemBook.Face] = new Piece { Item = 0 };
-                PutArms(all, [form.Main, form.Off], outfit, true);
+                var outfit = Dress(all, form);
                 Put(new SavedSkin { Name = Named(called, form.Era), Part = Part.Npc, Look = form.Look, Outfit = outfit, Voice = NpcVoice(form.Look, copy.Voice) });
             }
 

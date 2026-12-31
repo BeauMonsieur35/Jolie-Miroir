@@ -46,10 +46,10 @@ internal static unsafe class MapButton
         return addon != null && !addon->IsVisible;
     }
 
-    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, et ce qui est mélangé (clic droit sur le dé).
-    public static (bool Window, bool Panel, bool Surprise, bool Mix) Draw(Config config, float wait)
+    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, la page de ces réglages (clic droit sur le dé ou la pièce), et la pièce.
+    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool Coin) Draw(Config config, float wait, float coinWait)
     {
-        if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton) || Hidden()) return default;
+        if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton && !config.ShowCoinButton) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return default;
@@ -57,7 +57,7 @@ internal static unsafe class MapButton
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        var (window, panel, surprise, mix) = (false, false, false, false);
+        var (window, panel, surprise, mix, coin) = (false, false, false, false, false);
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
@@ -72,13 +72,30 @@ internal static unsafe class MapButton
             surprise = MapSquare("##joliemiroirsurprise", at, size, scale, (wait > 0 ? $"Jolie-Miroir : surprise en recharge\n{Window.LeftWords(wait)}" : "Jolie-Miroir : clic pour un look au hasard, tout de suite") + "\nClic droit : choisir ce qui est mélangé", (draw, min, max, tint) =>
             {
                 Picture(die)(draw, min, max, tint);
-                if (wait <= 0) return;
-                // En recharge : un voile qui descend jusqu'à disparaître.
-                var pad = min - new Vector2(MathF.Round(size.X * 0.14f));
-                var part = Math.Clamp(wait / Math.Max(1, config.SurpriseWait), 0, 1);
-                draw.AddRectFilled(pad + new Vector2(0, size.Y * (1 - part)), pad + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f)), Math.Max(2f, size.X * 0.1f));
+                Veil(draw, min, wait, config.SurpriseWait);
             }, out mix);
-        return (window, panel, surprise, mix);
+        if (config.ShowDieButton) at += along;
+
+        if (config.ShowCoinButton && Plugin.Flower("piece") is { } piece)
+        {
+            coin = MapSquare("##joliemiroirpiece", at, size, scale, (coinWait > 0 ? $"Jolie-Miroir : pièce en recharge\n{Window.LeftWords(coinWait)}" : $"{Window.CoinTitle} : clic pour prendre l'apparence d'un PNJ pendant {config.CoinMinutes} min") + "\nClic droit : ses réglages", (draw, min, max, tint) =>
+            {
+                Picture(piece)(draw, min, max, tint);
+                Veil(draw, min, coinWait, config.CoinWait);
+            }, out var set);
+            mix |= set;
+        }
+
+        return (window, panel, surprise, mix, coin);
+
+        // En recharge : un voile qui descend jusqu'à disparaître.
+        void Veil(ImDrawListPtr draw, Vector2 min, float left, int whole)
+        {
+            if (left <= 0) return;
+            var pad = min - new Vector2(MathF.Round(size.X * 0.14f));
+            var part = Math.Clamp(left / Math.Max(1, whole), 0, 1);
+            draw.AddRectFilled(pad + new Vector2(0, size.Y * (1 - part)), pad + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f)), Math.Max(2f, size.X * 0.1f));
+        }
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
             (draw, min, max, tint) => draw.AddImage(image, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint);
