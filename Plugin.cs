@@ -23,6 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
+    [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly Warmup warmup = new(); // en premier : prépare le code pendant que le reste se charge
@@ -95,9 +96,18 @@ public sealed class Plugin : IDalamudPlugin
         timer = new TimerIcon(config, disguise);
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
-            if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();
-            else window.Toggle();
-        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » ouvre le panneau des skins." });
+            switch (words.Trim().ToLowerInvariant())
+            {
+                case "skins": panel.Toggle(); break;
+                case "surprise": Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow()); break;
+                case "melange" or "mélange":
+                    window.Open();
+                    window.OpenSurprise();
+                    break;
+                case "retirer": TakeOff(); break;
+                default: window.Toggle(); break;
+            }
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir melange » : choisir ce qui est mélangé. « /miroir retirer » : retire le skin porté." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -136,6 +146,20 @@ public sealed class Plugin : IDalamudPlugin
     private void Mix(IFramework framework) => mixes.Tick();
 
     private void Open() => window.Open();
+
+    // Comme le clic droit sur l'icône du skin en cours : ce qui était porté avant revient, s'il y avait une durée.
+    private void TakeOff()
+    {
+        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(disguise.Loan?.Back?.Look);
+        if (why == null) Framework.RunOnFrameworkThread(() => disguise.Remove());
+        Tell(why);
+    }
+
+    // Une commande n'a pas de bulle où dire pourquoi elle n'a rien fait.
+    private static void Tell(string? why)
+    {
+        if (why != null) Chat.Print(why, "Jolie-Miroir");
+    }
 
     private void Draw()
     {
