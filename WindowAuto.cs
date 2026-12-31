@@ -88,10 +88,10 @@ public sealed partial class Window
 
     private string? JobRow(string id, string name, uint icon, string? now)
     {
-        var at = ImGui.GetCursorScreenPos();
+        Ui.Row("##" + id, half: true);
+        var at = Ui.RowAt;
         var high = ImGui.GetFrameHeight();
         var em = ImGui.GetFontSize();
-        Ui.Row("##" + id);
         var draw = ImGui.GetWindowDrawList();
         Picture(draw, icon, at, high);
         var width = MathF.Max(em * 5, Ui.Right - at.X - high - em * 9.5f);

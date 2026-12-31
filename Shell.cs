@@ -1,0 +1,282 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
+using B = JolieMiroir.ChoiceBook;
+
+namespace JolieMiroir;
+
+// Habillage de la fenêtre, comme dans Jolie-Auras : colonne de gauche, bandeau de la page, barre du bas et fenêtre réduite.
+public sealed partial class Window
+{
+    private readonly IFontHandle sectionFont = Fonts.Make(Ui.SectionSize, true);
+    private bool reduced; // réduite à une petite barre
+    private Vector2 signAt; // milieu du bouton « - » de la grande fenêtre
+    private string? refusal; // pourquoi « Appliquer » est impossible, à l'image d'avant
+
+    // Une phrase sous le titre de chaque page.
+    private static string About(int page) => page switch
+    {
+        0 => "Visible seulement sur ton écran",
+        1 => "La forme du visage et ses signes distinctifs",
+        2 => "La forme et la couleur des yeux",
+        3 => "Toutes les coiffures, même celles à débloquer",
+        4 => "Plusieurs maquillages à la fois",
+        GearPage => "Survole une pièce pour l'essayer, clique pour la choisir",
+        WeaponPage => "Celles de ton job en cours",
+        SkinPage => "Tout ce que tu as enregistré",
+        SurprisePage => "Un look au hasard",
+        AutoPage => "Un skin selon le job, le lieu ou le moment",
+        SparklePage => "L'effet joué quand ton apparence change",
+        _ => "Les boutons près de la mini-carte et les options",
+    };
+
+    // Point du menu : allumé, éteint, ou absent quand la page n'a rien à allumer.
+    private bool? Lights(int index, Look? own) => index switch
+    {
+        0 => Differs(own, 1, 4, B.Height, B.Muscle, B.Bust, B.Skin, B.Tail),
+        1 => Differs(own, B.Face, 12, B.Tattoo, B.Jaw, B.Eyebrow, B.Nose, B.Mouth),
+        2 => Differs(own, B.Eye, 9, B.EyeColor),
+        3 => Differs(own, B.Hair, B.HairColor, 7, 11),
+        4 => Differs(own, B.Paint, 25, B.Lip),
+        GearPage => config.DraftOutfit.Gear.Count > 0,
+        WeaponPage => config.DraftOutfit.Weapons.Count > 0,
+        SurprisePage => config.SurpriseRoulette,
+        AutoPage => config.AutoSkins,
+        SparklePage => config.Sparkle,
+        _ => null,
+    };
+
+    private bool Differs(Look? own, params int[] places)
+    {
+        if (draft == null || own == null) return false;
+        var mine = own.Bytes;
+        return places.Any(p => draft[p] != mine[p]);
+    }
+
+    // Ouvre, ferme, ou rouvre en grand quand elle est réduite.
+    public void Toggle()
+    {
+        if (IsOpen && reduced) reduced = false;
+        else IsOpen = !IsOpen;
+    }
+
+    public void Open() => (IsOpen, reduced) = (true, false);
+
+    private void Close() => (IsOpen, reduced) = (false, false);
+
+    // Sans barre de titre, c'est le haut de la fenêtre qui la déplace.
+    private static void MoveWindow(Vector2 size)
+    {
+        ImGui.SetCursorPos(Vector2.Zero);
+        ImGui.InvisibleButton("##deplacer", size);
+        ImGui.SetItemAllowOverlap();
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
+    }
+
+    private void DrawReduced()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var high = MathF.Round(46 * scale);
+        var frame = ImGui.GetFrameHeight();
+        const string name = "Jolie-Miroir";
+        var text = ImGui.CalcTextSize(name);
+        var width = MathF.Round(56 * scale) + text.X + MathF.Round(18 * scale) + frame * 2 + MathF.Round(8 * scale);
+        Ui.PushStyle();
+        // Son « + » se trouve là où était le « - » : la souris n'a pas à bouger.
+        ImGui.SetNextWindowPos(new Vector2(MathF.Round(signAt.X - width + 8 * scale + frame * 1.5f), MathF.Round(signAt.Y - high / 2)), ImGuiCond.Appearing);
+        ImGui.SetNextWindowSize(new Vector2(width, high));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        var shown = ImGui.Begin("Jolie-Miroir###joliemiroirreduit", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings);
+        ImGui.PopStyleVar();
+        Escape.Watch("###joliemiroirreduit", Close);
+        if (shown)
+        {
+            var at = ImGui.GetWindowPos();
+            MoveWindow(new Vector2(width, high));
+            var draw = ImGui.GetWindowDrawList();
+            var head = at + new Vector2(MathF.Round(7 * scale), 0);
+            if (Plugin.Flower("fleur_grand") is { } flower) draw.AddImage(flower, head, head + new Vector2(high));
+            draw.AddText(new Vector2(at.X + MathF.Round(58 * scale), MathF.Round(at.Y + (high - text.Y) / 2)), ImGui.GetColorU32(Ui.Cream), name);
+            var spot = at + new Vector2(width - frame - MathF.Round(8 * scale), MathF.Round((high - frame) / 2));
+            ImGui.SetCursorScreenPos(spot);
+            if (WindowSign('x', frame, "Fermer")) Close();
+            ImGui.SetCursorScreenPos(spot - new Vector2(frame, 0));
+            if (WindowSign('+', frame, "Rouvrir la fenêtre")) reduced = false;
+        }
+
+        ImGui.End();
+        Ui.PopStyle();
+    }
+
+    private static bool WindowSign(char sign, float side, string tip)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var pressed = ImGui.InvisibleButton("##signe" + sign, new Vector2(side));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
+        var ink = ImGui.GetColorU32(ImGui.IsItemHovered() ? Vector4.One : Ui.Muted);
+        var middle = at + new Vector2(side / 2);
+        var arm = side * 0.2f;
+        var draw = ImGui.GetWindowDrawList();
+        if (sign == 'x')
+        {
+            draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), ink, 1.6f);
+            draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), ink, 1.6f);
+            return pressed;
+        }
+
+        arm *= 1.3f;
+        draw.AddLine(middle - new Vector2(arm, 0), middle + new Vector2(arm, 0), ink, 1.8f);
+        if (sign == '+') draw.AddLine(middle - new Vector2(0, arm), middle + new Vector2(0, arm), ink, 1.8f);
+        return pressed;
+    }
+
+    // --- Colonne de gauche : la fleur et le nom, puis les pages.
+    private void DrawSide(float width, float height, float banner)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetWindowPos();
+        var draw = ImGui.GetWindowDrawList();
+        var round = ImGui.GetStyle().WindowRounding;
+        draw.AddRectFilled(at + Vector2.One, at + new Vector2(width, height - 1), ImGui.GetColorU32(Ui.Night(0.045f)), round, ImDrawFlags.RoundCornersLeft);
+        // Un reflet de la couleur du plugin, qui s'éteint vers le bas.
+        var none = ImGui.GetColorU32(Ui.Gold with { W = 0 });
+        var tint = ImGui.GetColorU32(Ui.Gold with { W = 0.07f });
+        draw.AddRectFilledMultiColor(at + new Vector2(1, round), at + new Vector2(width, banner * 0.6f), none, none, tint, tint);
+        draw.AddRectFilledMultiColor(at + new Vector2(1, banner * 0.6f), at + new Vector2(width, height * 0.45f), tint, tint, none, none);
+        draw.AddLine(at + new Vector2(width, 1), at + new Vector2(width, height - 1), ImGui.GetColorU32(Ui.Night(0.16f)));
+
+        var side = MathF.Round(66 * scale);
+        var head = at + new Vector2(MathF.Round(7 * scale), MathF.Round(5 * scale));
+        if (Plugin.Flower("fleur_grand") is { } flower) draw.AddImage(flower, head, head + new Vector2(side));
+        using (Fonts.Push(titleFont, TitleSize * scale))
+        {
+            const string name = "Jolie-Miroir";
+            var size = ImGui.CalcTextSize(name);
+            draw.AddText(new Vector2(head.X + side + MathF.Round(4 * scale), MathF.Round(head.Y + side * 0.56f - size.Y / 2)), ImGui.GetColorU32(Ui.Cream), name);
+        }
+
+        var y = side + MathF.Round(8 * scale);
+        ImGui.SetCursorPos(new Vector2(1, y));
+        if (ImGui.BeginChild("menu", new Vector2(width - 2, height - y - 2))) DrawMenu(scale);
+        ImGui.EndChild();
+    }
+
+    // --- Bandeau : titre et phrase de la page, réduire, fermer, et le trait lumineux.
+    private void DrawBanner(float left, float height)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var window = ImGui.GetWindowPos();
+        var at = window + new Vector2(left + 1, 0);
+        var end = window.X + ImGui.GetWindowSize().X - 1;
+        var draw = ImGui.GetWindowDrawList();
+        var line = MathF.Round(height - 6 * scale);
+
+        // Rien tout en haut : le coin arrondi de la fenêtre reste net.
+        var none = ImGui.GetColorU32(Ui.Gold with { W = 0 });
+        draw.AddRectFilledMultiColor(at with { Y = window.Y + ImGui.GetStyle().WindowRounding }, new Vector2(end, window.Y + line), none, none, ImGui.GetColorU32(Ui.Gold with { W = 0.20f }), ImGui.GetColorU32(Ui.Gold with { W = 0.06f }));
+        Glow(draw, at.X, end, window.Y + line);
+
+        var x = at.X + MathF.Round(24 * scale);
+        float low;
+        using (Fonts.Push(titleFont, TitleSize * scale))
+        {
+            draw.AddText(new Vector2(x, window.Y + MathF.Round(16 * scale)), ImGui.GetColorU32(Ui.Cream), Pages[page].Name);
+            low = window.Y + MathF.Round(16 * scale) + ImGui.GetFontSize();
+        }
+
+        // Dessous, ce qui empêche d'appliquer passe avant la phrase de la page.
+        var (words, ink) = glamourer ? ("Glamourer est activé : désactive-le, il change aussi l'apparence.", Warm)
+            : refusal != null ? (refusal, Warm)
+            : ($"{About(page)}   ·   {disguise.Status}", Ui.Muted);
+        draw.PushClipRect(at, new Vector2(end - 8 * scale, window.Y + height), true);
+        draw.AddText(new Vector2(x, low + MathF.Round(3 * scale)), ImGui.GetColorU32(ink), words);
+        draw.PopClipRect();
+
+        var frame = ImGui.GetFrameHeight();
+        var spot = new Vector2(end - frame - MathF.Round(13 * scale), window.Y + MathF.Round(13 * scale));
+        ImGui.SetCursorScreenPos(spot);
+        if (WindowSign('x', frame, "Fermer")) Close();
+        signAt = spot + new Vector2(-frame / 2, frame / 2);
+        ImGui.SetCursorScreenPos(spot - new Vector2(frame, 0));
+        if (WindowSign('-', frame, "Réduire, pour voir ton personnage")) reduced = true;
+    }
+
+    // Trait de lumière : de plus en plus vif vers la droite, avec une marche.
+    private static void Glow(ImDrawListPtr draw, float from, float to, float y)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var step = MathF.Round(10 * scale);
+        var bend = to - MathF.Min(MathF.Round(190 * scale), (to - from) * 0.35f);
+        var thick = MathF.Max(1, MathF.Round(1.5f * scale));
+        // Une lueur large et pâle, puis le trait lui-même.
+        foreach (var (size, alpha) in new[] { (9f, 0.06f), (6f, 0.09f), (3.5f, 0.16f), (0f, 0.95f) })
+        {
+            var high = thick + size * scale;
+            uint Ink(float part) => ImGui.GetColorU32(Ui.Gold with { W = alpha * part });
+            draw.AddRectFilledMultiColor(new Vector2(from, y - high / 2), new Vector2(bend, y + high / 2), Ink(0), Ink(0.55f), Ink(0.55f), Ink(0));
+            draw.AddLine(new Vector2(bend, y), new Vector2(bend + step * 1.4f, y - step), Ink(0.6f), high);
+            draw.AddRectFilledMultiColor(new Vector2(bend + step * 1.4f, y - step - high / 2), new Vector2(to, y - step + high / 2), Ink(0.65f), Ink(1), Ink(1), Ink(0.65f));
+        }
+    }
+
+    // --- Barre du bas des pages avec aperçu : elle vaut pour toutes. preview : largeur de l'aperçu, « Appliquer » est dessous.
+    private void DrawFoot(float left, float top, float height, float previewWide)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var window = ImGui.GetWindowPos();
+        var size = ImGui.GetWindowSize();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(window + new Vector2(left + 1, top), window + size - Vector2.One, ImGui.GetColorU32(Ui.Night(0.05f)), ImGui.GetStyle().WindowRounding, ImDrawFlags.RoundCornersBottomRight);
+        draw.AddLine(window + new Vector2(left + 1, top), window + new Vector2(size.X - 1, top), ImGui.GetColorU32(Ui.Night(0.16f)));
+
+        var skin = Draft();
+        refusal = disguise.Blocked(skin.Look);
+        var space = ImGui.GetStyle().ItemSpacing.X;
+        float Wide(string text) { using (Ui.Heading()) return ImGui.CalcTextSize(text).X + MathF.Round(26 * scale); }
+
+        // Juste après un Retirer ou un Reset, le même bouton rend ce qu'il a enlevé, jusqu'au prochain changement.
+        var back = beforeReset != null && ReferenceEquals(skin, bare);
+        var undo = back && !undressed;
+        var redress = back && undressed;
+        ImGui.SetCursorPos(new Vector2(left + MathF.Round(16 * scale), top + MathF.Round((height - 42 * scale) / 2)));
+        if (BigButton(undo ? "Annuler" : "Reset", MathF.Max(Wide("Annuler"), Wide("Reset")), false, !undo))
+        {
+            if (undo) { Load(beforeReset!); beforeReset = null; }
+            else Strip();
+        }
+
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(undo ? "Rend tout ce que le Reset vient d'enlever." : "Retire tout : vêtements, armes choisies, maquillage, coiffure, visage, couleurs et voix.\nLa race, le clan et le genre restent. En jeu, rien ne change avant « Appliquer ».");
+        ImGui.SameLine(0, space);
+        ImGui.PushID("retirer");
+        var npc = Locked && !redress;
+        ImGui.BeginDisabled(npc);
+        if (BigButton(redress ? "Annuler" : "Retirer les vêtements", Wide("Retirer les vêtements"), false))
+        {
+            if (redress) { Load(beforeReset!); beforeReset = null; }
+            else Undress();
+        }
+
+        ImGui.EndDisabled();
+        ImGui.PopID();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(npc ? "Un PNJ ne se modifie pas." : redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
+        ImGui.SameLine(0, space);
+        DrawKeep(Wide("Enregistrer…"));
+        ImGui.SameLine(0, space);
+        // Sous l'aperçu, ou à la suite des autres boutons dans une petite fenêtre.
+        var end = size.X - MathF.Round(16 * scale);
+        ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), end - previewWide));
+        ImGui.BeginDisabled(refusal != null);
+        if (BigButton("Appliquer", MathF.Max(60 * scale, end - ImGui.GetCursorPosX()), true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
+        ImGui.EndDisabled();
+        if (refusal != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal);
+    }
+
+    // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.
+    private void SeekGlamourer()
+    {
+        if (DateTime.UtcNow <= glamourerAt) return;
+        glamourerAt = DateTime.UtcNow.AddSeconds(2);
+        glamourer = Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded);
+    }
+}

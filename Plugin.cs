@@ -96,7 +96,7 @@ public sealed class Plugin : IDalamudPlugin
         Commands.AddHandler(Command, new CommandInfo((_, words) =>
         {
             if (words.Trim().Equals("skins", StringComparison.OrdinalIgnoreCase)) panel.Toggle();
-            else window.IsOpen = !window.IsOpen;
+            else window.Toggle();
         }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » ouvre le panneau des skins." });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
@@ -135,7 +135,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Mix(IFramework framework) => mixes.Tick();
 
-    private void Open() => window.IsOpen = true;
+    private void Open() => window.Open();
 
     private void Draw()
     {
@@ -143,7 +143,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
         var (opened, skins) = MapButton.Draw(config);
-        if (opened) window.IsOpen = !window.IsOpen;
+        if (opened) window.Toggle();
         if (skins) panel.Toggle();
         label.Draw();
         timer.Draw();

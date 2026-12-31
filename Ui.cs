@@ -94,6 +94,12 @@ internal static partial class Ui
 
     public static IDisposable? Heading() => HeadFont == null ? null : Fonts.Push(HeadFont, HeadSize * ImGuiHelpers.GlobalScale);
 
+    // Titres des parties d'une page : plus petits, en capitales.
+    public static Dalamud.Interface.ManagedFontAtlas.IFontHandle? SectionFont { get; set; }
+    public const float SectionSize = 16;
+
+    private static IDisposable? SectionHeading() => SectionFont == null ? null : Fonts.Push(SectionFont, SectionSize * ImGuiHelpers.GlobalScale);
+
     private const int ColorCount = 40;
     private const int VarCount = 11;
 

@@ -13,7 +13,6 @@ public sealed partial class Window
     private readonly ChoiceBook book = new(Plugin.DataManager.Excel, path => Plugin.DataManager.GetFile(path)?.Data);
     private byte[]? draft; // apparence en préparation, au format du jeu
     private Skin? ready;
-    private float actionsHigh = 190;
     private bool drawnBefore; // arme dégainée ou non avant d'ouvrir la page des armes
     private int framed = -1;
     private bool glamourer;
@@ -21,20 +20,15 @@ public sealed partial class Window
     private Skin? tried, triedSkin;
     private (string, uint?, int) triedKey;
 
-    private void DrawLook()
+    // left : largeur des réglages ; l'aperçu prend le reste, sur toute la hauteur.
+    private void DrawLook(float left, float gap)
     {
-        draft ??= Restore() ?? Mine();
         if (draft == null) { Ui.Note("Personnage pas encore chargé."); return; }
 
         var scale = ImGuiHelpers.GlobalScale;
         var room = ImGui.GetContentRegionAvail();
-        var gap = MathF.Round(14 * scale);
-        var left = MathF.Round((room.X - gap) * 0.47f);
         var right = Ui.Right;
-
-        // Réglages en haut, boutons d'application toujours visibles en bas ; l'aperçu a toute la hauteur.
-        ImGui.BeginGroup();
-        if (ImGui.BeginChild("reglages", new Vector2(left, MathF.Max(120 * scale, room.Y - actionsHigh)), false, ImGuiWindowFlags.NoScrollWithMouse))
+        if (ImGui.BeginChild("reglages", new Vector2(left, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
             var c = book.Get(draft[4], draft[1]);
@@ -56,24 +50,23 @@ public sealed partial class Window
         }
 
         ImGui.EndChild();
-        if (ImGui.BeginChild("actions", new Vector2(left, actionsHigh), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
-        {
-            Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - 6 * scale;
-            DrawActions();
-            actionsHigh = ImGui.GetCursorPosY() + 4 * scale; // hauteur exacte à l'image suivante
-        }
-
-        ImGui.EndChild();
-        ImGui.EndGroup();
         Remember();
         ImGui.SameLine(0, gap);
-        if (ImGui.BeginChild("apercu", new Vector2(room.X - left - gap, room.Y), false, ImGuiWindowFlags.NoScrollWithMouse))
+        if (ImGui.BeginChild("apercu", new Vector2(ImGui.GetContentRegionAvail().X, room.Y), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
             Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-            Ui.Card("Aperçu", "Clic gauche : tourner. Clic droit : déplacer. Molette ou boutons : zoomer. Double-clic : vue de départ. La taille du personnage n'y change pas.");
-            DrawZoom();
+            var at = ImGui.GetCursorScreenPos();
+            var area = ImGui.GetContentRegionAvail();
+            // Les boutons passent avant l'image pour prendre la souris, mais se dessinent par-dessus.
+            var draw = ImGui.GetWindowDrawList();
+            draw.ChannelsSplit(2);
+            draw.ChannelsSetCurrent(1);
+            DrawTools(at, area);
+            ImGui.SetCursorScreenPos(at);
+            draw.ChannelsSetCurrent(0);
             DrawPreview();
-            Ui.EndCard();
+            draw.AddRect(at, at + area, ImGui.GetColorU32(Ui.Night(0.22f)), 8 * scale);
+            draw.ChannelsMerge();
         }
 
         ImGui.EndChild();
@@ -323,56 +316,6 @@ public sealed partial class Window
         }
     }
 
-    private void DrawActions()
-    {
-        var skin = Draft();
-        var blocked = disguise.Blocked(skin.Look);
-        Ui.Plain("actions");
-        var space = ImGui.GetStyle().ItemSpacing.X;
-        var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
-        var reset = MathF.Round((wide - space * 2) * 0.27f);
-        ImGui.BeginDisabled(blocked != null);
-        if (BigButton("Appliquer", wide - (space + reset) * 2, true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
-        ImGui.EndDisabled();
-        ImGui.SameLine(0, space);
-        // Juste après un Retirer ou un Reset, le même bouton rend ce qu'il a enlevé, jusqu'au prochain changement.
-        var back = beforeReset != null && ReferenceEquals(skin, bare);
-        var redress = back && undressed;
-        ImGui.PushID("retirer");
-        var npc = Locked && !redress;
-        ImGui.BeginDisabled(npc);
-        if (BigButton(redress ? "Annuler" : "Retirer", reset, false))
-        {
-            if (redress) { Load(beforeReset!); beforeReset = null; }
-            else Undress();
-        }
-
-        ImGui.EndDisabled();
-        ImGui.PopID();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(npc ? "Un PNJ ne se modifie pas." : redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
-        ImGui.SameLine(0, space);
-        var undo = back && !undressed;
-        if (BigButton(undo ? "Annuler" : "Reset", reset, false, !undo))
-        {
-            if (undo) { Load(beforeReset!); beforeReset = null; }
-            else Strip();
-        }
-
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(undo ? "Rend tout ce que le Reset vient d'enlever." : "Retire tout : vêtements, armes choisies, maquillage, coiffure, visage, couleurs et voix.\nLa race, le clan et le genre restent. En jeu, rien ne change avant « Appliquer ».");
-
-        Ui.Note(blocked ?? disguise.Status);
-        // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.
-        if (DateTime.UtcNow > glamourerAt)
-        {
-            glamourerAt = DateTime.UtcNow.AddSeconds(2);
-            glamourer = Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Glamourer" && p.IsLoaded);
-        }
-
-        if (glamourer)
-            Ui.Note("Glamourer est activé : désactive-le, il change aussi l'apparence.", new Vector4(1, 0.7f, 0.2f, 1));
-        Ui.EndCard();
-    }
-
     // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin ; red : plein, en rouge.
     private static bool BigButton(string label, float width, bool main, bool red = false)
     {
@@ -391,44 +334,67 @@ public sealed partial class Window
         return pressed;
     }
 
-    // Rangée de zoom : moins, le curseur, plus. Dessous : ce que le personnage montre.
-    private void DrawZoom()
+    // Posés sur l'aperçu : le zoom dans le coin, et en bas ce que le personnage montre.
+    private void DrawTools(Vector2 at, Vector2 area)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var space = ImGui.GetStyle().ItemSpacing.X;
-        var percent = (int)MathF.Round(preview.Scale * 100);
+        var edge = MathF.Round(9 * scale);
+        var space = MathF.Round(6 * scale);
         var button = new Vector2(ImGui.GetFrameHeight());
-        ImGui.PushButtonRepeat(true);
-        if (ImGui.Button("-##loin", button)) preview.ZoomTo(preview.Scale / 1.1f, Vector2.Zero);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(MathF.Max(60 * scale, Ui.Right - ImGui.GetCursorScreenPos().X - button.X - space));
-        if (ImGui.SliderInt("##zoom", ref percent, 60, 600, "%d %%", ImGuiSliderFlags.Logarithmic | ImGuiSliderFlags.AlwaysClamp)) preview.ZoomTo(percent / 100f, Vector2.Zero);
-        ImGui.SameLine();
-        if (ImGui.Button("+##pres", button)) preview.ZoomTo(preview.Scale * 1.1f, Vector2.Zero);
-        ImGui.PopButtonRepeat();
+        ImGui.PushStyleColor(ImGuiCol.Button, Ui.Night(0.09f, 0.82f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Night(0.2f, 0.95f));
+        ImGui.PushStyleColor(ImGuiCol.Border, Ui.Night(0.3f));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(MathF.Round(3 * scale), ImGui.GetStyle().FramePadding.Y));
 
-        var wide = MathF.Floor((Ui.Right - ImGui.GetCursorScreenPos().X - space * 2) / 3);
+        var corner = at + new Vector2(area.X - edge - button.X, edge);
+        ImGui.PushButtonRepeat(true);
+        ImGui.SetCursorScreenPos(corner);
+        if (ImGui.Button("+##pres", button)) preview.ZoomTo(preview.Scale * 1.1f, Vector2.Zero);
+        var hot = ImGui.IsItemHovered();
+        ImGui.SetCursorScreenPos(corner + new Vector2(0, button.Y + space));
+        if (ImGui.Button("-##loin", button)) preview.ZoomTo(preview.Scale / 1.1f, Vector2.Zero);
+        ImGui.PopButtonRepeat();
+        if (hot || ImGui.IsItemHovered()) ImGui.SetTooltip($"Zoom : {preview.Scale * 100:0} %\nLa molette zoome aussi. Clic gauche : tourner. Clic droit : déplacer.\nDouble-clic : vue de départ.");
+
+        // Côte à côte, ou l'un sous l'autre quand les mots n'y tiennent pas.
+        var longest = MathF.Max(ImGui.CalcTextSize("Masquer le chapeau").X, ImGui.CalcTextSize("Montrer le chapeau").X) + 8 * scale;
+        var wide = MathF.Floor((area.X - edge * 2 - space * 2) / 3);
+        var piled = wide < longest;
+        if (piled) wide = longest;
+        Vector2 Spot(int i) => piled
+            ? at + new Vector2(edge, area.Y - edge - button.Y - (2 - i) * (button.Y + space))
+            : at + new Vector2(edge + i * (wide + space), area.Y - edge - button.Y);
+        ImGui.SetCursorScreenPos(Spot(0));
         if (Lit("chapeau", preview.HatHidden, "Masquer le chapeau", "Montrer le chapeau", wide)) { config.DraftOutfit.HatHidden = !preview.HatHidden; Keep(); }
-        ImGui.SameLine();
+        ImGui.SetCursorScreenPos(Spot(1));
         if (Lit("visiere", preview.VisorUp, "Baisser la visière", "Lever la visière", wide, "\nSeules certaines coiffes ont une visière.")) { config.DraftOutfit.VisorUp = !preview.VisorUp; Keep(); }
-        ImGui.SameLine();
+        ImGui.SetCursorScreenPos(Spot(2));
         if (Lit("degainer", preview.Drawn, "Dégainer", "Rengainer", wide)) preview.Drawn = !preview.Drawn;
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor(3);
     }
 
-    // Bouton jaune tant que son effet est en place ; son nom dit ce que fera le clic.
+    // Bouton cerclé de la couleur du plugin tant que son effet est en place ; son nom dit ce que fera le clic.
     internal static bool Lit(string id, bool on, string start, string stop, float width, string more = "", string where = ", dans l'aperçu seulement.")
     {
         if (on)
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(1, 0.76f, 0.12f, 1));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(1, 0.84f, 0.35f, 1));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.88f, 0.65f, 0.08f, 1));
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.06f, 0.05f, 0.03f, 1));
+            ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Lerp(Ui.Night(0.065f), Ui.Gold, 0.18f) with { W = 0.92f });
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector4.Lerp(Ui.Night(0.065f), Ui.Gold, 0.3f) with { W = 1 });
+            ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold);
+            ImGui.PushStyleColor(ImGuiCol.Text, Ui.Gold);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
         }
 
         var name = on ? stop : start;
         var pressed = ImGui.Button(name + "###" + id, new Vector2(width, 0));
-        if (on) ImGui.PopStyleColor(4);
+        if (on)
+        {
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor(4);
+        }
+
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(name + where + more);
         return pressed;
     }
@@ -478,8 +444,7 @@ public sealed partial class Window
         (lastPointed, pointed) = (pointed, null);
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
-        var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y - 18 * scale;
-        var area = new Vector2(MathF.Max(80, Ui.Right - at.X), MathF.Max(200 * scale, bottom - at.Y));
+        var area = new Vector2(MathF.Max(80, Ui.Right - at.X), MathF.Max(80, ImGui.GetContentRegionAvail().Y));
         var arrow = MathF.Round(28 * scale);
         var spot = at + new Vector2(6 * scale);
         var undo = photo != null || covered ? default : UndoButton(spot, arrow);

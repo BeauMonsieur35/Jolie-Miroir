@@ -598,21 +598,33 @@ public sealed partial class Window
     private Part? naming; // ce qu'on enregistre, une fois choisi : il reste à donner le nom
     private bool nameFocus;
 
-    private void DrawSkins()
+    private void DrawSkins() => DrawSaved((Part)list);
+
+    // Bouton de la barre du bas : enregistre depuis toutes les pages, sans perdre l'aperçu de vue.
+    private void DrawKeep(float button)
     {
-        Ui.Card("Enregistrer", "Enregistrer un skin crée aussi son personnage et sa tenue, sous le même nom, dans leurs listes. Les trois restent liés : en remplacer ou en renommer un change aussi les autres. Supprimer n'enlève que celui choisi.");
-        var wide = Ui.Right - ImGui.GetCursorScreenPos().X;
-        if (BigButton("Enregistrer", wide, true))
+        var wide = MathF.Round(470 * ImGuiHelpers.GlobalScale);
+        if (BigButton("Enregistrer…", button, false))
         {
             (naming, already) = (null, string.Empty);
             if (Locked) Propose(Part.Npc); // un PNJ : en entier, dans sa liste
             ImGui.OpenPopup("quoi");
         }
 
-        // La question se pose au moment d'enregistrer : quoi, puis sous quel nom.
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.BeginTooltip();
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 24);
+            ImGui.TextUnformatted("Enregistrer un skin crée aussi son personnage et sa tenue, sous le même nom, dans leurs listes. Les trois restent liés : en remplacer ou en renommer un change aussi les autres. Supprimer n'enlève que celui choisi.");
+            ImGui.PopTextWrapPos();
+            ImGui.EndTooltip();
+        }
+
+        // La question se pose au moment d'enregistrer : quoi, puis sous quel nom. Au-dessus du bouton.
         var pad = 10 * ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
-        PlaceMenu((line * 2 + pad * 3) * 3 + line * 3);
+        var from = ImGui.GetItemRectMin();
+        ImGui.SetNextWindowPos(new Vector2(from.X, from.Y - pad / 2), ImGuiCond.Always, new Vector2(0, 1));
         if (ImGui.BeginPopup("quoi"))
         {
             if (naming is { } part) AskName(part, wide - pad * 2);
@@ -627,9 +639,6 @@ public sealed partial class Window
 
             ImGui.EndPopup();
         }
-
-        Ui.EndCard();
-        DrawSaved((Part)list);
 
         void Kind(Part part, string more)
         {

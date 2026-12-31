@@ -29,7 +29,7 @@ public sealed partial class Window
     // Fait les photos qui manquent sans ouvrir la page des skins, là où les vignettes se voient aussi.
     public void Develop()
     {
-        if (IsOpen && page < AutoPage) return; // l'aperçu est à l'écran : c'est lui qui s'en occupe
+        if (IsOpen && !reduced && page < AutoPage) return; // l'aperçu est à l'écran : c'est lui qui s'en occupe
         if (developedAt == ImGui.GetFrameCount() || items() == null || Plugin.Condition[ConditionFlag.InCombat]) return;
         if (posing == null && !config.Skins.Exists(Waiting)) return;
         developedAt = ImGui.GetFrameCount();

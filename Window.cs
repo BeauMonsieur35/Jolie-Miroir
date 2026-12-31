@@ -5,7 +5,7 @@ using Dalamud.Interface.Utility;
 
 namespace JolieMiroir;
 
-// Fenêtre du plugin, sur le modèle des réglages de Jolie-Auras : bandeau, menu à gauche, cartes à droite.
+// Fenêtre du plugin, sur le modèle des réglages de Jolie-Auras. Son habillage est dans Shell.cs.
 public sealed partial class Window : IDisposable
 {
     private const float TextSize = 20, TitleSize = 26;
@@ -48,6 +48,8 @@ public sealed partial class Window : IDisposable
         Ui.HeadFont = null;
         textFont.Dispose();
         titleFont.Dispose();
+        Ui.SectionFont = null;
+        sectionFont.Dispose();
         headFont.Dispose();
     }
 
@@ -55,47 +57,58 @@ public sealed partial class Window : IDisposable
     {
         if (!IsOpen) { Save(); return; }
         // La fenêtre attend ses polices : elle s'affiche d'un coup, sans texte qui change de taille.
-        if (!Fonts.Ready(textFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont)) return;
-        Ui.HeadFont = headFont;
+        if (!Fonts.Ready(textFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont) || !Fonts.Ready(sectionFont)) return;
+        (Ui.HeadFont, Ui.SectionFont) = (headFont, sectionFont);
         var scale = ImGuiHelpers.GlobalScale;
         using var font = Fonts.Push(textFont, TextSize * scale);
+        if (reduced)
+        {
+            DrawReduced();
+            if (!ImGui.IsAnyItemActive()) Save();
+            return;
+        }
 
         Ui.PushStyle();
         Ui.PushFields();
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * scale);
         // Grande au départ, sans dépasser de l'écran.
-        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1280, 900) * scale, ImGui.GetMainViewport().Size * 0.9f), ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowSizeConstraints(new Vector2(720, 420) * scale, new Vector2(4000, 4000));
+        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1340, 900) * scale, ImGui.GetMainViewport().Size * 0.9f), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(1000, 520) * scale, new Vector2(4000, 4000));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         var shown = ImGui.Begin("Jolie-Miroir###joliemiroirgrand", ref IsOpen, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse);
         ImGui.PopStyleVar();
-        Escape.Watch("###joliemiroirgrand", () => IsOpen = false);
+        Escape.Watch("###joliemiroirgrand", Close);
         StayAhead();
         if (shown)
         {
             Ui.Strip();
-            var top = MathF.Round(48 * scale);
-            var side = MathF.Round(186 * scale);
-            DrawTopBar(top);
             var size = ImGui.GetWindowSize();
-
+            var side = MathF.Round(236 * scale);
+            var banner = MathF.Round(96 * scale);
+            var foot = MathF.Round(58 * scale);
+            var room = size.X - side - MathF.Round(32 * scale);
+            SeekGlamourer();
+            MoveWindow(new Vector2(size.X, banner));
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
-            ImGui.SetCursorPos(new Vector2(1, top + 1));
-            if (ImGui.BeginChild("menu", new Vector2(side - 2, size.Y - top - 2))) DrawMenu(scale);
-            ImGui.EndChild();
+            DrawSide(side, size.Y, banner);
+            DrawBanner(side, banner);
 
-            ImGui.SetCursorPos(new Vector2(side + 1, top + 1));
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 12) * scale);
-            var visible = ImGui.BeginChild("page", new Vector2(size.X - side - 2, size.Y - top - 2), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+            // Les pages qui montrent le personnage ont la barre du bas ; les autres prennent toute la hauteur.
+            if (page < AutoPage && draft == null) draft = Restore() ?? Mine();
+            var acting = page < AutoPage && draft != null;
+            var bottom = acting ? size.Y - foot : size.Y - 2;
+            var gap = MathF.Round(16 * scale);
+            var left = MathF.Round((room - gap) * 0.48f);
+            ImGui.SetCursorPos(new Vector2(side + 1, banner));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 8) * scale);
+            var visible = ImGui.BeginChild("page", new Vector2(size.X - side - 2, bottom - banner), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
             ImGui.PopStyleVar();
             if (visible)
             {
                 Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
                 Ui.Page = Pages[page].Name;
-                var (none, tab) = (false, 0);
-                Ui.Head(Pages[page].Name, Fonts.Push(titleFont, TitleSize * scale), ref none, false, Array.Empty<string>(), ref tab);
                 ImGui.PushID(page);
-                if (page < AutoPage) DrawLook();
+                if (page < AutoPage) DrawLook(left, gap);
                 else if (page == AutoPage) DrawAuto();
                 else if (page == SparklePage) DrawSparkle();
                 else DrawButtonPage();
@@ -103,6 +116,8 @@ public sealed partial class Window : IDisposable
             }
 
             ImGui.EndChild();
+            if (acting && page < AutoPage) DrawFoot(side, bottom, foot, room - left - gap);
+            else refusal = null;
             ImGui.PopStyleColor();
         }
 
@@ -139,57 +154,13 @@ public sealed partial class Window : IDisposable
         Plugin.PluginInterface.SavePluginConfig(config);
     }
 
-    private void DrawTopBar(float height)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var at = ImGui.GetWindowPos();
-        var width = ImGui.GetWindowSize().X;
-        var frame = ImGui.GetFrameHeight();
-
-        // Sans barre de titre, c'est ce bandeau qui déplace la fenêtre.
-        ImGui.SetCursorPos(Vector2.Zero);
-        ImGui.InvisibleButton("##deplacer", new Vector2(width, height));
-        ImGui.SetItemAllowOverlap();
-        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left)) ImGui.SetWindowPos(at + ImGui.GetIO().MouseDelta);
-
-        // La fleur, à cheval sur l'angle de la fenêtre, puis le nom.
-        var draw = ImGui.GetWindowDrawList();
-        var side = MathF.Round(76 * scale);
-        var head = at - new Vector2(MathF.Round(22 * scale), MathF.Round(24 * scale));
-        if (Plugin.Flower("fleur_grand") is { } flower)
-        {
-            // Elle dépasse de la fenêtre : sans cela, elle serait coupée à son bord.
-            draw.PushClipRectFullScreen();
-            draw.AddImage(flower, head, head + new Vector2(side));
-            draw.PopClipRect();
-        }
-
-        using (Fonts.Push(titleFont, TitleSize * scale))
-            draw.AddText(at + new Vector2(56 * scale, (height - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), "Jolie-Miroir");
-
-        ImGui.SetCursorPos(new Vector2(width - frame - 10 * scale, MathF.Round((height - frame) / 2)));
-        if (CloseCross(frame)) IsOpen = false;
-    }
-
-    private static bool CloseCross(float side)
-    {
-        var at = ImGui.GetCursorScreenPos();
-        var pressed = ImGui.InvisibleButton("##fermer", new Vector2(side));
-        var ink = ImGui.GetColorU32(ImGui.IsItemHovered() ? Vector4.One : Ui.Muted);
-        var middle = at + new Vector2(side / 2);
-        var arm = side * 0.2f;
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddLine(middle - new Vector2(arm), middle + new Vector2(arm), ink, 1.6f);
-        draw.AddLine(middle + new Vector2(-arm, arm), middle + new Vector2(arm, -arm), ink, 1.6f);
-        return pressed;
-    }
-
     private void DrawMenu(float scale)
     {
         var width = ImGui.GetContentRegionAvail().X;
         var high = MathF.Round(ImGui.GetFontSize() * 1.6f);
         var draw = ImGui.GetWindowDrawList();
         var group = string.Empty;
+        var own = draft == null ? null : disguise.OwnLook;
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
         for (var i = 0; i < Pages.Length; i++)
         {
@@ -198,24 +169,28 @@ public sealed partial class Window : IDisposable
                 group = Pages[i].Group;
                 ImGui.Dummy(new Vector2(1, (i == 0 ? 8 : 14) * scale));
                 var title = ImGui.GetCursorScreenPos() + new Vector2(14 * scale, 0);
-                // Titre de catégorie : en couleur et souligné, comme dans Jolie-Auras.
-                using (Ui.Heading())
-                {
-                    var size = ImGui.CalcTextSize(group);
-                    var line = MathF.Round(title.Y + size.Y + 1 * scale);
-                    draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
-                    draw.AddLine(new Vector2(title.X, line), new Vector2(title.X + size.X, line), ImGui.GetColorU32(Ui.Gold with { W = 0.75f }), MathF.Max(1, MathF.Round(1.5f * scale)));
-                }
-                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 9 * scale));
+                using (Ui.Heading()) draw.AddText(title, ImGui.GetColorU32(Ui.Gold), group);
+                ImGui.Dummy(new Vector2(1, ImGui.GetFontSize() + 5 * scale));
             }
 
             var at = ImGui.GetCursorScreenPos();
             if (ImGui.InvisibleButton("##page" + i, new Vector2(width, high))) page = i;
             var hot = ImGui.IsItemHovered();
             var on = i == page;
-            if (on || hot) draw.AddRectFilled(at, at + new Vector2(width - 4 * scale, high), ImGui.GetColorU32(Ui.Night(on ? 0.15f : 0.1f)), 8 * scale, ImDrawFlags.RoundCornersRight);
-            if (on) draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
-            draw.AddText(at + new Vector2(14 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(on ? Ui.Gold : Ui.Cream), Pages[i].Name);
+            if (hot && !on) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(Ui.Night(0.1f)));
+            if (on)
+            {
+                var (strong, pale) = (ImGui.GetColorU32(Ui.Gold with { W = 0.32f }), ImGui.GetColorU32(Ui.Gold with { W = 0.03f }));
+                draw.AddRectFilledMultiColor(at, at + new Vector2(width, high), strong, pale, pale, strong);
+                draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
+            }
+
+            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Cream), Pages[i].Name);
+            // Allumé : page modifiée, ou option en marche.
+            if (Lights(i, own) is not { } lit) continue;
+            var dot = at + new Vector2(width - MathF.Round(18 * scale), high / 2);
+            if (lit) draw.AddCircleFilled(dot, 6.5f * scale, ImGui.GetColorU32(Ui.Gold with { W = 0.22f }), 20);
+            draw.AddCircleFilled(dot, 3.5f * scale, ImGui.GetColorU32(lit ? Ui.Gold : Ui.Night(0.24f)), 16);
         }
 
         ImGui.PopStyleVar();
