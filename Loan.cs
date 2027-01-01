@@ -3,7 +3,7 @@ using Dalamud.Game.ClientState.Conditions;
 namespace JolieMiroir;
 
 // D'où vient le skin porté : choisit son icône.
-public enum Origin { Skin, Surprise, Copy, Coin, Beast }
+public enum Origin { Skin, Surprise, Copy, Coin, Beast, Hex }
 
 // Skin, arme, copie ou surprise mis pour un temps : à la fin, ce qui était porté avant revient tout seul.
 public sealed partial class Disguise
@@ -93,6 +93,6 @@ public sealed partial class Disguise
     private void KeepLoan()
     {
         // Une créature ne suit pas en instance : son corps n'y est pas assez sûr.
-        if (Loan is { } loan && (DateTime.UtcNow >= loan.Until || Wanted?.Beast != null && InDuty) && !Plugin.Condition[ConditionFlag.InCombat]) GiveBack();
+        if (Loan is { } loan && (DateTime.UtcNow >= loan.Until || (Wanted?.Beast ?? slept?.Beast) != null && InDuty) && !Plugin.Condition[ConditionFlag.InCombat]) GiveBack();
     }
 }

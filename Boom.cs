@@ -6,6 +6,28 @@ public static class Boom
     public const int Rate = 44100;
     private const double Lasts = 1.7;
 
+    // Dé secoué puis lancé : des petits chocs secs, de plus en plus espacés.
+    public static short[] Rattle()
+    {
+        var sound = new double[(int)(Rate * 0.9)];
+        var dice = new Random(11);
+        var at = 0.0;
+        for (var k = 0; k < 9; k++)
+        {
+            var (note, force) = (900 + dice.NextDouble() * 900, 9000 * (1 - k * 0.08));
+            for (var i = (int)(at * Rate); i < sound.Length; i++)
+            {
+                var t = (double)i / Rate - at;
+                if (t > 0.06) break;
+                sound[i] += force * Math.Exp(-t * 90) * (Math.Sin(Math.Tau * note * t) + 0.5 * (dice.NextDouble() * 2 - 1));
+            }
+
+            at += 0.035 + k * 0.012;
+        }
+
+        return Array.ConvertAll(sound, s => (short)Math.Clamp(s, -32000, 32000));
+    }
+
     // Pièce lancée du pouce : deux notes claires qui s'éteignent, en tremblant comme elle tourne.
     public static short[] Ting()
     {

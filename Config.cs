@@ -5,7 +5,7 @@ namespace JolieMiroir;
 [Serializable]
 public sealed class Config : IPluginConfiguration
 {
-    public const int Latest = 9;
+    public const int Latest = 10;
     public int Version { get; set; } = 1;
 
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
@@ -25,6 +25,8 @@ public sealed class Config : IPluginConfiguration
             if (SparkleKind >= 4) SparkleKind--;
         }
 
+        // Version 10 : la métamorphose et le maléfice ont chacun leurs réglages.
+        if (Version < 10) Morph = new() { Button = ShowBeastButton, Panel = ShowBeastPanel, Minutes = BeastMinutes, Wait = BeastWait, Until = BeastUntil };
         Version = Latest;
         return true;
     }
@@ -141,11 +143,13 @@ public sealed class Config : IPluginConfiguration
     public int CoinMinutes { get; set; } = 60;
     public int CoinWait { get; set; } // secondes entre deux lancers ; 0 : aucune attente
     public bool CoinToss { get; set; } = true; // la pièce s'envole et explose avant le changement
-    // Métamorphose.
-    public bool ShowBeastButton { get; set; } = true; // la sorcière, à la suite de la pièce
+    public SpellSettings Morph { get; set; } = new(); // métamorphose
+    public SpellSettings Hex { get; set; } = new(); // maléfice
+    // Réglages de la métamorphose avant la version 10 : relus une seule fois.
+    public bool ShowBeastButton { get; set; } = true;
     public bool ShowBeastPanel { get; set; } = true;
     public int BeastMinutes { get; set; } = 30;
-    public int BeastWait { get; set; } // secondes ; 0 : aucune attente
+    public int BeastWait { get; set; }
     public int BeastUntil { get; set; } = 5;
     public HashSet<string> BeastsOff { get; set; } = new(); // créatures éteintes
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
@@ -178,9 +182,21 @@ public sealed class Config : IPluginConfiguration
     public Blend SurpriseMix { get; set; } = Blend.All;
     public int SurpriseMinutes { get; set; } // durée d'une surprise mise en jeu, avant le retour au skin d'avant ; 0 : sans limite
     public int SurpriseWait { get; set; } // secondes entre deux surprises demandées à la main ; 0 : aucune attente
+    public bool SurpriseToss { get; set; } = true; // le dé s'envole et explose avant le changement
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
     public bool SurpriseLoose { get; set; } // pièces dépareillées
     public bool SurpriseChaos { get; set; } // chaque pièce et chaque teinture tirée à part
+}
+
+// Métamorphose ou maléfice.
+[Serializable]
+public sealed class SpellSettings
+{
+    public bool Button { get; set; } = true; // sur la mini-carte
+    public bool Panel { get; set; } = true; // dans la fenêtre des skins
+    public int Minutes { get; set; } = 30;
+    public int Wait { get; set; } // secondes ; 0 : aucune attente
+    public int Until { get; set; } = 5; // dernière extension permise
 }
 
 // Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.

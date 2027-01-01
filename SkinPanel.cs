@@ -72,12 +72,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var at = from + new Vector2(pad);
         if ((known?.Photo is { } photo ? window.Thumb(photo) : known?.Icon is > 0 and var icon ? Icon(icon) : null) is { } picture)
             draw.AddImageRounded(picture, at, at + new Vector2(side), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
-        else if (Plugin.Flower(disguise.From switch { Origin.Surprise => "de", Origin.Coin => "piece", Origin.Beast => "sorciere", Origin.Copy => "baguette", _ => "masque" }) is { } drawing)
+        else if (Plugin.Flower(disguise.From switch { Origin.Surprise => "de", Origin.Coin => "piece", Origin.Beast => "sorciere", Origin.Hex => "malefice", Origin.Copy => "baguette", _ => "masque" }) is { } drawing)
             draw.AddImage(drawing, at, at + new Vector2(side));
 
         var left = loan.Until - DateTime.UtcNow;
         var clock = left > TimeSpan.Zero ? $"{(int)left.TotalMinutes}:{left.Seconds:00}" : "0:00";
-        var name = known?.Name ?? disguise.From switch { Origin.Surprise => "Surprise", Origin.Coin or Origin.Beast => disguise.CoinFace, Origin.Copy => "Copie", _ => "Skin" };
+        var name = known?.Name ?? disguise.From switch { Origin.Surprise => "Surprise", Origin.Coin or Origin.Beast or Origin.Hex => disguise.CoinFace, Origin.Copy => "Copie", _ => "Skin" };
         var line = ImGui.GetTextLineHeight();
         var button = new Vector2(ImGui.CalcTextSize("Supprimer").X + 20 * scale, ImGui.GetFrameHeight());
         var stop = from.X + wide - 10 * scale - button.X;
@@ -186,7 +186,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (tall != cardHigh) cardHigh = tall;
         // La pièce puis la métamorphose, dessous, sur toute la largeur.
         if (config.ShowCoinPanel) Row(DrawCoin);
-        if (config.ShowBeastPanel) Row(DrawBeast);
+        foreach (var spell in window.Spells) if (spell.Set.Panel) Row(() => DrawSpell(spell));
         ImGui.SetCursorScreenPos(from);
         ImGui.Dummy(new Vector2(wide, tall));
 
@@ -226,17 +226,17 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         return pressed;
     }
 
-    private string? beastRefused;
+    private (Spell Spell, string? Why)? spellRefused;
 
-    // Métamorphose : le corps d'une créature, pour un temps ; clic droit : ses réglages.
-    private void DrawBeast()
+    // Métamorphose et maléfice : le corps d'une créature, pour un temps ; clic droit : ses réglages.
+    private void DrawSpell(Spell spell)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var left = window.BeastLeft;
-        ImGui.TextColored(Ui.TitleInk, Window.BeastTitle);
-        ImGui.TextColored(Ui.Muted, $"Le corps d'une créature pendant {(config.BeastMinutes == 60 ? "1 h" : config.BeastMinutes + " min")}");
+        var left = spell.Left;
+        ImGui.TextColored(Ui.TitleInk, spell.Title);
+        ImGui.TextColored(Ui.Muted, $"{char.ToUpper(spell.About[0]) + spell.About[1..]}, pendant {(spell.Set.Minutes == 60 ? "1 h" : spell.Set.Minutes + " min")}");
         ImGui.BeginGroup();
-        if (Plugin.Flower("sorciere") is { } witch)
+        if (Plugin.Flower(spell.Image) is { } witch)
         {
             var at = ImGui.GetCursorScreenPos();
             var side = MathF.Round(36 * scale);
@@ -248,13 +248,18 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
 
         ImGui.BeginDisabled(left > 0);
-        var pressed = Filled("Me métamorphoser !");
+        var pressed = Filled(spell.Call);
         ImGui.EndDisabled();
         ImGui.EndGroup();
-        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) { beastRefused = null; return; }
-        if (pressed) beastRefused = window.Morph();
-        ImGui.SetTooltip((beastRefused ?? (left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Une créature au hasard, mise tout de suite.")) + "\nClic droit : ses réglages");
-        if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenBeast();
+        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) 
+        {
+            if (spellRefused?.Spell == spell) spellRefused = null;
+            return;
+        }
+
+        if (pressed) spellRefused = (spell, window.Morph(spell));
+        ImGui.SetTooltip(((spellRefused is { } said && said.Spell == spell ? said.Why : null) ?? (left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Une créature au hasard, mise tout de suite.")) + "\nClic droit : ses réglages");
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSpell(spell);
     }
 
     private string? coinRefused; // pourquoi le dernier lancer n'a rien donné, tant que la souris y reste

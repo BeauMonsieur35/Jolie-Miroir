@@ -42,7 +42,7 @@ public sealed partial class Window
     public string? TossCoin()
     {
         if (CoinLeft is > 0 and var left) return "Pièce en recharge. " + LeftWords(left) + ".";
-        if (toss.Running) return "La pièce est déjà en l'air.";
+        if (toss.Running) return InAir;
         if (items() is not { } all) return "Liste des objets en préparation…";
         if (!config.CoinMine && !stars.IsCompleted) return "Personnages en préparation…";
         if ((config.CoinMine ? Saved() : Star(all)) is not { } face)
@@ -51,7 +51,7 @@ public sealed partial class Window
         (lastFace, tossed) = (face.Name, DateTime.UtcNow);
         var minutes = Math.Clamp(config.CoinMinutes, 1, 60);
         var flip = config.CoinToss;
-        if (flip) toss.Start(() => Plugin.Framework.RunOnFrameworkThread(Land));
+        if (flip) toss.Start(false, () => Plugin.Framework.RunOnFrameworkThread(Land));
         else Plugin.Framework.RunOnFrameworkThread(Land);
         return null;
 
@@ -65,15 +65,16 @@ public sealed partial class Window
                 return;
             }
 
-            CoinBurst = flip;
+            BigBurst = flip;
             disguise.Lend(face.Skin, minutes, null, Origin.Coin);
             if (ReferenceEquals(disguise.Wanted, face.Skin)) disguise.CoinFace = face.Name;
-            else CoinBurst = false;
+            else BigBurst = false;
         }
     }
 
+    private const string InAir = "Attends que ça retombe !";
     private readonly Toss toss = new();
-    public bool CoinBurst { get; set; } // la pièce vient de retomber : son explosion remplace l'effet habituel
+    public bool BigBurst { get; set; } // la pièce ou le dé vient de retomber : son explosion remplace l'effet habituel
     public void DrawToss() => toss.Draw();
 
     private (string Name, Skin Skin)? Saved()

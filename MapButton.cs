@@ -46,10 +46,10 @@ internal static unsafe class MapButton
         return addon != null && !addon->IsVisible;
     }
 
-    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, ce qui est mélangé (clic droit sur le dé), la pièce, et ses réglages (clic droit) ; pareil pour la sorcière.
-    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool Coin, bool CoinSet, bool Beast, bool BeastSet) Draw(Config config, float wait, float coinWait, float beastWait)
+    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, ce qui est mélangé (clic droit sur le dé), la pièce, et ses réglages (clic droit) ; pareil pour la métamorphose et le maléfice.
+    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool Coin, bool CoinSet, Spell? Cast, Spell? SpellSet) Draw(Config config, float wait, float coinWait, Spell[] spells)
     {
-        if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton && !config.ShowCoinButton && !config.ShowBeastButton) || Hidden()) return default;
+        if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton && !config.ShowCoinButton && !spells.Any(s => s.Set.Button)) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
         var map = Find("_NaviMap");
         if (map == null || map->RootNode == null || !map->IsVisible) return default;
@@ -57,7 +57,8 @@ internal static unsafe class MapButton
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        var (window, panel, surprise, mix, coin, coinSet, beast, beastSet) = (false, false, false, false, false, false, false, false);
+        var (window, panel, surprise, mix, coin, coinSet) = (false, false, false, false, false, false);
+        Spell? cast = null, settings = null;
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
@@ -86,16 +87,25 @@ internal static unsafe class MapButton
         }
 
         if (config.ShowCoinButton) at += along;
-        if (config.ShowBeastButton && Plugin.Flower("sorciere") is { } witch)
+        foreach (var spell in spells)
         {
-            beast = MapSquare("##joliemiroirsorciere", at, size, scale, (beastWait > 0 ? $"Jolie-Miroir : métamorphose en recharge\n{Window.LeftWords(beastWait)}" : $"{Window.BeastTitle} : clic pour prendre le corps d'une créature pendant {config.BeastMinutes} min") + "\nClic droit : ses réglages", (draw, min, max, tint) =>
+            if (!spell.Set.Button) continue;
+            if (Plugin.Flower(spell.Image) is { } drawing)
             {
-                Picture(witch)(draw, min, max, tint);
-                Veil(draw, min, beastWait, config.BeastWait);
-            }, out beastSet);
+                var left = spell.Left;
+                var tip = left > 0 ? $"{spell.Title} en recharge\n{Window.LeftWords(left)}" : $"{spell.Title} : clic pour devenir {spell.About} pendant {spell.Set.Minutes} min";
+                if (MapSquare("##joliemiroir" + spell.Image, at, size, scale, tip + "\nClic droit : ses réglages", (draw, min, max, tint) =>
+                {
+                    Picture(drawing)(draw, min, max, tint);
+                    Veil(draw, min, left, spell.Set.Wait);
+                }, out var set)) cast = spell;
+                if (set) settings = spell;
+            }
+
+            at += along;
         }
 
-        return (window, panel, surprise, mix, coin, coinSet, beast, beastSet);
+        return (window, panel, surprise, mix, coin, coinSet, cast, settings);
 
         // En recharge : un voile qui descend jusqu'à disparaître.
         void Veil(ImDrawListPtr draw, Vector2 min, float left, int whole)

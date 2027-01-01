@@ -61,9 +61,11 @@ public sealed partial class Window
         Ui.EndRow();
         Ui.EndCard();
 
-        Ui.Card("Temps de recharge", "Attente entre deux surprises, avec le dé de la carte, la fenêtre des skins ou la commande. La roulette et le bouton de cette page n'attendent pas.");
+        Ui.Card("Lancer et recharge", "Attente entre deux surprises, avec le dé de la carte, la fenêtre des skins ou la commande. La roulette et le bouton de cette page n'attendent pas, et n'ont pas d'animation.");
         var wait = (config.SurpriseWait + 59) / 60; // enregistré en secondes
         if (Ui.Number("Minutes##recharge", ref wait, 0, 120, "0 : aucune attente.", "%d min")) { config.SurpriseWait = wait * 60; touched = true; }
+        var flip = config.SurpriseToss;
+        if (Ui.Toggle("Animation du lancer##de", ref flip, "Le dé s'envole en roulant, retombe sur toi et explose : tu changes à ce moment-là. Éteinte : le changement est immédiat.")) { config.SurpriseToss = flip; touched = true; }
         Ui.EndCard();
 
         var roulette = config.SurpriseRoulette;
@@ -88,6 +90,7 @@ public sealed partial class Window
     {
         if (byHand && SurpriseLeft is > 0 and var left) return "Surprise en recharge. " + LeftWords(left) + ".";
         var worn = disguise.Wanted;
+        if (toss.Running) return InAir;
         if (items() == null) return "Liste des objets en préparation…";
         if ((disguise.Blocked(worn?.Look) ?? (disguise.OwnLook is { Valid: true } ? null : "Personnage pas encore chargé.")) is { } reason) return reason;
         var before = draft == null ? null : Saved(string.Empty);
@@ -104,9 +107,28 @@ public sealed partial class Window
         // Des réglages pas encore appliqués restent récupérables, avant ce qui était porté.
         if (before != null && !before.Same(looks[^1])) looks.Insert(looks.Count - 1, before);
         var minutes = config.SurpriseMinutes;
-        Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(skin, minutes, null, Origin.Surprise); else disguise.Set(skin, from: Origin.Surprise); });
+        // La roulette, elle, change tout de suite : on vient d'entrer en instance.
+        var flip = byHand && config.SurpriseToss;
         if (byHand) surprised = DateTime.UtcNow;
+        if (flip) toss.Start(true, () => Plugin.Framework.RunOnFrameworkThread(Land));
+        else Plugin.Framework.RunOnFrameworkThread(Land);
         return null;
+
+        void Land()
+        {
+            // Un combat ou un chargement a commencé pendant qu'il était en l'air : la recharge ne compte pas.
+            if (flip && disguise.Blocked(skin.Look) is { } late)
+            {
+                surprised = default;
+                Plugin.Chat.Print(late, "Jolie-Miroir");
+                return;
+            }
+
+            BigBurst = flip;
+            if (minutes > 0) disguise.Lend(skin, minutes, null, Origin.Surprise);
+            else disguise.Set(skin, from: Origin.Surprise);
+            if (!ReferenceEquals(disguise.Wanted, skin)) BigBurst = false;
+        }
     }
 
     public void OpenSurprise() => (IsOpen, page) = (true, SurprisePage);

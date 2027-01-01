@@ -26,11 +26,14 @@ public sealed class Burst : IDisposable
     private readonly VoicePlayer player = new();
     private short[]? boom; // calculé à la première explosion
 
-    public void Start()
+    private float big = 1; // taille de celle en cours
+
+    public void Start(float size = 1)
     {
+        big = size;
         pieces.Clear();
         rays.Clear();
-        for (var i = 0; i < 110; i++)
+        for (var i = 0; i < 110 * size; i++) // plus grande : plus de confettis, pour rester aussi fournie
         {
             var angle = Roll(0, MathF.Tau);
             var kind = i % 5 < 2 ? 3 : i % 5 < 4 ? Spark : Dot; // 3 : confetti
@@ -72,6 +75,7 @@ public sealed class Burst : IDisposable
         var time = (float)(DateTime.UtcNow - start).TotalSeconds;
         if (time >= Lasts || Control.GetLocalPlayer() == null) { since = null; return; }
         if (Plugin.Sparkles is not { } sprites || !Project(Middle, out var at, out var metre)) return;
+        metre *= big;
 
         var draw = ImGui.GetBackgroundDrawList(ImGuiHelpers.MainViewport);
 

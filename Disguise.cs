@@ -136,6 +136,7 @@ public sealed unsafe partial class Disguise : IDisposable
         if (look is { Valid: false }) return;
         if (change == Change.Arm && Wanted?.Beast != null) { Status = "Une créature ne change pas d'arme."; return; }
         if (Blocked(look, skin?.Beast) is { } reason) { Status = reason; return; }
+        if (change != Change.Arm) slept = null; // une arme choisie pendant qu'elle dort ne la chasse pas
         if (!brief || change != Change.Arm) KeepArms(skin, change, from);
         // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
         if (change == Change.Arm && Loan is { } loan && loan.Kind != Change.Arm) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
@@ -206,7 +207,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
         (Loan, From) = (null, Origin.Skin);
-        (sized, beastSet, beastTries) = (1, 0, 0);
+        (sized, beastSet, beastTries, slept) = (1, 0, 0, null);
         framed.Clear();
         (armsChanged, glovesLater, visorSet, faceSet, armSet, voiceSet) = (false, false, false, false, false, 0);
         Status = "Vraie apparence.";
