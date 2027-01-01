@@ -25,6 +25,7 @@ public sealed partial class Window
         WeaponPage => "Celles de ton job en cours",
         SkinPage => "Tout ce que tu as enregistré",
         SurprisePage => "Un look au hasard",
+        CoinPage => "L'apparence d'un PNJ au hasard, pour un temps",
         AutoPage => "Un skin selon le job, le lieu ou le moment",
         SparklePage => "L'effet joué quand ton apparence change",
         _ => "Les boutons près de la mini-carte et les options",

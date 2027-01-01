@@ -46,8 +46,8 @@ internal static unsafe class MapButton
         return addon != null && !addon->IsVisible;
     }
 
-    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, la page de ces réglages (clic droit sur le dé ou la pièce), et la pièce.
-    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool Coin) Draw(Config config, float wait, float coinWait)
+    // Clics sur les boutons : la fenêtre, le panneau des skins, un look au hasard, ce qui est mélangé (clic droit sur le dé), la pièce, et ses réglages (clic droit).
+    public static (bool Window, bool Panel, bool Surprise, bool Mix, bool Coin, bool CoinSet) Draw(Config config, float wait, float coinWait)
     {
         if ((!config.ShowButton && !config.ShowSkinButton && !config.ShowDieButton && !config.ShowCoinButton) || Hidden()) return default;
         // Les boutons suivent la mini-carte (place et taille) ; carte cachée, boutons cachés.
@@ -57,7 +57,7 @@ internal static unsafe class MapButton
         var size = new Vector2(MathF.Round(Math.Clamp(config.ButtonSize, 16, 64) * scale));
         var corner = new Vector2(map->X, map->Y) + new Vector2(map->RootNode->Width, map->RootNode->Height) * scale;
         var at = ImGui.GetMainViewport().Pos + corner - size + new Vector2(config.ButtonX, config.ButtonY) * scale;
-        var (window, panel, surprise, mix, coin) = (false, false, false, false, false);
+        var (window, panel, surprise, mix, coin, coinSet) = (false, false, false, false, false, false);
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
@@ -82,11 +82,10 @@ internal static unsafe class MapButton
             {
                 Picture(piece)(draw, min, max, tint);
                 Veil(draw, min, coinWait, config.CoinWait);
-            }, out var set);
-            mix |= set;
+            }, out coinSet);
         }
 
-        return (window, panel, surprise, mix, coin);
+        return (window, panel, surprise, mix, coin, coinSet);
 
         // En recharge : un voile qui descend jusqu'à disparaître.
         void Veil(ImDrawListPtr draw, Vector2 min, float left, int whole)
@@ -95,6 +94,7 @@ internal static unsafe class MapButton
             var pad = min - new Vector2(MathF.Round(size.X * 0.14f));
             var part = Math.Clamp(left / Math.Max(1, whole), 0, 1);
             draw.AddRectFilled(pad + new Vector2(0, size.Y * (1 - part)), pad + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.65f)), Math.Max(2f, size.X * 0.1f));
+            Recharge.Write(draw, pad, size.X, left);
         }
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>

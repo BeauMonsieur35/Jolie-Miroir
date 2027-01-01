@@ -102,10 +102,13 @@ public sealed class Plugin : IDalamudPlugin
                 case "surprise": Surprise(); break;
                 case "piece" or "pièce": Tell(window.TossCoin()); break;
                 case "melange" or "mélange": Mix(); break;
+                case "facettes": CoinPage(); break;
                 case "retirer": TakeOff(); break;
                 default: window.Toggle(); break;
             }
-        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir retirer » : retire le skin porté." });
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir facettes » : les réglages de la pièce. « /miroir retirer » : retire le skin porté." });
+        // Pour les barres d'infos de Jolie-Auras : secondes de recharge restantes de « surprise » ou « piece ».
+        recharge.RegisterFunc(what => what switch { "surprise" => window.SurpriseLeft, "piece" => window.CoinLeft, _ => 0 });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -114,6 +117,8 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= Draw;
+        recharge.UnregisterFunc();
+        Recharge.Dispose();
         PluginInterface.UiBuilder.OpenMainUi -= Open;
         PluginInterface.UiBuilder.OpenConfigUi -= Open;
         Commands.RemoveHandler(Command);
@@ -139,12 +144,20 @@ public sealed class Plugin : IDalamudPlugin
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sky => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.fond.jpg").GetWrapOrDefault();
     internal static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Sparkles => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images.eclats.png").GetWrapOrDefault();
 
+    private readonly Dalamud.Plugin.Ipc.ICallGateProvider<string, float> recharge = PluginInterface.GetIpcProvider<string, float>("JolieMiroir.Recharge");
+
     private void Surprise() => Tell(config.SurpriseMix == Blend.None ? "Rien à mélanger pour l'instant." : window.SurpriseNow(true));
 
     private void Mix()
     {
         window.Open();
         window.OpenSurprise();
+    }
+
+    private void CoinPage()
+    {
+        window.Open();
+        window.OpenCoin();
     }
 
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
@@ -172,12 +185,14 @@ public sealed class Plugin : IDalamudPlugin
         sparkle.Burst.Draw();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins, surprise, mix, coin) = MapButton.Draw(config, window.SurpriseLeft, window.CoinLeft);
+        var (opened, skins, surprise, mix, coin, coinSet) = MapButton.Draw(config, window.SurpriseLeft, window.CoinLeft);
         if (opened) window.Toggle();
         if (skins) panel.Toggle();
         if (surprise && window.SurpriseLeft <= 0) Surprise(); // en recharge : l'info-bulle le dit déjà
         if (coin && window.CoinLeft <= 0) Tell(window.TossCoin());
         if (mix) Mix();
+        if (coinSet) CoinPage();
+
         label.Draw();
         timer.Draw();
         window.Draw();

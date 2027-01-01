@@ -12,11 +12,11 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Automatique"), ("Skins", "Transformation"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", "Automatique"), ("Skins", "Transformation"),
         ("Interface", "Boutons de la carte"),
     };
 
-    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, AutoPage = 9, SparklePage = 10;
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, AutoPage = 10, SparklePage = 11; // à partir de CoinPage : sans l'aperçu
 
     private readonly Func<ItemBook?> items;
     private readonly Config config;
@@ -94,8 +94,8 @@ public sealed partial class Window : IDisposable
             DrawBanner(side, banner);
 
             // Les pages qui montrent le personnage ont la barre du bas ; les autres prennent toute la hauteur.
-            if (page < AutoPage && draft == null) draft = Restore() ?? Mine();
-            var acting = page < AutoPage && draft != null;
+            if (page < CoinPage && draft == null) draft = Restore() ?? Mine();
+            var acting = page < CoinPage && draft != null;
             var bottom = acting ? size.Y - foot : size.Y - 2;
             var gap = MathF.Round(16 * scale);
             var left = MathF.Round((room - gap) * 0.48f);
@@ -108,7 +108,8 @@ public sealed partial class Window : IDisposable
                 Ui.Right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
                 Ui.Page = Pages[page].Name;
                 ImGui.PushID(page);
-                if (page < AutoPage) DrawLook(left, gap);
+                if (page < CoinPage) DrawLook(left, gap);
+                else if (page == CoinPage) DrawCoinPage();
                 else if (page == AutoPage) DrawAuto();
                 else if (page == SparklePage) DrawSparkle();
                 else DrawButtonPage();
@@ -116,7 +117,7 @@ public sealed partial class Window : IDisposable
             }
 
             ImGui.EndChild();
-            if (acting && page < AutoPage) DrawFoot(side, bottom, foot, room - left - gap);
+            if (acting && page < CoinPage) DrawFoot(side, bottom, foot, room - left - gap);
             else refusal = null;
             ImGui.PopStyleColor();
         }
@@ -203,31 +204,33 @@ public sealed partial class Window : IDisposable
     private void DrawButtonPage()
     {
         Ui.Columns();
+        Ui.Card("Boutons de la mini-carte", "Affiche ou masque chacun. Ceux qui restent se suivent, sans trou.");
         var on = config.ShowButton;
-        if (Ui.Card("Bouton de la fenêtre", ref on, "La fleur à côté de la mini-carte.")) { config.ShowButton = on; touched = true; }
+        if (Ui.Toggle("Fenêtre", ref on, "La fleur : ouvre cette fenêtre.")) { config.ShowButton = on; touched = true; }
+        var skins = config.ShowSkinButton;
+        if (Ui.Toggle("Skins", ref skins, "Le masque : ouvre le panneau des skins.")) { config.ShowSkinButton = skins; touched = true; }
+        var die = config.ShowDieButton;
+        if (Ui.Toggle("Surprise", ref die, "Le dé : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
+        var coin = config.ShowCoinButton;
+        if (Ui.Toggle("Mille facettes", ref coin, "La pièce : l'apparence d'un PNJ au hasard, mise d'un clic. Clic droit : ses réglages.")) { config.ShowCoinButton = coin; touched = true; }
+        Ui.EndCard();
+
+        Ui.Card("Taille et place");
         var (size, x, y) = (config.ButtonSize, config.ButtonX, -config.ButtonY);
         if (Ui.Number("Taille", ref size, 16, 64)) { config.ButtonSize = size; touched = true; }
         if (Ui.Number("Décalage X", ref x, -400, 400, "Depuis le coin de la mini-carte.")) { config.ButtonX = x; touched = true; }
         if (Ui.Number("Décalage Y", ref y, -400, 400, "Depuis le coin de la mini-carte. Il monte quand le nombre grandit.")) { config.ButtonY = -y; touched = true; }
-        Ui.EndCard();
-        var skins = config.ShowSkinButton;
-        if (Ui.Card("Bouton des skins", ref skins, "Ouvre le panneau des skins. Même taille que la fleur, qu'il suit partout.")) { config.ShowSkinButton = skins; touched = true; }
         var side = config.SkinButtonSide;
-        Ui.Row("Côté", "Son côté par rapport à la fleur.");
+        Ui.Row("Côté", "De quel côté du premier bouton les autres se rangent.");
         if (Ui.Segments(ref side, new[] { "À gauche", "À droite", "En haut", "En bas" })) { config.SkinButtonSide = side; touched = true; }
         Ui.EndRow();
         Ui.EndCard();
-        var die = config.ShowDieButton;
-        if (Ui.Card("Bouton Surprise de la carte", ref die, "Le dé à côté de la mini-carte, à la suite des deux autres : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
-        Ui.EndCard();
-        var coin = config.ShowCoinButton;
-        if (Ui.Card("Bouton de la pièce sur la carte", ref coin, "La Pièce aux mille facettes, à la suite des autres boutons : l'apparence d'un PNJ au hasard, mise d'un clic. Clic droit : ses réglages.")) { config.ShowCoinButton = coin; touched = true; }
-        Ui.EndCard();
+
+        Ui.Card("Cadres du panneau des skins", "En bas de la fenêtre des skins.");
         var gift = config.ShowSurpriseButton;
-        if (Ui.Card("Bouton Surprise du panneau", ref gift, "Le cadre « Surprise », en bas de la fenêtre des skins : un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
-        Ui.EndCard();
+        if (Ui.Toggle("Surprise##cadre", ref gift, "Un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         var purse = config.ShowCoinPanel;
-        if (Ui.Card("Pièce dans le panneau", ref purse, "Le cadre « Pièce aux mille facettes », en bas de la fenêtre des skins.")) { config.ShowCoinPanel = purse; touched = true; }
+        if (Ui.Toggle("Mille facettes##cadre", ref purse, "La Pièce aux mille facettes.")) { config.ShowCoinPanel = purse; touched = true; }
         Ui.EndCard();
         Ui.SecondColumn();
         var timer = config.ShowTimer;

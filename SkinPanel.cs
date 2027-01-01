@@ -241,6 +241,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             ImGui.Dummy(new Vector2(side, ImGui.GetFrameHeight()));
             var corner = new Vector2(at.X, MathF.Round(at.Y + (ImGui.GetFrameHeight() - side) / 2));
             ImGui.GetWindowDrawList().AddImage(coin, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, left > 0 ? 0.4f : 1)));
+            Recharge.Write(ImGui.GetWindowDrawList(), corner, side, left);
             ImGui.SameLine();
         }
 
@@ -252,7 +253,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             if (pressed) coinRefused = window.TossCoin();
             ImGui.SetTooltip((coinRefused ?? (left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Un PNJ au hasard, mis tout de suite.")) + "\nClic droit : ses réglages");
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenCoin();
         }
         else coinRefused = null;
 
@@ -274,6 +275,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     {
         var scale = ImGuiHelpers.GlobalScale;
         var nothing = config.SurpriseMix == Blend.None;
+        var left = window.SurpriseLeft;
         ImGui.TextColored(Ui.TitleInk, "Surprise");
         ImGui.TextColored(Ui.Muted, "Un look au hasard");
         ImGui.BeginGroup();
@@ -283,11 +285,11 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var side = MathF.Round(36 * scale);
             ImGui.Dummy(new Vector2(side, ImGui.GetFrameHeight()));
             var corner = new Vector2(at.X, MathF.Round(at.Y + (ImGui.GetFrameHeight() - side) / 2));
-            ImGui.GetWindowDrawList().AddImage(die, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing ? 0.4f : 1)));
+            ImGui.GetWindowDrawList().AddImage(die, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, nothing || left > 0 ? 0.4f : 1)));
+            Recharge.Write(ImGui.GetWindowDrawList(), corner, side, left);
             ImGui.SameLine();
         }
 
-        var left = window.SurpriseLeft;
         ImGui.BeginDisabled(nothing || left > 0);
         ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold with { W = 0.88f });
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);

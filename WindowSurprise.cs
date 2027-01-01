@@ -62,11 +62,9 @@ public sealed partial class Window
         Ui.EndCard();
 
         Ui.Card("Temps de recharge", "Attente entre deux surprises, avec le dé de la carte, la fenêtre des skins ou la commande. La roulette et le bouton de cette page n'attendent pas.");
-        var wait = config.SurpriseWait;
-        if (Ui.Number("Secondes", ref wait, 0, 3600, "0 : aucune attente.", "%d s")) { config.SurpriseWait = wait; touched = true; }
+        var wait = (config.SurpriseWait + 59) / 60; // enregistré en secondes
+        if (Ui.Number("Minutes##recharge", ref wait, 0, 120, "0 : aucune attente.", "%d min")) { config.SurpriseWait = wait * 60; touched = true; }
         Ui.EndCard();
-
-        DrawCoinCard();
 
         var roulette = config.SurpriseRoulette;
         if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
@@ -112,6 +110,7 @@ public sealed partial class Window
     }
 
     public void OpenSurprise() => (IsOpen, page) = (true, SurprisePage);
+    public void OpenCoin() => (IsOpen, page) = (true, CoinPage);
 
     private void Surprise()
     {

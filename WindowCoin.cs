@@ -94,9 +94,21 @@ public sealed partial class Window
         return outfit;
     }
 
-    private void DrawCoinCard()
+    private string? coinRefusal; // pourquoi le dernier lancer d'ici n'a rien donné
+
+    private void DrawCoinPage()
     {
-        Ui.Card(CoinTitle, "L'apparence d'un PNJ au hasard, mise d'un clic : la pièce de la mini-carte, celle de la fenêtre des skins, ou « /miroir piece ». À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
+        Ui.Columns();
+        Ui.Card(CoinTitle, "L'apparence d'un PNJ au hasard, mise tout de suite. Aussi depuis la pièce de la mini-carte, celle de la fenêtre des skins, ou « /miroir piece ».");
+        var left = CoinLeft;
+        ImGui.BeginDisabled(left > 0);
+        if (BigButton("Lancer la pièce !", Ui.Right - ImGui.GetCursorScreenPos().X, true)) coinRefusal = TossCoin();
+        ImGui.EndDisabled();
+        if (left > 0) Ui.Note("En recharge. " + LeftWords(left) + ".");
+        else if (coinRefusal != null) Ui.Note(coinRefusal);
+        Ui.EndCard();
+
+        Ui.Card("Personnages");
         var mine = config.CoinMine ? 1 : 0;
         Ui.Row("Parmi", "Personnages du jeu : des figures importantes de l'histoire, jamais un garde ni un marchand.\nMes PNJ : ceux de ta liste, avec toutes leurs tenues.");
         if (Ui.Segments(ref mine, CoinFrom, 0, "piecequi")) { config.CoinMine = mine == 1; touched = true; }
@@ -107,13 +119,18 @@ public sealed partial class Window
         if (Ui.Segments(ref until, NpcPast.Eras, 0, "pieceere")) { config.CoinUntil = until; touched = true; }
         Ui.EndRow();
         ImGui.EndDisabled();
+        Ui.EndCard();
+
+        Ui.SecondColumn();
+        Ui.Card("Durée et recharge", "À la fin, ton skin d'avant revient tout seul, jamais en plein combat.");
         var span = Math.Max(0, Array.IndexOf(CoinSpans, config.CoinMinutes));
-        Ui.Row("Minutes");
+        Ui.Row("Durée", "En minutes.");
         if (Ui.Segments(ref span, CoinSpans.Select(s => s.ToString()).ToArray(), 0, "pieceduree")) { config.CoinMinutes = CoinSpans[span]; touched = true; }
         Ui.EndRow();
-        var wait = config.CoinWait;
-        if (Ui.Number("Recharge##piece", ref wait, 0, 7200, "Attente entre deux lancers, en secondes. 0 : aucune attente.", "%d s")) { config.CoinWait = wait; touched = true; }
+        var wait = (config.CoinWait + 59) / 60; // enregistré en secondes
+        if (Ui.Number("Recharge##piece", ref wait, 0, 120, "Attente entre deux lancers, en minutes. 0 : aucune attente.", "%d min")) { config.CoinWait = wait * 60; touched = true; }
         Ui.EndCard();
+        Ui.Join();
     }
 
     public static readonly string[] CoinFrom = { "Personnages du jeu", "Mes PNJ" };
