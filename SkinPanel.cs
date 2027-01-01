@@ -42,6 +42,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             DrawNow(wide);
             DrawTiles();
             DrawHidden(wide);
+            DrawLocks(wide);
             DrawCards(wide);
         }
 
@@ -133,6 +134,77 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
     }
 
+    // Une partie verrouillée ne change plus, sauf avec la surprise et la pièce. En fermer un cadenas garde ce qui est porté.
+    private void DrawLocks(float wide)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var locks = disguise.Locks;
+        var (look, outfit, arms) = (locks?.Look == true, locks?.Outfit == true, locks?.Arms == true);
+        var all = look && outfit && arms;
+        var gap = MathF.Round(8 * scale);
+        var each = MathF.Floor((wide - 3 * gap) / 4);
+        ImGui.TextColored(Ui.TitleInk, "Verrouiller");
+        ImGui.SameLine();
+        ImGui.TextColored(Ui.Muted, "ne change plus, sauf Surprise et Pièce");
+        if (Padlock("Personnage", look, "ta race, ton visage, ta coiffure et ta voix")) disguise.Lock(true, false, false, !look);
+        ImGui.SameLine(0, gap);
+        if (Padlock("Tenue", outfit, "tes vêtements")) disguise.Lock(false, true, false, !outfit);
+        ImGui.SameLine(0, gap);
+        if (Padlock("Arme", arms, "l'arme de chaque job")) disguise.Lock(false, false, true, !arms);
+        ImGui.SameLine(0, gap);
+        if (Padlock("Tout", all, "ton personnage, ta tenue et ton arme")) disguise.Lock(true, true, true, !all);
+
+        bool Padlock(string name, bool on, string what)
+        {
+            var ink = ImGui.GetColorU32(on ? Ui.Gold : Ui.Cream);
+            if (on)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Lerp(Ui.Night(0.065f), Ui.Gold, 0.18f) with { W = 0.92f });
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector4.Lerp(Ui.Night(0.065f), Ui.Gold, 0.3f) with { W = 1 });
+                ImGui.PushStyleColor(ImGuiCol.Border, Ui.Gold);
+                ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+            }
+
+            var pressed = ImGui.Button("##verrou" + name, new Vector2(each, 0));
+            if (on)
+            {
+                ImGui.PopStyleVar();
+                ImGui.PopStyleColor(3);
+            }
+
+            var (from, to) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            var text = ImGui.CalcTextSize(name);
+            var left = MathF.Round(from.X + (each - text.X - 24 * scale) / 2);
+            DrawPadlock(new Vector2(left + 8 * scale, MathF.Round((from.Y + to.Y) / 2)), scale, ink, !on);
+            ImGui.GetWindowDrawList().AddText(new Vector2(left + 24 * scale, MathF.Round(from.Y + (to.Y - from.Y - text.Y) / 2)), ink, name);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(on ? $"Verrouillé : {what}.\nClique pour ouvrir." : $"Garde {what}, comme maintenant.\nNi un skin, ni une copie, ni la Garde-Robe, ni un changement automatique n'y touche.\nLa surprise et la pièce, si : à la fin, ce qui est verrouillé revient.");
+            return pressed;
+        }
+    }
+
+    // Dessiné : la police n'a pas de cadenas. center : son milieu ; environ 13 points sur 17.
+    private static void DrawPadlock(Vector2 center, float size, uint ink, bool open)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var top = center + new Vector2(0, -1) * size;
+        draw.AddRectFilled(top + new Vector2(-6, 0) * size, top + new Vector2(6, 9) * size, ink, 2 * size);
+        var ring = top + new Vector2(open ? 5.5f : 0, -3.5f) * size; // ouvert : l'anse se décale, un pied en l'air
+        draw.PathLineTo(ring + new Vector2(-3.5f, 4) * size);
+        draw.PathArcTo(ring, 3.5f * size, MathF.PI, MathF.Tau, 12);
+        draw.PathLineTo(ring + new Vector2(3.5f, open ? 1.5f : 4) * size);
+        draw.PathStroke(ink, ImDrawFlags.None, 1.8f * size);
+    }
+
+    // Coin d'une case portée et verrouillée.
+    private static void Sealed(Vector2 corner)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = corner + new Vector2(-9, 9) * scale; // dans la case : rien ne la coupe
+        ImGui.GetWindowDrawList().AddCircleFilled(at, 11 * scale, ImGui.GetColorU32(Ui.Gold), 24);
+        DrawPadlock(at, 0.75f * scale, ImGui.GetColorU32(Ui.Night(0.06f)), false);
+    }
+
     private static readonly int[] Spans = { 5, 15, 30, 60, 0 };
 
     // Durée d'une partie, en minutes : un clic suffit. 0 : sans limite.
@@ -219,7 +291,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     {
         var scale = ImGuiHelpers.GlobalScale;
         var left = WardrobeLeft;
-        var few = config.Skins.Count(s => s.Part == Part.Outfit && Look.Check(s.Look)) < 2;
+        var shut = disguise.Shut(Part.Outfit);
+        var few = shut != null || config.Skins.Count(s => s.Part == Part.Outfit && Look.Check(s.Look)) < 2;
         ImGui.TextColored(Ui.TitleInk, "Garde-Robe");
         ImGui.TextColored(Ui.Muted, "Une de tes tenues au hasard");
         ImGui.BeginGroup();
@@ -241,7 +314,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             if (pressed) wardrobeRefused = Wardrobe();
-            ImGui.SetTooltip((wardrobeRefused ?? (few ? "Enregistre au moins deux tenues." : left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Une autre de tes tenues enregistrées, mise tout de suite.\nTon personnage reste.")) + "\nClic droit : ses réglages");
+            ImGui.SetTooltip((wardrobeRefused ?? (shut ?? (few ? "Enregistre au moins deux tenues." : left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Une autre de tes tenues enregistrées, mise tout de suite.\nTon personnage reste."))) + "\nClic droit : ses réglages");
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
         }
         else wardrobeRefused = null;
@@ -253,6 +326,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     public string? Wardrobe()
     {
         if (WardrobeLeft is > 0 and var left) return "Garde-Robe en recharge. " + Window.LeftWords(left) + ".";
+        if (disguise.Shut(Part.Outfit) is { } shut) return shut;
         if (disguise.OwnLook is not { Valid: true }) return "Personnage pas encore chargé.";
         var others = config.Skins.Where(s => s.Part == Part.Outfit && Look.Check(s.Look) && !Worn(s, Part.Outfit, false)).ToList();
         if (others.Count == 0) return "Aucune autre tenue enregistrée.";
@@ -409,6 +483,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     }
 
     private (SavedSkin Look, Part Part, DateTime At)? copied; // dernière copie, tant qu'elle est portée
+    private Skin? copiedAs; // telle qu'elle est portée, avec ce qui est verrouillé
     private static readonly string[] Copies = { "Skin", "Personnage", "Tenue" }; // dans l'ordre de Part
 
     // Sous les cases : prendre l'apparence du joueur ou du PNJ ciblé. La copie se met tout de suite ; elle n'est rangée dans les listes que sur demande.
@@ -430,7 +505,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             if (i > 0) ImGui.SameLine();
             var part = (Part)i;
-            var no = reason ?? (npc && part != Part.Both ? "Un PNJ se copie en entier : choisis « Skin »." : null);
+            var no = reason ?? (npc && part != Part.Both ? "Un PNJ se copie en entier : choisis « Skin »." : disguise.Shut(part, npc));
             ImGui.BeginDisabled(no != null);
             var pressed = ImGui.Button(Copies[i] + "##copier");
             ImGui.EndDisabled();
@@ -462,6 +537,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         copied = (copy, part, DateTime.UtcNow);
         var next = After(copy, part);
         window.Follow(next);
+        copiedAs = next;
         lent = (next, name, null, 0);
         var minutes = config.CopyMinutes;
         Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes); else disguise.Set(next, Change.Copy, from: Origin.Copy); });
@@ -480,7 +556,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
         if (copied is not { } last) return;
         // Une autre apparence a été mise depuis : plus rien à enregistrer.
-        if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false)) { copied = null; return; }
+        if ((DateTime.UtcNow - last.At).TotalSeconds > 1 && !Worn(last.Look, last.Part, false) && (copiedAs == null || !ReferenceEquals(copiedAs, disguise.Wanted))) { copied = null; return; }
         var called = last.Look.Name;
         var pressed = Ui.GoldButton($"Enregistrer « {(called.Length > 13 ? called[..12].Trim() + "…" : called)} »###enregistrercopie");
         if (last.Part == Part.Npc && ImGui.IsItemHovered()) ImGui.SetTooltip("Range aussi ses autres tenues, avec leur extension (ARR, HW, SB…).");
@@ -575,7 +651,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var now = disguise.Wanted;
         var piece = now?.Outfit.Weapons.GetValueOrDefault(real.Category);
         var shape = piece?.Item is { } id ? book.ById.GetValueOrDefault(id)?.Shape : null;
-        var blocked = disguise.Blocked(now?.Look);
+        var shut = disguise.Locks?.Arms == true ? "Arme verrouillée : ouvre son cadenas pour en changer." : null;
+        var blocked = shut ?? disguise.Blocked(now?.Look);
         // La vraie arme d'abord, puis les favorites, une seule par apparence.
         var tiles = (book.ByCategory.GetValueOrDefault(real.Category) ?? []).Where(g => config.Favorites.Contains(g.Id)).DistinctBy(g => g.Shape).Prepend(null).ToList();
         ImGui.PushID((int)real.Category);
@@ -591,8 +668,9 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var to = from + new Vector2(side);
             draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
             if (Icon((gear ?? real).Icon) is { } image)
-                draw.AddImageRounded(image, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f)), 5 * scale);
+                draw.AddImageRounded(image, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null && !(on && shut != null) ? 0.4f : hot || on ? 1f : 0.85f)), 5 * scale);
             if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
+            if (on && shut != null) Sealed(new Vector2(to.X, from.Y));
 
             var name = gear?.Name ?? "La mienne";
             var wide = ImGui.CalcTextSize(name).X;
@@ -631,8 +709,10 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     private static readonly string[] Lists = { "Skins", "Personnages", "Tenues" }; // dans l'ordre de Part
 
-    // Ce que donnerait un clic dans une liste. saved null : la première case, son propre personnage.
-    private Skin? After(SavedSkin? saved, Part part)
+    // Ce que donnerait un clic dans une liste. saved null : la première case, son propre personnage. Ce qui est verrouillé reste.
+    private Skin? After(SavedSkin? saved, Part part) => disguise.Held(Plain(saved, part));
+
+    private Skin? Plain(SavedSkin? saved, Part part)
     {
         var whole = part is Part.Both or Part.Npc;
         if (saved == null && whole) return null;
@@ -685,7 +765,8 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         {
             var saved = tiles[i];
             var now = disguise.Wanted;
-            var blocked = disguise.Blocked(part == Part.Outfit ? now?.Look : saved == null ? null : new Look(saved.Look));
+            var shut = disguise.Shut(saved == null && part == Part.Npc ? Part.Both : part);
+            var blocked = shut ?? disguise.Blocked(part == Part.Outfit ? now?.Look : saved == null ? null : new Look(saved.Look));
             var at = start + new Vector2(i % Columns * (cell.X + gap), i / Columns * (cell.Y + gap));
             ImGui.SetCursorScreenPos(at);
             var pressed = ImGui.InvisibleButton("##skin" + i, cell);
@@ -694,7 +775,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             var forms = people != null && i > 0 && people[i - 1].Count > 1 ? people[i - 1] : null; // plusieurs tenues : un menu
             var from = at + new Vector2(MathF.Round((cell.X - side) / 2), 0);
             var to = from + new Vector2(side);
-            var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null ? 0.4f : hot || on ? 1f : 0.85f));
+            var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, blocked != null && !(on && shut != null) ? 0.4f : hot || on ? 1f : 0.85f));
             draw.AddRectFilled(from, to, ImGui.GetColorU32(Ui.Night(hot ? 0.22f : 0.12f)), 6 * scale);
             // « Moi » : la photo de ta vraie tête ; la fleur tant qu'elle n'est pas prise.
             var mine = part == Part.Look ? window.MyFace : window.Me; // un modèle se montre sans coiffe
@@ -702,6 +783,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             if (image is { } face) draw.AddImageRounded(face, from + new Vector2(2 * scale), to - new Vector2(2 * scale), Vector2.Zero, Vector2.One, tint, 5 * scale);
             else if (saved == null && part != Part.Outfit && mine == null && Plugin.Flower("fleur") is { } flower) draw.AddImage(flower, from, to, Vector2.Zero, Vector2.One, tint);
             if (on) draw.AddRect(from, to, ImGui.GetColorU32(Ui.Gold), 6 * scale, ImDrawFlags.None, 2.5f * scale);
+            if (on && shut != null) Sealed(new Vector2(to.X, from.Y));
 
             if (forms != null)
             {
@@ -748,7 +830,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var scale = ImGuiHelpers.GlobalScale;
         var side = MathF.Round(52 * scale);
         var at = ImGui.GetCursorScreenPos();
-        var blocked = disguise.Blocked(new Look(form.Look));
+        var blocked = disguise.Shut(Part.Npc) ?? disguise.Blocked(new Look(form.Look));
         ImGui.BeginDisabled(blocked != null);
         var pressed = ImGui.Selectable("##tenue" + rank, on, ImGuiSelectableFlags.None, new Vector2(150 * scale, side));
         ImGui.EndDisabled();

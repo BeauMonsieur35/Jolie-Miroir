@@ -290,7 +290,7 @@ public sealed partial class Window
         ImGui.BeginDisabled(refusal != null);
         if (BigButton("Appliquer", MathF.Max(60 * scale, end - ImGui.GetCursorPosX()), true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         ImGui.EndDisabled();
-        if (refusal != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal);
+        if ((refusal != null || disguise.Locks != null) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal ?? "Ce qui est verrouillé ne changera pas.\nLes cadenas sont dans le panneau des skins.");
     }
 
     // Relu toutes les deux secondes : parcourir tous les plugins à chaque image coûte cher.

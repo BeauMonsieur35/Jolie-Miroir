@@ -82,6 +82,13 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
         var under = next.Left ? next.Back : disguise.Loan is { } lent && !arm ? lent.Back : disguise.Wanted;
         var skin = next.Back;
         if (next.Choice.Length > 0 && !Find(next.Choice, job, under, out skin)) return;
+        if (disguise.Locks is { } locks)
+        {
+            if (arm && locks.Arms) { pending = null; return; }
+            skin = disguise.Held(skin, arm ? Change.Arm : null, Origin.Skin);
+            if (!arm && disguise.Loan is { } running && Same(skin, running.Back)) { pending = null; return; } // rien à changer : ce qui est mis pour un temps continue
+        }
+
         if (Same(disguise.Wanted, skin)) { put = disguise.Wanted; pending = null; return; }
         if (disguise.Blocked(skin?.Look) != null) return;
         pending = null;
@@ -197,5 +204,5 @@ public sealed unsafe class Auto(Config config, Disguise disguise, Window window)
 
     private Skin? Made(string choice) => config.SkinOf(choice) is { } saved ? new Skin(new Look(saved.Look), saved.Outfit.Over(disguise.Wanted is { } worn ? Outfit.ArmsOf(worn.Outfit) : null), saved.Voice) : null;
 
-    private static bool Same(Skin? a, Skin? b, bool weapons = true) => a == null || b == null ? a == b : a.Voice == b.Voice && a.Look.Equals(b.Look) && a.Outfit.Same(b.Outfit, weapons);
+    internal static bool Same(Skin? a, Skin? b, bool weapons = true) => a == null || b == null ? a == b : a.Voice == b.Voice && a.Look.Equals(b.Look) && a.Outfit.Same(b.Outfit, weapons);
 }

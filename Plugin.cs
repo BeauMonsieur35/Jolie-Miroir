@@ -74,7 +74,7 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.SavePluginConfig(config);
         }
 
-        disguise = new Disguise(Items) { FrameScenes = config.FrameScenes };
+        disguise = new Disguise(Items, config) { FrameScenes = config.FrameScenes };
         if (upgraded) Framework.RunOnFrameworkThread(Disguise.PutAway);
         preview = new Preview(Items);
         disguise.Mannequin = preview;
@@ -184,7 +184,7 @@ public sealed class Plugin : IDalamudPlugin
     // Comme le clic droit sur l'icône du skin en cours : ce qui était porté avant revient, s'il y avait une durée.
     private void TakeOff()
     {
-        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(disguise.Loan?.Back?.Look);
+        var why = disguise.Wanted == null ? "Aucun skin en place." : (disguise.Loan == null ? disguise.Stuck : null) ?? disguise.Blocked(disguise.Loan?.Back?.Look);
         if (why == null) Framework.RunOnFrameworkThread(() => disguise.Remove());
         Tell(why);
     }

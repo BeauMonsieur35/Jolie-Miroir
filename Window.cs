@@ -200,11 +200,11 @@ public sealed partial class Window : IDisposable
         var site = ImGui.GetCursorPosY();
         SiteButton(width - edge * 2);
         ImGui.SetCursorPos(new Vector2(edge, site + SiteHigh + between));
-        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(null);
+        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Stuck ?? disguise.Blocked(null);
         ImGui.BeginDisabled(why != null);
         if (BigButton("Retirer le skin", width - edge * 2, false)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(why ?? "Remet ta vraie apparence. Tes choix restent dans la fenêtre.");
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(why ?? (disguise.Locks != null ? "Remet ta vraie apparence, sauf ce qui est verrouillé." : "Remet ta vraie apparence.") + " Tes choix restent dans la fenêtre.");
     }
 
     private void DrawButtonPage()

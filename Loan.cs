@@ -21,6 +21,7 @@ public sealed partial class Disguise
     // home : ce qu'on met était déjà porté sans limite ; à la fin, on revient à « to » (null : le vrai personnage).
     public void Lend(Skin? skin, int minutes, Change? change = Change.Copy, Origin from = Origin.Copy, bool home = false, Skin? to = null)
     {
+        skin = Held(skin, change, from);
         var running = Loan;
         var back = home ? to : running is { } first ? first.Back : Wanted; // une copie après l'autre : toujours le skin d'origine
         var origin = running != null ? fromBack : From;
@@ -30,7 +31,7 @@ public sealed partial class Disguise
         // Une arme mise pour un temps pendant un autre délai part avec lui.
         if (change == Change.Arm && running is { } other && other.Kind != Change.Arm) return;
         (Loan, fromBack, armsBack) = ((back, DateTime.UtcNow.AddMinutes(minutes), change), origin, kept);
-        if (home) Chosen?.Invoke(to, origin); // ni remise à la reconnexion une fois le temps passé
+        if (home) Chosen?.Invoke(Held(to, null, origin), origin); // ni remise à la reconnexion une fois le temps passé
     }
 
     public void GiveBack()
@@ -40,7 +41,7 @@ public sealed partial class Disguise
         Loan = null; // sinon, rendre une arme garderait le délai
         Set(loan.Back, loan.Kind, auto: true, from: fromBack);
         if (fromBack != Origin.Skin) arms = armsBack;
-        Returned?.Invoke(copy, loan.Back);
+        Returned?.Invoke(copy, Wanted); // avec ce qui est verrouillé
     }
 
     private Dictionary<uint, Piece> arms = new(); // armes choisies à la main, par type : gardées quand une surprise ou une copie s'en va
@@ -84,7 +85,7 @@ public sealed partial class Disguise
     {
         if (Loan != null) { GiveBack(); return; }
         if (From == Origin.Skin) { Set(null); return; }
-        var (copy, next) = (Wanted, Dressed(null, new Outfit { Weapons = arms }.Copy(), 0));
+        var (copy, next) = (Wanted, Held(Dressed(null, new Outfit { Weapons = arms }.Copy(), 0)));
         Set(next);
         if (ReferenceEquals(Wanted, next)) Returned?.Invoke(copy, next);
     }

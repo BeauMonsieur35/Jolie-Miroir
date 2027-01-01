@@ -41,9 +41,11 @@ public sealed unsafe partial class Disguise : IDisposable
     private bool silent; // remis à la connexion : ni effet ni annonce
     public string Status { get; private set; } = "Vraie apparence.";
 
-    public Disguise(Func<ItemBook?> items)
+    private readonly Config config;
+
+    public Disguise(Func<ItemBook?> items, Config config)
     {
-        this.items = items;
+        (this.items, this.config) = (items, config);
         create = Plugin.GameInterop.HookFromAddress<CharacterBase.Delegates.Create>((nint)CharacterBase.MemberFunctionPointers.Create, OnCreate);
         update = Plugin.GameInterop.HookFromAddress<Human.Delegates.UpdateDrawData>((nint)Human.MemberFunctionPointers.UpdateDrawData, OnUpdate);
         arm = Plugin.GameInterop.HookFromAddress<DrawDataContainer.Delegates.LoadWeapon>((nint)DrawDataContainer.MemberFunctionPointers.LoadWeapon, OnWeapon);
@@ -136,6 +138,8 @@ public sealed unsafe partial class Disguise : IDisposable
     // brief : pour un temps ; l'arme n'est alors pas retenue comme choisie.
     public void Set(Skin? skin, Change? change = null, bool auto = false, bool quiet = false, Origin from = Origin.Skin, bool brief = false)
     {
+        var same = false; // rien ne se verrait : pas d'effet
+        if (Locks != null && !Free(change, from)) same = Auto.Same(skin = Held(skin), Wanted);
         var look = skin?.Look;
         if (look is { Valid: false }) return;
         if (Blocked(look) is { } reason) { Status = reason; return; }
@@ -146,11 +150,11 @@ public sealed unsafe partial class Disguise : IDisposable
         if (change != Change.Arm) From = from; // une autre arme : toujours la même copie, ou la même surprise
         before = Wanted;
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
-        silent = quiet;
+        silent = quiet || same;
         if (!auto && !quiet) Chosen?.Invoke(skin, From);
         covered = false;
         waitingAt = DateTime.UtcNow;
-        waiting = !quiet && Changing?.Invoke(kind, () => covered = true) == true;
+        waiting = !silent && Changing?.Invoke(kind, () => covered = true) == true;
         if (waiting) Status = "Changement en cours…";
         else Apply();
     }
@@ -199,6 +203,7 @@ public sealed unsafe partial class Disguise : IDisposable
         if (Blocked(skin?.Look) != null) return;
         Wanted = skin;
         sheetOld = true;
+        FollowHidden(skin);
         if (Loan == null) Chosen?.Invoke(skin, From);
         var player = Control.GetLocalPlayer();
         var body = (CharacterBase*)player->DrawObject;

@@ -135,6 +135,7 @@ public sealed class Config : IPluginConfiguration
     public HashSet<uint> Favorites { get; set; } = new(); // objets marqués d'une étoile
     public List<SavedSkin> Skins { get; set; } = new();
     public Dictionary<ulong, SavedSkin> Worn { get; set; } = new(); // mis à la main par chaque personnage, à remettre à la reconnexion
+    public Dictionary<ulong, Locks> Locks { get; set; } = new(); // ce que chaque personnage a verrouillé
     public Dictionary<ulong, SavedSkin> Selves { get; set; } = new(); // photo de la vraie tête de chaque personnage, pour « Moi »
     public Dictionary<ulong, SavedSkin> SelfFaces { get; set; } = new(); // la même sans coiffe, pour « Moi » dans les modèles
     // Panneau des skins, et son bouton à côté de la fleur : 0 à gauche, 1 à droite, 2 au-dessus, 3 en dessous.
