@@ -15,20 +15,35 @@ public sealed partial class Window
     private Task<(Dictionary<string, uint> Items, Dictionary<string, byte> Dyes)>? names; // dans les quatre langues du jeu
     private PageOutfit? waiting;
     private Imported? imported;
-    private string? browserTrouble;
     private bool importUp, stored;
 
-    private void ImportButton()
+    private static float SiteHigh => MathF.Round(62 * ImGuiHelpers.GlobalScale);
+
+    // Gros bouton de la colonne de gauche, visible depuis toutes les pages.
+    private void SiteButton(float width)
     {
-        ImGui.SameLine();
-        if (ImGui.Button("Trouver une tenue"))
+        const string name = "Eorzea Collection", what = "Trouver une tenue";
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(width, SiteHigh);
+        var pressed = ImGui.InvisibleButton("##eorzea", size);
+        var hot = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Ui.StripColor with { W = ImGui.IsItemActive() ? 0.7f : hot ? 1 : 0.85f }), ImGui.GetStyle().FrameRounding);
+        var ink = ImGui.GetColorU32(new Vector4(0.03f, 0.05f, 0.05f, 1));
+        var small = ImGui.CalcTextSize(what);
+        using (Ui.Heading())
         {
-            names ??= Task.Run(ReadNames);
-            browserTrouble = browser.Open();
+            var big = ImGui.CalcTextSize(name);
+            var top = (size.Y - big.Y - small.Y) / 2;
+            draw.AddText(new Vector2(MathF.Round(at.X + (width - big.X) / 2), MathF.Round(at.Y + top)), ink, name);
+            at.Y += top + big.Y;
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Expérimental. Ouvre Eorzea Collection dans une fenêtre, pour importer la tenue d'un glamour.\nLe jeu doit être en fenêtré ou en fenêtré sans bordure.");
-        if (browserTrouble != null) Ui.Note(browserTrouble, Warm);
+        draw.AddText(new Vector2(MathF.Round(at.X + (width - small.X) / 2), MathF.Round(at.Y)), ink, what);
+        if (hot) ImGui.SetTooltip("Expérimental. Ouvre le site dans une fenêtre, pour importer la tenue d'un glamour.\nLe jeu doit être en fenêtré ou en fenêtré sans bordure.");
+        if (!pressed) return;
+        names ??= Task.Run(ReadNames);
+        if (browser.Open() is { } why) Plugin.Chat.Print(why, "Jolie-Miroir");
     }
 
     private static string Plain(string name) => Gear.Flat(name.Trim()).Replace('’', '\'');

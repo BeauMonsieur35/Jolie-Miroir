@@ -62,13 +62,40 @@ internal sealed class Browser : Form
     private readonly PrivateFontCollection fonts = new();
     private readonly Font text, title;
     private readonly Image icon;
-    private readonly Pill back, next, again, home, close, import;
+    private readonly Pill back, next, again, home, ads, close, import;
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 700 };
     private readonly StreamWriter output = new(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
     private string status = "Chargement…", address = Home;
     private string? found;
+    private bool withAds; // réglage gardé dans le dossier du profil
+    private string going = Host; // site de la page en cours
     private bool reading, above;
     private DateTime sent;
+
+    // Sans pubs, une page du site ne charge que ce dont elle a besoin. Ailleurs (connexion par un autre site), rien n'est coupé.
+    private static readonly string[] Needed = { "eorzeacollection.com", "cloudflare.com", "finalfantasyxiv.com", "fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net" };
+    private string AdsFile => Path.Combine(profile, "pubs.txt");
+    private string AdsWords => withAds ? "Pubs : oui" : "Pubs : non";
+    private static bool Within(string host, string site) => host == site || host.EndsWith("." + site, StringComparison.OrdinalIgnoreCase);
+
+    private bool Unwanted(string address) => !withAds && Within(going, "eorzeacollection.com") && Uri.TryCreate(address, UriKind.Absolute, out var to)
+        && (to.Scheme == Uri.UriSchemeHttp || to.Scheme == Uri.UriSchemeHttps) && !Array.Exists(Needed, site => Within(to.Host, site));
+
+    private void ToggleAds()
+    {
+        withAds = !withAds;
+        ads.Text = AdsWords;
+        ads.Invalidate();
+        try
+        {
+            Directory.CreateDirectory(profile);
+            if (withAds) File.WriteAllText(AdsFile, string.Empty);
+            else File.Delete(AdsFile);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // le réglage vaut alors pour cette fois
+
+        web.CoreWebView2?.Reload();
+    }
 
     private int S(float points) => (int)Math.Round(points * DeviceDpi / 96f);
 
@@ -91,6 +118,8 @@ internal sealed class Browser : Form
         next = Button("→", () => { if (web.CoreWebView2?.CanGoForward == true) web.CoreWebView2.GoForward(); });
         again = Button("Recharger", () => web.CoreWebView2?.Reload());
         home = Button("Accueil", () => web.CoreWebView2?.Navigate(Home));
+        withAds = File.Exists(AdsFile);
+        ads = Button(AdsWords, ToggleAds);
         close = Button("×", Close);
         import = Button("Importer dans Jolie-Miroir", Send);
         import.Main = true;
@@ -154,7 +183,13 @@ internal sealed class Browser : Form
                 else Process.Start(new ProcessStartInfo(to.AbsoluteUri) { UseShellExecute = true })?.Dispose();
             };
             core.SourceChanged += (_, _) => { address = core.Source; Found(null, 0); };
-            core.NavigationStarting += (_, _) => Say("Chargement…");
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            core.WebResourceRequested += (_, e) => { if (Unwanted(e.Request.Uri)) e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", string.Empty); };
+            core.NavigationStarting += (_, e) =>
+            {
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to)) going = to.Host;
+                Say("Chargement…");
+            };
             core.NavigationCompleted += (_, e) =>
             {
                 if (!e.IsSuccess && e.HttpStatusCode == 0 && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Say("La page ne s'ouvre pas. Vérifie ta connexion.");
@@ -256,7 +291,8 @@ internal sealed class Browser : Form
             x += S(wide) + gap;
         }
 
-        home.Bounds = new Rectangle(ClientSize.Width - edge - S(78), top, S(78), high);
+        ads.Bounds = new Rectangle(ClientSize.Width - edge - S(98), top, S(98), high);
+        home.Bounds = new Rectangle(ads.Left - gap - S(78), top, S(78), high);
         import.Bounds = new Rectangle(ClientSize.Width - edge - S(224), ClientSize.Height - S(12) - high, S(224), high);
         var from = top + high + S(10);
         web.Bounds = new Rectangle(edge, from, ClientSize.Width - edge * 2, Math.Max(1, import.Top - S(10) - from));

@@ -195,7 +195,11 @@ public sealed partial class Window : IDisposable
         // Tout en bas de la colonne, visible depuis toutes les pages.
         var edge = 10 * scale;
         var tall = MathF.Round(42 * scale);
-        ImGui.SetCursorPos(new Vector2(edge, MathF.Max(ImGui.GetCursorPosY() + edge, ImGui.GetWindowSize().Y - tall - edge)));
+        var between = MathF.Round(8 * scale);
+        ImGui.SetCursorPos(new Vector2(edge, MathF.Max(ImGui.GetCursorPosY() + edge, ImGui.GetWindowSize().Y - SiteHigh - between - tall - edge)));
+        var site = ImGui.GetCursorPosY();
+        SiteButton(width - edge * 2);
+        ImGui.SetCursorPos(new Vector2(edge, site + SiteHigh + between));
         var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(null);
         ImGui.BeginDisabled(why != null);
         if (BigButton("Retirer le skin", width - edge * 2, false)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
