@@ -20,7 +20,7 @@ public sealed unsafe partial class Disguise
     {
         var c = Plugin.Condition;
         var scene = c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78];
-        if (!FrameScenes || !scene || Plugin.ClientState.IsGPosing || Wanted is not { Look.Valid: true } skin) { Unframe(); return; }
+        if (!FrameScenes || !scene || Plugin.ClientState.IsGPosing || Seen is not { Look.Valid: true } skin) { Unframe(); return; }
         var player = Control.GetLocalPlayer();
         var manager = GameObjectManager.Instance();
         if (player == null || manager == null) return;

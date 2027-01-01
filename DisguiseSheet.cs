@@ -21,7 +21,7 @@ public sealed unsafe partial class Disguise
         set { if (sheetReal != value) (sheetReal, sheetOld) = (value, true); }
     }
 
-    private Skin? SheetSkin => sheetReal ? null : Wanted;
+    private Skin? SheetSkin => sheetReal ? null : Seen;
     private readonly FaceTry sheetFace = new();
 
     private static CharaView* Sheet()

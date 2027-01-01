@@ -122,7 +122,7 @@ internal sealed unsafe class TimerIcon(Config config, Disguise disguise) : IDisp
     // Signe infini, dessiné : toutes les polices ne l'ont pas.
     internal static void Endless(ImDrawListPtr draw, Vector2 middle, float scale, uint color = 0xFFFFFFFF, bool edge = true)
     {
-        var line = new Vector2[40];
+        Span<Vector2> line = stackalloc Vector2[40];
         for (var i = 0; i < line.Length; i++)
         {
             var (sin, cos) = MathF.SinCos(MathF.Tau * i / line.Length);

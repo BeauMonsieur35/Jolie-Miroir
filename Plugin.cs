@@ -41,8 +41,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Keep keep;
     private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
 
-    // Lus d'avance eux aussi : les choix de l'esthéticien et les images de la fenêtre, gardées en mémoire.
-    private readonly Task choices = Task.Run(() => new ChoiceBook(DataManager.Excel, _ => null).Get(1, 0));
+    // Lues d'avance elles aussi : les images de la fenêtre, gardées en mémoire.
     private readonly Task<Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap>[] pictures = new[] { "fond.jpg", "eclats.png", "fleur_grand.png", "lunettes.png" }
         .Select(n => Textures.GetFromManifestResource(typeof(Plugin).Assembly, "JolieMiroir.images." + n).RentAsync()).ToArray();
 
@@ -51,6 +50,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
+        Task.Run(() => new ChoiceBook(DataManager.Excel, _ => null).Get(1, 0)); // les choix de l'esthéticien, lus d'avance eux aussi
         var upgraded = false;
         if (PluginInterface.GetPluginConfig() is Config saved)
         {
@@ -82,12 +82,17 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += Mix;
         sparkle = new Sparkle();
         Framework.Update += sparkle.Tick;
-        // L'explosion part avec le changement, qu'elle cache ; les effets du jeu attendent que le personnage soit là.
-        disguise.Changing = change => { if (window!.BigBurst) sparkle.Burst.Start(2); else if (config.Sparkle && config.EffectOf(change) == Burst.File) sparkle.Burst.Start(); }; // celle de la pièce et du dé est deux fois plus grande
-        disguise.Changed = change =>
+        // L'effet part d'abord ; le changement se fait au moment où il cache le personnage. Notre explosion cache tout dès sa première image.
+        disguise.Changing = (change, hidden) =>
+        {
+            if (window!.BigBurst) sparkle.Burst.Start(2);
+            else if (config.Sparkle) return sparkle.Play(config.EffectOf(change), hidden);
+            return false;
+        }; // celle de la pièce et du dé est deux fois plus grande
+        disguise.Changed = _ =>
         {
             if (window!.BigBurst) window.BigBurst = false; // déjà explosé
-            else if (config.Sparkle && config.EffectOf(change) != Burst.File) sparkle.Play(config.EffectOf(change));
+            else sparkle.Resume();
         };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
         disguise.Returned = window.FollowAuto;
@@ -165,7 +170,12 @@ public sealed class Plugin : IDalamudPlugin
         window.OpenCoin();
     }
 
-    internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
+    private static readonly Dictionary<string, Dalamud.Interface.Textures.ISharedImmediateTexture> flowers = new(); // demandées à chaque image
+    internal static ImTextureID? Flower(string name)
+    {
+        if (!flowers.TryGetValue(name, out var picture)) flowers[name] = picture = Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png");
+        return picture.GetWrapOrDefault()?.Handle;
+    }
 
     private void Mix(IFramework framework) => mixes.Tick();
 

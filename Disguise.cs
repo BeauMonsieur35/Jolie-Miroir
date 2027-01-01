@@ -31,7 +31,12 @@ public sealed unsafe partial class Disguise : IDisposable
     public Skin? Wanted { get; private set; }
     public Preview? Mannequin { get; set; } // l'aperçu : son visage de PNJ lui est rendu au moment du dessin
     public Action<Change>? Changed { get; set; } // la nouvelle apparence est dessinée et chargée
-    public Action<Change>? Changing { get; set; } // le changement commence
+    // Le changement commence. Si un effet doit d'abord cacher le personnage : rend true, et prévient quand c'est le moment.
+    public Func<Change, Action, bool>? Changing { get; set; }
+    private bool waiting, covered; // l'effet est parti, l'ancienne apparence est encore là ; elle est maintenant cachée
+    private Skin? before; // cette ancienne apparence
+    private DateTime waitingAt;
+    private Skin? Seen => waiting ? before : Wanted; // ce qui doit se voir en ce moment
     public Action<Skin?, Origin>? Chosen { get; set; } // changement accepté, sauf ceux faits tout seuls
     private bool silent; // remis à la connexion : ni effet ni annonce
     public string Status { get; private set; } = "Vraie apparence.";
@@ -67,12 +72,14 @@ public sealed unsafe partial class Disguise : IDisposable
             create.Dispose();
             // Nos fonctions sont retirées : un redessin rend la vraie apparence. Sans Penumbra, elle revient à la prochaine zone.
             if (armsChanged) Rearm();
-            if (Wanted != null) { sheetOld = true; Wanted = null; KeepSheet(); if (Control.GetLocalPlayer() != null) AskPenumbra(); }
+            if (Wanted != null || waiting) { (sheetOld, waiting) = (true, false); Wanted = null; KeepSheet(); if (Control.GetLocalPlayer() != null) AskPenumbra(); }
         }).Wait(2000);
     }
 
     // Pourquoi on ne peut pas mettre cette apparence maintenant (null : la vraie) ; null si tout va bien.
-    public string? Blocked(Look? look)
+    public string? Blocked(Look? look) => waiting ? "Changement en cours…" : Hindered(look);
+
+    private string? Hindered(Look? look)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || player->DrawObject == null) return "Personnage pas encore chargé.";
@@ -137,11 +144,23 @@ public sealed unsafe partial class Disguise : IDisposable
         if (change == Change.Arm && Loan is { } loan && loan.Kind != Change.Arm) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
         else Loan = null;
         if (change != Change.Arm) From = from; // une autre arme : toujours la même copie, ou la même surprise
+        before = Wanted;
         (kind, Wanted) = (change ?? Between(Wanted, skin), skin);
-        sheetOld = true;
         silent = quiet;
         if (!auto && !quiet) Chosen?.Invoke(skin, From);
-        if (!quiet) Changing?.Invoke(kind);
+        covered = false;
+        waitingAt = DateTime.UtcNow;
+        waiting = !quiet && Changing?.Invoke(kind, () => covered = true) == true;
+        if (waiting) Status = "Changement en cours…";
+        else Apply();
+    }
+
+    // Montre la nouvelle apparence.
+    private void Apply()
+    {
+        before = null;
+        sheetOld = true;
+        var look = Wanted?.Look;
         var player = Control.GetLocalPlayer();
         var redraw = NeedsRedraw(player, look);
         var body = (CharacterBase*)player->DrawObject;
@@ -188,12 +207,13 @@ public sealed unsafe partial class Disguise : IDisposable
     }
 
     // Connexion, avant le premier dessin : OnCreate s'en sert directement.
-    public void Recall(Skin skin, Origin from) => (Wanted, sheetOld, From) = (skin, true, from);
+    public void Recall(Skin skin, Origin from) => (Wanted, sheetOld, From, waiting) = (skin, true, from, false);
 
     // Déconnexion : plus rien à remettre, le jeu a jeté le personnage.
     public void Forget()
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
+        (waiting, before) = (false, null);
         (Loan, From) = (null, Origin.Skin);
         sized = 1;
         framed.Clear();
@@ -219,7 +239,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         var model = player->DrawData.EquipmentModelIds[slot];
         if (slot == 0 && player->DrawData.IsHatHidden) model.Value = 0;
-        if (Wanted is { } skin && items() is { } book) model.Value = Shown(book, slot, model.Value, skin);
+        if (Seen is { } skin && items() is { } book) model.Value = Shown(book, slot, model.Value, skin);
         dress!.Original((CharacterBase*)player->DrawObject, (uint)slot, &model);
     }
 
@@ -395,7 +415,7 @@ public sealed unsafe partial class Disguise : IDisposable
         var now = DateTime.UtcNow;
         var player = Control.GetLocalPlayer();
         var body = player == null ? null : (CharacterBase*)player->DrawObject;
-        var late = (now - since).TotalSeconds > 3; // il part quand même
+        var late = (now - since).TotalSeconds > 3; // il continue quand même
         var ready = body != null && (late || (player->RenderFlags & VisibilityFlags.Model) == 0 && body->IsVisible && body->HasModelInSlotLoaded == 0 && body->HasModelFilesInSlotLoaded == 0);
         if (!ready) { readyAt = null; return; }
         readyAt ??= now;
@@ -407,15 +427,22 @@ public sealed unsafe partial class Disguise : IDisposable
 
     private void Tick(IFramework framework)
     {
+        // Caché par l'effet, ou effet qui ne répond plus. Chargement ou cinématique entre-temps : dès que possible.
+        if (waiting && (covered || (DateTime.UtcNow - waitingAt).TotalSeconds > 4) && Hindered(Wanted?.Look) == null)
+        {
+            waiting = false;
+            Apply();
+        }
+
         Announce();
         KeepLoan();
-        KeepVoice(Wanted?.Voice ?? 0);
-        KeepVisor(Wanted?.Outfit.VisorUp);
-        KeepArmHidden(Wanted?.Outfit.ArmHidden);
-        KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
+        KeepVoice(Seen?.Voice ?? 0);
+        KeepVisor(Seen?.Outfit.VisorUp);
+        KeepArmHidden(Seen?.Outfit.ArmHidden);
+        KeepFace(ItemBook.FaceOf(Seen?.Outfit));
         try { KeepFraming(); }
         catch (Exception e) { FrameScenes = false; Plugin.Log.Error(e, "Cadrage des cinématiques arrêté"); }
-        KeepSize(Wanted?.Outfit.Size ?? 1);
+        KeepSize(Seen?.Outfit.Size ?? 1);
         KeepSheet();
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
@@ -524,7 +551,7 @@ public sealed unsafe partial class Disguise : IDisposable
         // Un vrai personnage de taille 50 est pareil dans la fenêtre : c'est elle, sauf si on attend son redessin.
         if (mine && hidden != 0) sheet = false;
         if (mine) drawn = true;
-        if ((sheet ? SheetSkin : Wanted) is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
+        if ((sheet ? SheetSkin : Seen) is not { } skin || Plugin.Condition[ConditionFlag.CreatingCharacter]) return create.Original(model, customize, equipment, unknown);
 
         // Copie : le jeu garde ses propres données intactes.
         var changed = skin.Look.Data;
@@ -540,7 +567,7 @@ public sealed unsafe partial class Disguise : IDisposable
     private bool OnUpdate(Human* human, Human.DrawData* data, bool skipEquipment)
     {
         var sheet = human != null && SheetBody() is var body && body != null && (nint)body->DrawObject == (nint)human;
-        if ((sheet ? SheetSkin : Wanted) is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
+        if ((sheet ? SheetSkin : Seen) is not { } skin || human == null || data == null || human->Customize.Tribe != skin.Look.Tribe || human->Customize.Sex != skin.Look.Sex)
             return update.Original(human, data, skipEquipment);
         if (sheet ? !IsSheet((CustomizeData*)data, SheetBody()) : !IsMine((CustomizeData*)data) && !IsFramed(human))
             return update.Original(human, data, skipEquipment);
@@ -567,7 +594,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         var player = Control.GetLocalPlayer();
         var sheet = SheetBody() is var other && other != null && body != null && (nint)other->DrawObject == (nint)body;
-        if ((sheet ? SheetSkin : Wanted) is not { } skin || model == null || slot >= Slots || player == null || body == null || !sheet && (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
+        if ((sheet ? SheetSkin : Seen) is not { } skin || model == null || slot >= Slots || player == null || body == null || !sheet && (nint)player->DrawObject != (nint)body || hidden != 0 || items() is not { } book)
             return dress!.Original(body, slot, model);
         var shown = *model;
         shown.Value = Shown(book, (int)slot, model->Value, skin);
@@ -579,7 +606,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         arm.Original(container, slot, weapon, redraw, a5, skipGameObject, a7, a8);
         var player = Control.GetLocalPlayer();
-        if (Wanted is not { } skin || player == null || weapon.Value == 0 || items() is not { } book) return;
+        if (Seen is not { } skin || player == null || weapon.Value == 0 || items() is not { } book) return;
         var copy = container != &player->DrawData;
         var sheet = copy && SheetBody() is var other && other != null && container == &other->DrawData;
         if (sheet && SheetSkin == null) return;
@@ -610,7 +637,7 @@ public sealed unsafe partial class Disguise : IDisposable
     // La copie peut recevoir son arme avant son apparence : on vérifie donc aussi ce qu'elle a vraiment en main.
     private void ArmCopies()
     {
-        if (Wanted is not { Outfit.Weapons.Count: > 0 } skin || items() is not { } book) { tries.Clear(); return; }
+        if (Seen is not { Outfit.Weapons.Count: > 0 } skin || items() is not { } book) { tries.Clear(); return; }
         var player = Control.GetLocalPlayer();
         var manager = GameObjectManager.Instance();
         if (player == null || manager == null) return;
