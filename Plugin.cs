@@ -105,14 +105,15 @@ public sealed class Plugin : IDalamudPlugin
                 case "skins": panel.Toggle(); break;
                 case "surprise": Surprise(); break;
                 case "piece" or "pièce": Tell(window.TossCoin()); break;
+                case "garderobe" or "garde-robe": Tell(panel.Wardrobe()); break;
                 case "melange" or "mélange": Mix(); break;
                 case "facettes": CoinPage(); break;
                 case "retirer": TakeOff(); break;
                 default: window.Toggle(); break;
             }
-        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir facettes » : les réglages de la pièce. « /miroir retirer » : retire le skin porté." });
-        // Pour les barres d'infos de Jolie-Auras : secondes de recharge restantes de « surprise » ou « piece ».
-        recharge.RegisterFunc(what => what switch { "surprise" => window.SurpriseLeft, "piece" => window.CoinLeft, _ => 0 });
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir garderobe » : une de tes tenues enregistrées, au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir facettes » : les réglages de la pièce. « /miroir retirer » : retire le skin porté." });
+        // Pour les barres d'infos de Jolie-Auras : secondes de recharge restantes de « surprise », « piece » ou « garderobe ».
+        recharge.RegisterFunc(what => what switch { "surprise" => window.SurpriseLeft, "piece" => window.CoinLeft, "garderobe" => panel.WardrobeLeft, _ => 0 });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;

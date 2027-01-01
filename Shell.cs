@@ -263,7 +263,7 @@ public sealed partial class Window
         ImGui.SetCursorPos(new Vector2(left + MathF.Round(16 * scale), top + MathF.Round((height - 42 * scale) / 2)));
         if (BigButton(undo ? "Annuler" : "Reset", MathF.Max(Wide("Annuler"), Wide("Reset")), false, !undo))
         {
-            if (undo) { Load(beforeReset!); beforeReset = null; }
+            if (undo) { Load(beforeReset!, exact: true); beforeReset = null; }
             else Strip();
         }
 
@@ -274,7 +274,7 @@ public sealed partial class Window
         ImGui.BeginDisabled(npc);
         if (BigButton(redress ? "Annuler" : "Retirer les vêtements", Wide("Retirer les vêtements"), false))
         {
-            if (redress) { Load(beforeReset!); beforeReset = null; }
+            if (redress) { Load(beforeReset!, exact: true); beforeReset = null; }
             else Undress();
         }
 

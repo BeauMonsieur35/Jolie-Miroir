@@ -170,47 +170,97 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
 
     private const string Ends = "\nCompte à partir du prochain clic.\nÀ la fin, ton skin d'avant revient tout seul, jamais en plein combat.";
 
-    private float cardHigh; // hauteur commune des deux cadres, mesurée à l'image d'avant
+    private readonly float[] cardHigh = new float[2]; // hauteur commune des deux cadres d'une rangée, mesurée à l'image d'avant
 
-    // En bas, côte à côte : copier la cible, et la surprise.
+    // En bas, deux par rangée : copier la cible, la surprise, la Garde-Robe et la pièce. Seul sur sa rangée, un cadre prend toute la largeur.
     private void DrawCards(float wide)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var pad = new Vector2(10, 8) * scale;
         var gap = MathF.Round(10 * scale);
         var from = ImGui.GetCursorScreenPos() + new Vector2(0, MathF.Round(4 * scale));
-        var each = config.ShowSurpriseButton ? MathF.Floor((wide - gap) / 2) : wide;
-        var tall = 0f;
-        Card(0, DrawCopy);
-        if (config.ShowSurpriseButton) Card(1, _ => DrawSurprise());
-        if (tall != cardHigh) cardHigh = tall;
-        // La pièce, dessous, sur toute la largeur.
-        if (config.ShowCoinPanel) Row(DrawCoin);
+        var half = MathF.Floor((wide - gap) / 2);
+        var cards = new List<Action<float>> { DrawCopy };
+        if (config.ShowSurpriseButton) cards.Add(_ => DrawSurprise());
+        if (config.ShowWardrobe) cards.Add(_ => DrawWardrobe());
+        if (config.ShowCoinPanel) cards.Add(_ => DrawCoin());
+        var top = from.Y;
+        for (var i = 0; i < cards.Count; i += 2)
+        {
+            var tall = 0f;
+            var alone = i + 1 == cards.Count;
+            Card(0, cards[i], alone ? wide : half);
+            if (!alone) Card(1, cards[i + 1], half);
+            cardHigh[i / 2] = tall;
+            top += tall + gap;
+
+            void Card(int side, Action<float> body, float each)
+            {
+                var corner = new Vector2(from.X + side * (half + gap), top);
+                ImGui.SetCursorScreenPos(corner + pad);
+                ImGui.BeginGroup();
+                body(corner.X + each - pad.X);
+                ImGui.EndGroup();
+                tall = MathF.Max(tall, ImGui.GetItemRectMax().Y + pad.Y - top);
+                ImGui.GetWindowDrawList().AddRect(corner, corner + new Vector2(each, MathF.Max(tall, cardHigh[i / 2])), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+            }
+        }
+
         ImGui.SetCursorScreenPos(from);
-        ImGui.Dummy(new Vector2(wide, tall));
+        ImGui.Dummy(new Vector2(wide, top - gap - from.Y));
+    }
 
-        void Row(Action body)
+    private string? wardrobeRefused; // pourquoi le dernier tirage n'a rien donné, tant que la souris y reste
+    private DateTime dressed;
+    public float WardrobeLeft => MathF.Max(0, config.WardrobeWait - (float)(DateTime.UtcNow - dressed).TotalSeconds);
+
+    // Une des tenues enregistrées, au hasard ; clic droit : ses réglages.
+    private void DrawWardrobe()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var left = WardrobeLeft;
+        var few = config.Skins.Count(s => s.Part == Part.Outfit && Look.Check(s.Look)) < 2;
+        ImGui.TextColored(Ui.TitleInk, "Garde-Robe");
+        ImGui.TextColored(Ui.Muted, "Une de tes tenues au hasard");
+        ImGui.BeginGroup();
+        if (Plugin.Flower("cintre") is { } hanger)
         {
-            var corner = from + new Vector2(0, tall + gap);
-            ImGui.SetCursorScreenPos(corner + pad);
-            ImGui.BeginGroup();
-            body();
-            ImGui.EndGroup();
-            var end = ImGui.GetItemRectMax().Y + pad.Y;
-            ImGui.GetWindowDrawList().AddRect(corner, new Vector2(corner.X + wide, end), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
-            tall = end - from.Y;
+            var at = ImGui.GetCursorScreenPos();
+            var side = MathF.Round(36 * scale);
+            ImGui.Dummy(new Vector2(side, ImGui.GetFrameHeight()));
+            var corner = new Vector2(at.X, MathF.Round(at.Y + (ImGui.GetFrameHeight() - side) / 2));
+            ImGui.GetWindowDrawList().AddImage(hanger, corner, corner + new Vector2(side), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, few || left > 0 ? 0.4f : 1)));
+            Recharge.Write(ImGui.GetWindowDrawList(), corner, side, left);
+            ImGui.SameLine();
         }
 
-        void Card(int rank, Action<float> body)
+        ImGui.BeginDisabled(few || left > 0);
+        var pressed = Filled("Garde-Robe !");
+        ImGui.EndDisabled();
+        ImGui.EndGroup();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            var corner = from + new Vector2(rank * (each + gap), 0);
-            ImGui.SetCursorScreenPos(corner + pad);
-            ImGui.BeginGroup();
-            body(corner.X + each - pad.X);
-            ImGui.EndGroup();
-            tall = MathF.Max(tall, ImGui.GetItemRectMax().Y + pad.Y - from.Y);
-            ImGui.GetWindowDrawList().AddRect(corner, corner + new Vector2(each, MathF.Max(tall, cardHigh)), ImGui.GetColorU32(Ui.Gold with { W = 0.45f }), 8 * scale, ImDrawFlags.None, MathF.Max(1, scale));
+            if (pressed) wardrobeRefused = Wardrobe();
+            ImGui.SetTooltip((wardrobeRefused ?? (few ? "Enregistre au moins deux tenues." : left > 0 ? "En recharge. " + Window.LeftWords(left) + "." : "Une autre de tes tenues enregistrées, mise tout de suite.\nTon personnage reste.")) + "\nClic droit : ses réglages");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) window.OpenSurprise();
         }
+        else wardrobeRefused = null;
+
+        Duration("Durée", config.WardrobeMinutes, v => { config.WardrobeMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour la Garde-Robe. " + Ends);
+    }
+
+    // Jamais la tenue déjà portée. Rend la raison si c'est impossible.
+    public string? Wardrobe()
+    {
+        if (WardrobeLeft is > 0 and var left) return "Garde-Robe en recharge. " + Window.LeftWords(left) + ".";
+        if (disguise.OwnLook is not { Valid: true }) return "Personnage pas encore chargé.";
+        var others = config.Skins.Where(s => s.Part == Part.Outfit && Look.Check(s.Look) && !Worn(s, Part.Outfit, false)).ToList();
+        if (others.Count == 0) return "Aucune autre tenue enregistrée.";
+        var chosen = others[Random.Shared.Next(others.Count)];
+        if (disguise.Blocked(After(chosen, Part.Outfit)?.Look) is { } no) return no;
+        Wear(chosen, Part.Outfit, config.WardrobeMinutes);
+        dressed = DateTime.UtcNow;
+        return null;
     }
 
     // Bouton plein, comme « Surprise ! ».
@@ -233,7 +283,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var scale = ImGuiHelpers.GlobalScale;
         var left = window.CoinLeft;
         ImGui.TextColored(Ui.TitleInk, Window.CoinTitle);
-        ImGui.TextColored(Ui.Muted, $"L'apparence d'un PNJ pendant {(config.CoinMinutes == 60 ? "1 h" : config.CoinMinutes + " min")}");
+        ImGui.TextColored(Ui.Muted, $"Un PNJ pendant {(config.CoinMinutes == 60 ? "1 h" : config.CoinMinutes + " min")}");
         ImGui.BeginGroup();
         if (Plugin.Flower("piece") is { } coin)
         {
@@ -258,14 +308,16 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
         else coinRefused = null;
 
-        ImGui.SameLine(0, 14 * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Ui.Muted, "Parmi");
         for (var i = 0; i < Window.CoinFrom.Length; i++)
         {
             ImGui.SameLine(0, (i == 0 ? 8 : 4) * scale);
             var on = config.CoinMine == (i == 1);
-            if (!(on ? Filled(Window.CoinFrom[i]) : ImGui.Button(Window.CoinFrom[i])) || on) continue;
+            var name = i == 0 ? "Jeu" : Window.CoinFrom[i];
+            var click = on ? Filled(name) : ImGui.Button(name);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Window.CoinFrom[i]);
+            if (!click || on) continue;
             config.CoinMine = i == 1;
             Plugin.PluginInterface.SavePluginConfig(config);
         }
@@ -567,13 +619,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         if (!whole && disguise.OwnLook == null) return null;
         var now = disguise.Wanted ?? (whole ? null : new Skin(disguise.OwnLook!, new Outfit(), 0));
         // Un PNJ se porte en entier : prendre un autre personnage ou une autre tenue le quitte, sans mélange.
-        if (part == Part.Look && now!.Outfit.Npc) now = now with { Outfit = new Outfit() };
+        if (part == Part.Look && now!.Outfit.Npc) now = now with { Outfit = new Outfit().Over(Outfit.ArmsOf(now.Outfit)) };
         if (part == Part.Outfit && (now!.Outfit.Npc || now.Look.Npc)) now = now with { Look = disguise.OwnLook!, Voice = 0 };
         var next = part switch
         {
             Part.Look => now! with { Look = saved == null ? disguise.OwnLook! : new Look(saved.Look), Voice = saved?.Voice ?? 0 },
-            Part.Outfit => now! with { Outfit = saved?.Outfit.Copy() ?? new Outfit() },
-            _ => new Skin(new Look(saved!.Look), saved.Outfit.Copy(), saved.Voice),
+            Part.Outfit => now! with { Outfit = saved?.Outfit.Over(Outfit.ArmsOf(disguise.Wanted?.Outfit)) ?? new Outfit() },
+            _ => new Skin(new Look(saved!.Look), saved.Outfit.Over(Outfit.ArmsOf(disguise.Wanted?.Outfit)), saved.Voice),
         };
         return next.Voice == 0 && next.Outfit.IsEmpty() && next.Look.Equals(disguise.OwnLook) ? null : next; // plus rien de changé
     }
@@ -588,7 +640,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         return saved == null
             ? now == null || part == Part.Outfit && now.Outfit.IsEmpty() || part == Part.Look && now.Voice == 0 && now.Look.Equals(disguise.OwnLook)
                 || !weapons && part != Part.Look && now.Outfit.Same(new Outfit(), false, false) && (part == Part.Outfit || now.Voice == 0 && now.Look.Equals(disguise.OwnLook))
-            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit, weapons, weapons));
+            : now != null && (part == Part.Outfit || now.Voice == saved.Voice && now.Look.Equals(new Look(saved.Look))) && (part == Part.Look || now.Outfit.Same(saved.Outfit.Over(Outfit.ArmsOf(now.Outfit)), weapons, weapons));
     }
 
     private void DrawList(Part part)
@@ -689,7 +741,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     }
 
     // Met cette case. saved null : la première, son propre personnage.
-    private void Wear(SavedSkin? saved, Part part)
+    private void Wear(SavedSkin? saved, Part part, int? span = null)
     {
         var home = part is Part.Both or Part.Npc && disguise.Loan == null && Worn(saved, part); // déjà porté sans limite : à la fin, le vrai personnage
         clicked[part] = saved;
@@ -699,10 +751,10 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var next = After(saved, part);
         window.Follow(next);
         var change = part switch { Part.Look => Change.Look, Part.Outfit => Change.Outfit, _ => Change.Skin };
-        var minutes = saved == null || next == null ? 0 : config.ListMinutes.GetValueOrDefault(part);
+        var minutes = saved == null || next == null ? 0 : span ?? config.ListMinutes.GetValueOrDefault(part);
         lent = (next, saved?.Name ?? string.Empty, saved, 0);
         Plugin.Framework.RunOnFrameworkThread(() => { if (minutes > 0) disguise.Lend(next, minutes, change, Origin.Skin, home); else disguise.Set(next, change); });
     }
 
-    private static ImTextureID? Icon(uint icon) => Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;
+    internal static ImTextureID? Icon(uint icon) => Plugin.Textures.TryGetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon), out var texture) ? texture.GetWrapOrDefault()?.Handle : null;
 }

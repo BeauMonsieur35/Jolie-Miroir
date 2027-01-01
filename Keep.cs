@@ -61,9 +61,9 @@ public sealed unsafe class Keep
     private Skin? Worn() => config.Worn.GetValueOrDefault(current) is { } saved && Look.Check(saved.Look) ? new Skin(new Look(saved.Look), saved.Outfit.Copy(), saved.Voice) : null;
 
     // Le skin d'un lieu, de la nuit ou du job passe avant, comme en jeu.
-    private Skin? Wanted() => auto.Current(out var skin) ? skin : Worn();
+    private Skin? Wanted() => auto.Current(Worn(), out var skin) ? skin : Worn();
 
-    private Origin From() => auto.Current(out _) ? Origin.Skin : config.WornFrom.GetValueOrDefault(current);
+    private Origin From() => auto.Current(Worn(), out _) ? Origin.Skin : config.WornFrom.GetValueOrDefault(current);
 
     // Un skin mis à la main ; null : retour au vrai personnage.
     private void Remember(Skin? skin, Origin from)

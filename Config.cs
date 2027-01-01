@@ -5,7 +5,7 @@ namespace JolieMiroir;
 [Serializable]
 public sealed class Config : IPluginConfiguration
 {
-    public const int Latest = 10;
+    public const int Latest = 11;
     public int Version { get; set; } = 1;
 
     // Version 2 : chaque skin d'avant donne aussi son modèle et sa tenue, une seule fois. true : à enregistrer.
@@ -26,9 +26,18 @@ public sealed class Config : IPluginConfiguration
         }
 
         // Version 10 : rien à convertir (la métamorphose et le maléfice ont été retirés).
+        // Version 11 : le skin d'un job devient un modèle et une tenue, choisis séparément.
+        foreach (var (job, choice) in JobSkins)
+            if (choice == Auto.Mine) Jobs[job] = new JobPick { Look = Auto.Mine, Outfit = Auto.Mine };
+            else if (SkinOf(choice) is { } skin)
+                Jobs[job] = skin.Part == Part.Npc ? new JobPick { Look = skin.Mark() }
+                    : new JobPick { Look = Half(skin, Part.Look), Outfit = Half(skin, Part.Outfit) };
+        JobSkins.Clear();
         Version = Latest;
         return true;
     }
+
+    private string Half(SavedSkin skin, Part part) => Skins.Find(s => s.Part == part && s.With(skin))?.Mark() ?? string.Empty;
 
     // Version 8 : les PNJ déjà copiés passent dans leur liste ; leur personnage et leur tenue restent où ils sont, à part.
     // Un objet connu, gardé avec son modèle exact, ne vient que d'un PNJ.
@@ -91,10 +100,11 @@ public sealed class Config : IPluginConfiguration
             var look = old.Part == Part.Outfit && one.Group.Length > 0 ? one : made;
             var next = new SavedSkin
             {
-                Name = one.Name, Group = one.Group, Look = look.Look.ToArray(), Voice = look.Voice,
+                Name = one.Name, Group = one.Group, Id = one.Id, Look = look.Look.ToArray(), Voice = look.Voice,
                 Outfit = (old.Part == Part.Look ? one : made).Outfit.Copy(),
             };
             Skins[i] = one.Part == Part.Both ? next : next.Only(one.Part);
+            Skins[i].Id = one.Id; // un job qui l'a choisi le garde
             gone.Add(one);
         }
 
@@ -155,9 +165,15 @@ public sealed class Config : IPluginConfiguration
     public Dictionary<Part, int> ListMinutes { get; set; } = new(); // durée de ce qu'on met depuis chaque liste du panneau ; absente ou 0 : sans limite
     public int ArmMinutes { get; set; } // la même, pour les armes favorites
     public bool ShowSurpriseButton { get; set; } = true; // en bas à droite du panneau des skins
+    // Garde-Robe : une des tenues enregistrées, au hasard.
+    public bool ShowWardrobe { get; set; } = true;
+    public int WardrobeMinutes { get; set; } // 0 : sans limite
+    public int WardrobeWait { get; set; } // secondes entre deux tirages ; 0 : aucune attente
     // Skins mis tout seuls : numéro du skin (son Group), « moi », ou vide pour ne rien changer.
     public bool AutoSkins { get; set; }
-    public Dictionary<uint, string> JobSkins { get; set; } = new();
+    public Dictionary<uint, string> JobSkins { get; set; } = new(); // avant la version 11 : voir Jobs
+    public Dictionary<uint, JobPick> Jobs { get; set; } = new();
+    public SavedSkin? Kept(string id, params Part[] parts) => id.Length == 0 ? null : Skins.Find(s => s.Id == id && parts.Contains(s.Part) && JolieMiroir.Look.Check(s.Look));
     public Dictionary<ulong, Dictionary<string, string>> SetSkins { get; set; } = new(); // par personnage, puis par ensemble d'équipement (voir Gearsets)
     public Dictionary<Moment, string> MomentSkins { get; set; } = new();
     public SavedSkin? SkinOf(string choice) => choice.Length == 0 ? null : Skins.Find(s => s.Part is Part.Both or Part.Npc && s.Group == choice && JolieMiroir.Look.Check(s.Look));
@@ -190,6 +206,8 @@ public sealed class SavedSkin
     public string Name { get; set; } = string.Empty;
     public Part Part { get; set; }
     public string Group { get; set; } = string.Empty; // le même pour un skin, son personnage et sa tenue ; vide : seul
+    public string Id { get; set; } = string.Empty; // donné quand un job le choisit
+    public string Mark() => Id.Length > 0 ? Id : Id = Guid.NewGuid().ToString("N");
     public bool With(SavedSkin other) => this == other || Group.Length > 0 && Group == other.Group;
 
     // PNJ : son nom sans l'extension de sa tenue, et cette extension. « Autre » : tenue d'une seule scène.
@@ -218,4 +236,21 @@ public sealed class SavedSkin
     public byte Voice { get; set; } // 0 : la vraie
     public string Photo { get; set; } = string.Empty; // fichier de sa vignette ; vide : à prendre
     public string Of { get; set; } = string.Empty; // « Moi » seulement : ce que portait le personnage sur la photo
+}
+
+// Ce qu'un job met tout seul. Look et Outfit : l'Id d'un enregistrement, « moi », ou vide pour ne rien changer. Arms : par type d'arme, l'objet choisi.
+[Serializable]
+public sealed class JobPick
+{
+    public string Look { get; set; } = string.Empty;
+    public string Outfit { get; set; } = string.Empty;
+    public Dictionary<uint, uint> Arms { get; set; } = new();
+
+    // Un enregistrement supprimé ne compte plus.
+    public string LookIn(Config config) => Look == Auto.Mine || config.Kept(Look, Part.Look, Part.Npc) != null ? Look : string.Empty;
+    public string OutfitIn(Config config) => Outfit == Auto.Mine || config.Kept(Outfit, Part.Outfit) != null ? Outfit : string.Empty;
+
+    // Vide : rien de choisi. Change dès qu'un choix change.
+    public string Sign(Config config) => (LookIn(config), OutfitIn(config)) is var (look, outfit) && (look.Length | outfit.Length | Arms.Count) == 0 ? string.Empty
+        : $"{look}|{outfit}|{string.Join(',', Arms.OrderBy(a => a.Key).Select(a => $"{a.Key}:{a.Value}"))}";
 }

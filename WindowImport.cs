@@ -62,10 +62,11 @@ public sealed partial class Window
         return (things, dyes);
     }
 
+    // Une arme de la page ne sert qu'aux jobs qui la tiennent ; les autres gardent celle qu'ils ont (now).
     // Les accessoires absents de la page sont retirés. Un vêtement absent reste celui du personnage, pour ne pas le déshabiller.
-    private static (Outfit Outfit, List<string> Missing, bool Any) Match(ItemBook all, PageOutfit page, Dictionary<string, uint> items, Dictionary<string, byte> dyes, Outfit before)
+    private static (Outfit Outfit, List<string> Missing, bool Any) Match(ItemBook all, PageOutfit page, Dictionary<string, uint> items, Dictionary<string, byte> dyes, Dictionary<uint, Piece> now)
     {
-        var outfit = new Outfit { Weapons = before.Npc ? new() : before.Copy().Weapons };
+        var outfit = new Outfit { Weapons = now, Arms = new() };
         for (var slot = 5; slot <= ItemBook.Face; slot++) outfit.Gear[slot] = new Piece { Item = 0 };
         var missing = new List<string>();
         var ring = false;
@@ -85,7 +86,7 @@ public sealed partial class Window
                 else piece.Dye2 = dye;
             }
 
-            if (gear.Slot < 0) outfit.Weapons[gear.Category] = piece;
+            if (gear.Slot < 0) outfit.SetArm(gear.Category, piece);
             else
             {
                 var slot = gear.Slot == 8 && (ring || one.Slot.Contains("left", StringComparison.OrdinalIgnoreCase)) ? 9 : gear.Slot;
@@ -115,7 +116,7 @@ public sealed partial class Window
         }
 
         if (!names.IsCompletedSuccessfully) return;
-        var (outfit, missing, any) = Match(all, waiting, names.Result.Items, names.Result.Dyes, config.DraftOutfit);
+        var (outfit, missing, any) = Match(all, waiting, names.Result.Items, names.Result.Dyes, ArmsNow());
         var title = waiting.Title.Length > 30 ? waiting.Title[..30].Trim() : waiting.Title;
         waiting = null;
         if (missing.Count > 0) Plugin.Chat.Print("Introuvable dans le jeu : " + string.Join(", ", missing), "Jolie-Miroir");

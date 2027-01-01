@@ -116,6 +116,9 @@ internal static partial class Ui
     // qui n'ont alors plus besoin d'elle, elle part, elles regrandissent, et la fenêtre tremble.
     public static float ScrollRight => ImGui.GetWindowPos().X + ImGui.GetWindowSize().X - ImGui.GetStyle().ScrollbarSize - 6 * ImGuiHelpers.GlobalScale;
 
+    // Menu déroulant ouvert : la molette est pour lui, la page derrière ne bouge pas.
+    private static void HoldWheel() => wheelFrame = ImGui.GetFrameCount();
+
     // Molette douce, à appeler juste avant EndChild dans une zone ouverte avec NoScrollWithMouse.
     // reset : le contenu a changé, on repart de là où est la zone.
     public static void SmoothScroll(bool reset = false)

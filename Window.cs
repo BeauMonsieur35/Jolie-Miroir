@@ -235,6 +235,8 @@ public sealed partial class Window : IDisposable
         Ui.Card("Cadres du panneau des skins", "En bas de la fenêtre des skins.");
         var gift = config.ShowSurpriseButton;
         if (Ui.Toggle("Surprise##cadre", ref gift, "Un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
+        var wardrobe = config.ShowWardrobe;
+        if (Ui.Toggle("Garde-Robe##cadre", ref wardrobe, "Une de tes tenues enregistrées, au hasard.")) { config.ShowWardrobe = wardrobe; touched = true; }
         var purse = config.ShowCoinPanel;
         if (Ui.Toggle("Mille facettes##cadre", ref purse, "La Pièce aux mille facettes.")) { config.ShowCoinPanel = purse; touched = true; }
         Ui.EndCard();

@@ -29,6 +29,31 @@ public sealed class Outfit
 {
     public Dictionary<int, Piece> Gear { get; set; } = new();
     public Dictionary<uint, Piece> Weapons { get; set; } = new();
+    // Tenue importée : les types d'arme qui lui appartiennent. Pour les autres, mettre la tenue laisse l'arme du moment. null : tous.
+    public List<uint>? Arms { get; set; }
+
+    // Arme choisie à la main pour cette tenue : elle lui appartient.
+    public void SetArm(uint kind, Piece? piece)
+    {
+        if (piece == null || piece.IsEmpty()) Weapons.Remove(kind);
+        else Weapons[kind] = piece;
+        if (Arms?.Contains(kind) == false) Arms.Add(kind);
+    }
+
+    // Copie à mettre par-dessus ce qui est porté : sans arme prévue pour un job, il garde celle du moment (now).
+    // null : rien de connu, les armes retenues restent.
+    public Outfit Over(IReadOnlyDictionary<uint, Piece>? now)
+    {
+        var made = Copy();
+        if (now == null) return made;
+        if (Arms != null) foreach (var kind in made.Weapons.Keys.Where(k => !Arms.Contains(k)).ToList()) made.Weapons.Remove(kind);
+        foreach (var (kind, piece) in now) made.Weapons.TryAdd(kind, piece.Copy());
+        return made;
+    }
+
+    // Armes à laisser en place. Celles d'un PNJ copié (Model) partent avec lui, pas celles choisies par le joueur.
+    public static IReadOnlyDictionary<uint, Piece> ArmsOf(Outfit? worn) =>
+        worn == null ? new Dictionary<uint, Piece>() : worn.Npc ? worn.Weapons.Where(p => p.Value.Model == null).ToDictionary(p => p.Key, p => p.Value) : worn.Weapons;
 
     // Chapeau masqué, visière baissée, arme cachée tant qu'elle est rangée. null : comme le vrai personnage.
     public bool? HatHidden { get; set; }
@@ -44,7 +69,7 @@ public sealed class Outfit
     // quick faux : ni ce qui est masqué, qui se change là aussi.
     public bool Same(Outfit other, bool weapons = true, bool quick = true) => Size == other.Size && (!quick || HatHidden == other.HatHidden && VisorUp == other.VisorUp && ArmHidden == other.ArmHidden) && Gear.Count == other.Gear.Count && (!weapons || Weapons.Count == other.Weapons.Count)
         && Gear.All(p => p.Value.Same(other.Gear.GetValueOrDefault(p.Key))) && (!weapons || Weapons.All(p => p.Value.Same(other.Weapons.GetValueOrDefault(p.Key))));
-    public Outfit Copy() => new() { Npc = Npc, Size = Size, HatHidden = HatHidden, VisorUp = VisorUp, ArmHidden = ArmHidden, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()) };
+    public Outfit Copy() => new() { Npc = Npc, Size = Size, HatHidden = HatHidden, VisorUp = VisorUp, ArmHidden = ArmHidden, Gear = Gear.ToDictionary(p => p.Key, p => p.Value.Copy()), Weapons = Weapons.ToDictionary(p => p.Key, p => p.Value.Copy()), Arms = Arms?.ToList() };
 }
 
 // Blocks : emplacements que la pièce occupe en plus du sien (robe longue, combinaison…).
@@ -96,6 +121,9 @@ public sealed class ItemBook
 
     // Jobs qui ont une armure d'artefact, dans l'ordre du jeu. Categories : « ce job seulement », dans les données des objets.
     public readonly List<(uint Id, string Name, uint Icon, HashSet<uint> Categories)> Jobs = new();
+    // Types d'arme de chaque job. Off : bouclier ou outil secondaire ; 0 : aucun.
+    public readonly Dictionary<uint, (uint[] Main, uint Off)> JobArms = new();
+    private static readonly HashSet<uint> OffHands = [11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 99];
     // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements. Les lunettes n'en ont pas : images/lunettes.png.
     public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561 };
     public static readonly string[] Eras = { "Mog Station", "A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail" };
@@ -179,6 +207,16 @@ public sealed class ItemBook
             var categories = alone[excel.GetSheet<ClassJob>(english).GetRow(job.RowId).Abbreviation.ExtractText()].Where(used.Contains).ToHashSet();
             var name = job.Name.ExtractText();
             if (categories.Count > 0 && name.Length > 0) Jobs.Add((job.RowId, char.ToUpper(name[0]) + name[1..], 62000 + job.RowId, categories));
+        }
+
+        var who = excel.GetSheet<ClassJobCategory>(english).ToDictionary(c => c.RowId, c => c.Name.ExtractText().Split(' '));
+        foreach (var job in Jobs)
+        {
+            var short_ = excel.GetSheet<ClassJob>(english).GetRow(job.Id).Abbreviation.ExtractText();
+            var kinds = ByCategory.Where(p => p.Value.Exists(g => who.TryGetValue(g.Jobs, out var names) && names.Contains(short_))).Select(p => p.Key).ToList();
+            var main = kinds.Where(k => !OffHands.Contains(k)).ToArray();
+            // Les mages n'ont de bouclier qu'avec leurs vieilles armes à une main : pas de case pour eux.
+            JobArms[job.Id] = (main, main.Length == 1 ? kinds.Find(OffHands.Contains) : 0);
         }
 
         // Tenues complètes connues du jeu.

@@ -26,7 +26,7 @@ public sealed partial class Window
         ImGui.BeginDisabled(looks.Count == 0);
         if (ImGui.Button("Revenir au look d'avant", new System.Numerics.Vector2(wide, 0)) && looks.Count > 0)
         {
-            Load(looks[^1]);
+            Load(looks[^1], exact: true);
             looks.RemoveAt(looks.Count - 1);
         }
 
@@ -68,6 +68,15 @@ public sealed partial class Window
         if (Ui.Toggle("Animation du lancer##de", ref flip, "Le dé s'envole en roulant, retombe sur toi et explose : tu changes à ce moment-là. Éteinte : le changement est immédiat.")) { config.SurpriseToss = flip; touched = true; }
         Ui.EndCard();
 
+        Ui.Card("Garde-Robe", "Une de tes tenues enregistrées, au hasard, depuis la fenêtre des skins. À la fin de la durée, ta tenue d'avant revient toute seule, jamais en plein combat.");
+        var stay = Math.Max(0, Array.IndexOf(Spans, config.WardrobeMinutes));
+        Ui.Row("Durée", "En minutes.");
+        if (Ui.Segments(ref stay, SpanNames, 0, "dureegarderobe")) { config.WardrobeMinutes = Spans[stay]; touched = true; }
+        Ui.EndRow();
+        var rest = (config.WardrobeWait + 59) / 60; // enregistré en secondes
+        if (Ui.Number("Recharge##garderobe", ref rest, 0, 120, "Attente entre deux tirages, en minutes. 0 : aucune attente.", "%d min")) { config.WardrobeWait = rest * 60; touched = true; }
+        Ui.EndCard();
+
         var roulette = config.SurpriseRoulette;
         if (Ui.Card("Surprise roulette", ref roulette, "Un look au hasard se met tout seul à chaque entrée dans une instance.")) { config.SurpriseRoulette = roulette; touched = true; }
         Ui.Note("Donjons, défis, raids et JcJ. Passe avant les skins automatiques, qui reprennent à la sortie.");
@@ -100,7 +109,7 @@ public sealed partial class Window
         if (disguise.Blocked(skin.Look) is { } refused)
         {
             looks.RemoveAt(looks.Count - 1);
-            if (before != null) Load(before); else Follow(worn);
+            if (before != null) Load(before, exact: true); else Follow(worn);
             return refused;
         }
 
@@ -249,7 +258,7 @@ public sealed partial class Window
     {
         foreach (var real in Held(all))
             if (all.ByCategory.GetValueOrDefault(real.Category) is { } arms && One(arms.DistinctBy(g => g.Shape).ToArray()) is { } arm)
-                config.DraftOutfit.Weapons[real.Category] = new Piece { Item = arm.Id };
+                config.DraftOutfit.SetArm(real.Category, new Piece { Item = arm.Id });
     }
 
     private void MixDyes(ItemBook all)

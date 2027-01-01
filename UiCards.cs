@@ -460,6 +460,7 @@ internal static partial class Ui
         Take(width, ImGui.GetFrameHeight());
         ImGui.SetNextItemWidth(width);
         if (!ImGui.BeginCombo("##" + id, preview, ImGuiComboFlags.HeightLarge)) return;
+        HoldWheel();
         list();
         ImGui.EndCombo();
     }

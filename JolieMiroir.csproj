@@ -14,6 +14,7 @@
     <EmbeddedResource Include="images\masque.png" />
     <EmbeddedResource Include="images\de.png" />
     <EmbeddedResource Include="images\piece.png" />
+    <EmbeddedResource Include="images\cintre.png" />
     <EmbeddedResource Include="images\baguette.png" />
     <EmbeddedResource Include="images\fond.jpg" />
     <EmbeddedResource Include="images\eclats.png" />

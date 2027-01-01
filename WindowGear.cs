@@ -115,14 +115,14 @@ public sealed partial class Window
         {
             var piece = outfit.Weapons.GetValueOrDefault(kinds[i].Category);
             if (Tile(i, TileColumns, width, Shown(book, piece, kinds[i].Real), piece != null, kinds[i].Category == weaponKind, book.CategoryNames.GetValueOrDefault(kinds[i].Category, "Arme"), false, out var removed)) weaponKind = kinds[i].Category;
-            if (removed) { outfit.Weapons.Remove(kinds[i].Category); Keep(); }
+            if (removed) { outfit.SetArm(kinds[i].Category, null); Keep(); }
         }
 
         var kind = weaponKind;
         var real = kinds.First(k => k.Category == kind).Real;
-        Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, (to, changed) => Put(to.Weapons, kind, changed));
+        Selected("arme" + kind, book.CategoryNames.GetValueOrDefault(kind, "Arme"), outfit.Weapons.GetValueOrDefault(kind), real, book, (to, changed) => to.SetArm(kind, changed));
         Ui.EndCard();
-        Grid("arme" + kind, Draft().Look, () => book.ByCategory.GetValueOrDefault(kind) ?? [], outfit.Weapons.GetValueOrDefault(kind), real, (to, changed) => Put(to.Weapons, kind, changed));
+        Grid("arme" + kind, Draft().Look, () => book.ByCategory.GetValueOrDefault(kind) ?? [], outfit.Weapons.GetValueOrDefault(kind), real, (to, changed) => to.SetArm(kind, changed));
     }
 
     // Objet montré pour un choix ; null : rien.
@@ -793,15 +793,24 @@ public sealed partial class Window
     private SavedSkin Saved(string name) => new() { Name = name, Look = draft!.ToArray(), Outfit = config.DraftOutfit.Copy(), Voice = config.DraftVoice };
 
     // Met un skin dans les réglages, ou seulement son modèle ou sa tenue.
-    public void Load(SavedSkin skin, Part part = Part.Both)
+    // exact : revient à l'identique, armes comprises. Sinon, sans arme prévue pour un job, il garde la sienne.
+    public void Load(SavedSkin skin, Part part = Part.Both, bool exact = false)
     {
         if (!Look.Check(skin.Look)) return;
         // Un PNJ ne se mélange pas : l'autre moitié redevient la vraie.
-        if (part == Part.Look && config.DraftOutfit.Npc) config.DraftOutfit = new Outfit();
+        if (part == Part.Look && config.DraftOutfit.Npc) config.DraftOutfit = new Outfit { Weapons = ArmsNow() };
         if (part == Part.Outfit && Locked && disguise.OwnLook is { Valid: true } own) (draft, config.DraftVoice) = (own.Bytes, 0);
         if (part != Part.Outfit) (draft, config.DraftVoice) = (skin.Look.ToArray(), skin.Voice);
-        if (part != Part.Look) config.DraftOutfit = skin.Outfit.Copy();
+        if (part != Part.Look) config.DraftOutfit = exact ? skin.Outfit.Copy() : skin.Outfit.Over(ArmsNow());
         Keep();
+    }
+
+    // Armes de l'aperçu, complétées par celles portées en jeu : une par type d'arme.
+    private Dictionary<uint, Piece> ArmsNow()
+    {
+        var arms = Outfit.ArmsOf(config.DraftOutfit).ToDictionary(p => p.Key, p => p.Value.Copy());
+        foreach (var (kind, piece) in Outfit.ArmsOf(disguise.Wanted?.Outfit)) arms.TryAdd(kind, piece.Copy());
+        return arms;
     }
 
     // Mis depuis le panneau : les réglages passent dessus. null : le vrai personnage.

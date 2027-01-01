@@ -153,7 +153,7 @@ internal sealed class Browser : Form
         Controls.Add(web);
         var screen = Screen.PrimaryScreen.WorkingArea;
         MinimumSize = new Size(S(620), S(420));
-        Size = new Size(Math.Min(S(1000), screen.Width * 9 / 10), Math.Min(S(800), screen.Height * 9 / 10));
+        Size = new Size(Math.Min(S(1585), screen.Width * 9 / 10), Math.Min(S(1080), screen.Height * 9 / 10));
         clock.Tick += (_, _) => { Follow(); Look(); };
         Shown += (_, _) => Start();
         Listen();
