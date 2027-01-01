@@ -118,15 +118,15 @@ public sealed partial class Window
 
         Plugin.PluginInterface.SavePluginConfig(config);
         return kept;
+    }
 
-        SavedSkin Put(SavedSkin made)
-        {
-            var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
-            made.Name = name;
-            for (var n = 2; Taken(Part.Npc, made.Name) != null; n++) made.Name = $"{name} {n}";
-            config.Add(made);
-            return made;
-        }
+    private SavedSkin Put(SavedSkin made)
+    {
+        var name = made.Name.Length > 26 ? made.Name[..26].Trim() : made.Name;
+        made.Name = name;
+        for (var n = 2; Taken(Part.Npc, made.Name) != null; n++) made.Name = $"{name} {n}";
+        config.Add(made);
+        return made;
     }
 
     private static string Named(string name, string era) => $"{(name.Length > 18 ? name[..18].Trim() : name)} ({era})";

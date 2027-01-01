@@ -183,7 +183,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var cards = new List<Action<float>> { DrawCopy };
         if (config.ShowSurpriseButton) cards.Add(_ => DrawSurprise());
         if (config.ShowWardrobe) cards.Add(_ => DrawWardrobe());
-        if (config.ShowCoinPanel) cards.Add(_ => DrawCoin());
+        if (config.ShowCoinPanel) cards.Add(DrawCoin);
         var top = from.Y;
         for (var i = 0; i < cards.Count; i += 2)
         {
@@ -264,13 +264,13 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     }
 
     // Bouton plein, comme « Surprise ! ».
-    private static bool Filled(string label)
+    private static bool Filled(string label, float wide = 0)
     {
         ImGui.PushStyleColor(ImGuiCol.Button, Ui.Gold with { W = 0.88f });
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Ui.Gold);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, Ui.Gold with { W = 0.75f });
         ImGui.PushStyleColor(ImGuiCol.Text, Ui.Night(0.06f));
-        var pressed = ImGui.Button(label);
+        var pressed = ImGui.Button(label, new Vector2(wide, 0));
         ImGui.PopStyleColor(4);
         return pressed;
     }
@@ -278,7 +278,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
     private string? coinRefused; // pourquoi le dernier lancer n'a rien donné, tant que la souris y reste
 
     // Pièce aux mille facettes : l'apparence d'un PNJ, pour un temps ; clic droit : ses réglages.
-    private void DrawCoin()
+    private void DrawCoin(float right)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var left = window.CoinLeft;
@@ -321,6 +321,44 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
             config.CoinMine = i == 1;
             Plugin.PluginInterface.SavePluginConfig(config);
         }
+
+        // Les siens sont déjà enregistrés.
+        if (!config.CoinMine && Switch("Enregistrement automatique", config.CoinKeep, "Chaque PNJ donné par la pièce va tout seul dans ta liste « PNJ »,\navec toutes ses tenues."))
+        {
+            config.CoinKeep = !config.CoinKeep;
+            if (config.CoinKeep && window.ToKeep != null) window.KeepStar(); // celui qu'on porte aussi
+            Plugin.PluginInterface.SavePluginConfig(config);
+        }
+
+        if (window.ToKeep is { } face)
+        {
+            if (Filled($"Enregistrer « {(face.Length > 16 ? face[..15].Trim() + "…" : face)} »###enregistrerpnj", right - ImGui.GetCursorScreenPos().X)) window.KeepStar();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Range {face} dans ta liste « PNJ », avec toutes ses tenues\net leur extension (ARR, HW, SB…).");
+        }
+    }
+
+    // Un interrupteur et son nom, qui se cliquent ensemble. Vrai au clic.
+    private static bool Switch(string label, bool on, string help)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var from = ImGui.GetCursorScreenPos();
+        var size = new Vector2(MathF.Round(40 * scale), MathF.Round(22 * scale));
+        var high = ImGui.GetFrameHeight();
+        var pressed = ImGui.InvisibleButton("##" + label, new Vector2(size.X + 6 * scale + ImGui.CalcTextSize(label).X, high));
+        if (pressed) on = !on;
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(help);
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        var track = new Vector2(from.X, MathF.Round(from.Y + (high - size.Y) / 2));
+        var radius = size.Y / 2;
+        draw.AddRectFilled(track, track + size, ImGui.GetColorU32(on ? Ui.Gold : Ui.Night(0.25f)), radius);
+        draw.AddCircleFilled(new Vector2(on ? track.X + size.X - radius : track.X + radius, track.Y + radius), radius - 3 * scale, ImGui.GetColorU32(on ? Ui.Night(0.06f) : Ui.Cream), 20);
+        draw.AddText(new Vector2(from.X + size.X + 6 * scale, MathF.Round(from.Y + (high - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(on ? Ui.Gold : Ui.Muted), label);
+        return pressed;
     }
 
     // Un look au hasard, mis tout de suite ; clic droit : ce qui est mélangé.
@@ -360,30 +398,12 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         }
         else refused = null;
 
-        // Chaos : l'interrupteur et son nom se cliquent ensemble.
         ImGui.SameLine(0, 12 * scale);
-        var from = ImGui.GetCursorScreenPos();
-        var size = new Vector2(MathF.Round(40 * scale), MathF.Round(22 * scale));
-        var high = ImGui.GetFrameHeight();
-        var chaos = config.SurpriseChaos;
-        if (ImGui.InvisibleButton("##chaos", new Vector2(size.X + 6 * scale + ImGui.CalcTextSize("Chaos").X, high)))
+        if (Switch("Chaos", config.SurpriseChaos, "Chaque pièce et chaque teinture est tirée à part :\nni tenue, ni couleurs assorties.\nCompte aussi pour la roulette."))
         {
-            config.SurpriseChaos = chaos = !chaos;
+            config.SurpriseChaos = !config.SurpriseChaos;
             Plugin.PluginInterface.SavePluginConfig(config);
         }
-
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip("Chaque pièce et chaque teinture est tirée à part :\nni tenue, ni couleurs assorties.\nCompte aussi pour la roulette.");
-        }
-
-        var draw = ImGui.GetWindowDrawList();
-        var track = new Vector2(from.X, MathF.Round(from.Y + (high - size.Y) / 2));
-        var radius = size.Y / 2;
-        draw.AddRectFilled(track, track + size, ImGui.GetColorU32(chaos ? Ui.Gold : Ui.Night(0.25f)), radius);
-        draw.AddCircleFilled(new Vector2(chaos ? track.X + size.X - radius : track.X + radius, track.Y + radius), radius - 3 * scale, ImGui.GetColorU32(chaos ? Ui.Night(0.06f) : Ui.Cream), 20);
-        draw.AddText(new Vector2(from.X + size.X + 6 * scale, MathF.Round(from.Y + (high - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(chaos ? Ui.Gold : Ui.Muted), "Chaos");
 
         Duration("Durée", config.SurpriseMinutes, v => { config.SurpriseMinutes = v; Plugin.PluginInterface.SavePluginConfig(config); }, "Pour la surprise et la roulette. " + Ends);
     }

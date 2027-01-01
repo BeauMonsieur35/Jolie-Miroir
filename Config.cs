@@ -150,6 +150,7 @@ public sealed class Config : IPluginConfiguration
     public bool CoinMine { get; set; } // parmi les PNJ enregistrés ; sinon des personnages importants du jeu
     public int CoinUntil { get; set; } = 5; // dernière extension permise (rang dans NpcPast.Eras)
     public int CoinMinutes { get; set; } = 60;
+    public bool CoinKeep { get; set; } // chaque PNJ du jeu donné par la pièce s'enregistre tout seul
     public int CoinWait { get; set; } // secondes entre deux lancers ; 0 : aucune attente
     public bool CoinToss { get; set; } = true; // la pièce s'envole et explose avant le changement
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage

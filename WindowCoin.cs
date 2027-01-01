@@ -34,6 +34,7 @@ public sealed partial class Window
         }
     });
 
+    private (string Name, List<NpcForm> Forms)? drawn; // celui qui vient d'être tiré, pas encore porté
     private string lastFace = string.Empty; // jamais deux fois de suite le même
     private DateTime tossed;
     public float CoinLeft => MathF.Max(0, config.CoinWait - (float)(DateTime.UtcNow - tossed).TotalSeconds);
@@ -45,11 +46,13 @@ public sealed partial class Window
         if (toss.Running) return InAir;
         if (items() is not { } all) return "Liste des objets en préparation…";
         if (!config.CoinMine && !stars.IsCompleted) return "Personnages en préparation…";
+        drawn = null;
         if ((config.CoinMine ? Saved() : Star(all)) is not { } face)
             return config.CoinMine ? "Aucun PNJ enregistré : cible un PNJ, copie-le, puis enregistre-le." : "Aucun personnage trouvé dans les fiches du jeu.";
         if (disguise.Blocked(face.Skin.Look) is { } refused) return refused;
         (lastFace, tossed) = (face.Name, DateTime.UtcNow);
         var minutes = Math.Clamp(config.CoinMinutes, 1, 60);
+        var found = drawn;
         var flip = config.CoinToss;
         if (flip) toss.Start(false, () => Plugin.Framework.RunOnFrameworkThread(Land));
         else Plugin.Framework.RunOnFrameworkThread(Land);
@@ -67,7 +70,11 @@ public sealed partial class Window
 
             BigBurst = flip;
             disguise.Lend(face.Skin, minutes, null, Origin.Coin);
-            if (ReferenceEquals(disguise.Wanted, face.Skin)) disguise.CoinFace = face.Name;
+            if (ReferenceEquals(disguise.Wanted, face.Skin))
+            {
+                (disguise.CoinFace, star) = (face.Name, found);
+                if (config.CoinKeep) KeepStar();
+            }
             else BigBurst = false;
         }
     }
@@ -92,9 +99,43 @@ public sealed partial class Window
         if (people.Count == 0) return null;
         var (name, forms) = Other(people, p => p.Name);
         var form = forms[Random.Shared.Next(forms.Count)];
+        drawn = (name, stars.Result.Find(s => s.Name == name).Forms);
         // Comme une copie : les armes choisies pour les autres jobs restent.
         var outfit = Dress(all, form, disguise.Wanted?.Outfit.Copy().Weapons);
         return (name, new Skin(new Look(form.Look), outfit, NpcVoice(form.Look, 0)));
+    }
+
+    // Le dernier PNJ du jeu donné par la pièce, et toutes ses tenues. Missing : ce qui n'est pas encore enregistré, recompté quand la liste change.
+    private (string Name, List<NpcForm> Forms)? star;
+    private (string Name, int Count, List<SavedSkin> Missing)? unkept;
+
+    private List<SavedSkin> Missing()
+    {
+        if (star is not { } face || items() is not { } all) return [];
+        if (unkept is { } last && last.Name == face.Name && last.Count == config.Skins.Count) return last.Missing;
+        var known = config.Skins.Where(s => s.Part == Part.Npc && Look.Check(s.Look)).Select(Key).ToHashSet();
+        var missing = new List<SavedSkin>();
+        foreach (var form in face.Forms)
+        {
+            var made = new SavedSkin { Name = Named(face.Name, form.Era), Part = Part.Npc, Look = form.Look.ToArray(), Outfit = Dress(all, form), Voice = NpcVoice(form.Look, 0) };
+            if (known.Add(Key(made))) missing.Add(made);
+        }
+
+        unkept = (face.Name, config.Skins.Count, missing);
+        return missing;
+    }
+
+    // Nom du PNJ porté grâce à la pièce, s'il reste quelque chose de lui à enregistrer ; null sinon.
+    public string? ToKeep => star is { } face && disguise.From == Origin.Coin && disguise.Wanted != null && disguise.CoinFace == face.Name && Missing().Count > 0 ? face.Name : null;
+
+    // Avec toutes ses tenues, chacune avec son extension.
+    public void KeepStar()
+    {
+        var missing = Missing();
+        if (missing.Count == 0) return;
+        foreach (var one in missing) Put(one);
+        unkept = null;
+        Plugin.PluginInterface.SavePluginConfig(config);
     }
 
     private T Other<T>(List<T> people, Func<T, string> name)
@@ -134,6 +175,8 @@ public sealed partial class Window
         if (Ui.Segments(ref mine, CoinFrom, 0, "piecequi")) { config.CoinMine = mine == 1; touched = true; }
         Ui.EndRow();
         ImGui.BeginDisabled(config.CoinMine);
+        var keep = config.CoinKeep;
+        if (Ui.Toggle("Enregistrement automatique", ref keep, "Chaque personnage du jeu donné par la pièce va tout seul dans ta liste « PNJ », avec toutes ses tenues, même celles des extensions cachées ci-dessous. Sans lui, un bouton le propose dans la fenêtre des skins.")) { config.CoinKeep = keep; touched = true; }
         var until = Math.Clamp(config.CoinUntil, 0, NpcPast.Eras.Length - 1);
         Ui.Row("Jusqu'à", "Contre les spoilers : seulement les personnages et les tenues apparus jusqu'à cette extension.");
         if (Ui.Segments(ref until, NpcPast.Eras, 0, "pieceere")) { config.CoinUntil = until; touched = true; }
