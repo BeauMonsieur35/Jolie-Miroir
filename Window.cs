@@ -12,11 +12,11 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", "Automatique"), ("Skins", "Transformation"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", BeastTitle), ("Skins", "Automatique"), ("Skins", "Transformation"),
         ("Interface", "Boutons de la carte"),
     };
 
-    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, AutoPage = 10, SparklePage = 11; // à partir de CoinPage : sans l'aperçu
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, BeastPage = 10, AutoPage = 11, SparklePage = 12; // à partir de CoinPage : sans l'aperçu
 
     private readonly Func<ItemBook?> items;
     private readonly Config config;
@@ -45,6 +45,7 @@ public sealed partial class Window : IDisposable
     {
         Save();
         player.Dispose();
+        toss.Dispose();
         Ui.HeadFont = null;
         textFont.Dispose();
         titleFont.Dispose();
@@ -110,6 +111,7 @@ public sealed partial class Window : IDisposable
                 ImGui.PushID(page);
                 if (page < CoinPage) DrawLook(left, gap);
                 else if (page == CoinPage) DrawCoinPage();
+                else if (page == BeastPage) DrawBeastPage();
                 else if (page == AutoPage) DrawAuto();
                 else if (page == SparklePage) DrawSparkle();
                 else DrawButtonPage();
@@ -213,6 +215,8 @@ public sealed partial class Window : IDisposable
         if (Ui.Toggle("Surprise", ref die, "Le dé : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
         var coin = config.ShowCoinButton;
         if (Ui.Toggle("Mille facettes", ref coin, "La pièce : l'apparence d'un PNJ au hasard, mise d'un clic. Clic droit : ses réglages.")) { config.ShowCoinButton = coin; touched = true; }
+        var witch = config.ShowBeastButton;
+        if (Ui.Toggle(BeastTitle, ref witch, "La sorcière : le corps d'une créature au hasard, mis d'un clic. Clic droit : ses réglages.")) { config.ShowBeastButton = witch; touched = true; }
         Ui.EndCard();
 
         Ui.Card("Taille et place");
@@ -231,6 +235,8 @@ public sealed partial class Window : IDisposable
         if (Ui.Toggle("Surprise##cadre", ref gift, "Un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         var purse = config.ShowCoinPanel;
         if (Ui.Toggle("Mille facettes##cadre", ref purse, "La Pièce aux mille facettes.")) { config.ShowCoinPanel = purse; touched = true; }
+        var hex = config.ShowBeastPanel;
+        if (Ui.Toggle(BeastTitle + "##cadre", ref hex, "Le corps d'une créature au hasard.")) { config.ShowBeastPanel = hex; touched = true; }
         Ui.EndCard();
         Ui.SecondColumn();
         var timer = config.ShowTimer;

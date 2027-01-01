@@ -20,10 +20,10 @@ public static unsafe class Size
     public static float Sane(float size) => float.IsFinite(size) && size is > 0.1f and < 10 ? MathF.Round(size, 3) : 1;
 
     // Seul le dessin change de taille. Comme le jeu : la taille du personnage, puis le dessin est prévenu.
-    public static void Put(GameObject* thing, float by)
+    public static void Put(GameObject* thing, float by, bool beast = false)
     {
         var body = thing == null ? null : (CharacterBase*)thing->DrawObject;
-        if (body == null || body->GetModelType() != CharacterBase.ModelType.Human) return;
+        if (body == null || !beast && body->GetModelType() != CharacterBase.ModelType.Human) return;
         var size = thing->Scale * by;
         if (!float.IsFinite(size) || size <= 0 || MathF.Abs(body->Scale.X - size) < 0.0005f) return;
         body->Scale = new(size, size, size);
@@ -44,7 +44,7 @@ public sealed unsafe partial class Disguise
         var manager = GameObjectManager.Instance();
         if (player == null || manager == null) return;
         sized = wanted;
-        Size.Put((GameObject*)player, wanted);
+        Size.Put((GameObject*)player, wanted, Wanted?.Beast != null);
         // Copies du personnage, en cinématique et en mode pose.
         for (var i = CopyStart; i < CopyEnd; i++)
         {

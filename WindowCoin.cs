@@ -42,6 +42,7 @@ public sealed partial class Window
     public string? TossCoin()
     {
         if (CoinLeft is > 0 and var left) return "Pièce en recharge. " + LeftWords(left) + ".";
+        if (toss.Running) return "La pièce est déjà en l'air.";
         if (items() is not { } all) return "Liste des objets en préparation…";
         if (!config.CoinMine && !stars.IsCompleted) return "Personnages en préparation…";
         if ((config.CoinMine ? Saved() : Star(all)) is not { } face)
@@ -49,13 +50,31 @@ public sealed partial class Window
         if (disguise.Blocked(face.Skin.Look) is { } refused) return refused;
         (lastFace, tossed) = (face.Name, DateTime.UtcNow);
         var minutes = Math.Clamp(config.CoinMinutes, 1, 60);
-        Plugin.Framework.RunOnFrameworkThread(() =>
+        var flip = config.CoinToss;
+        if (flip) toss.Start(() => Plugin.Framework.RunOnFrameworkThread(Land));
+        else Plugin.Framework.RunOnFrameworkThread(Land);
+        return null;
+
+        void Land()
         {
+            // Un combat ou un chargement a commencé pendant qu'elle était en l'air : rien n'est perdu.
+            if (disguise.Blocked(face.Skin.Look) is { } late)
+            {
+                tossed = default;
+                Plugin.Chat.Print(late, "Jolie-Miroir");
+                return;
+            }
+
+            CoinBurst = flip;
             disguise.Lend(face.Skin, minutes, null, Origin.Coin);
             if (ReferenceEquals(disguise.Wanted, face.Skin)) disguise.CoinFace = face.Name;
-        });
-        return null;
+            else CoinBurst = false;
+        }
     }
+
+    private readonly Toss toss = new();
+    public bool CoinBurst { get; set; } // la pièce vient de retomber : son explosion remplace l'effet habituel
+    public void DrawToss() => toss.Draw();
 
     private (string Name, Skin Skin)? Saved()
     {
@@ -129,6 +148,8 @@ public sealed partial class Window
         Ui.EndRow();
         var wait = (config.CoinWait + 59) / 60; // enregistré en secondes
         if (Ui.Number("Recharge##piece", ref wait, 0, 120, "Attente entre deux lancers, en minutes. 0 : aucune attente.", "%d min")) { config.CoinWait = wait * 60; touched = true; }
+        var flip = config.CoinToss;
+        if (Ui.Toggle("Animation du lancer", ref flip, "La pièce s'envole en tournant, retombe sur toi et explose : tu changes à ce moment-là. Éteinte : le changement est immédiat.")) { config.CoinToss = flip; touched = true; }
         Ui.EndCard();
         Ui.Join();
     }

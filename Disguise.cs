@@ -67,25 +67,28 @@ public sealed unsafe partial class Disguise : IDisposable
             create.Dispose();
             // Nos fonctions sont retirées : un redessin rend la vraie apparence. Sans Penumbra, elle revient à la prochaine zone.
             if (armsChanged) Rearm();
-            if (Wanted != null) { sheetOld = true; Wanted = null; KeepSheet(); if (Control.GetLocalPlayer() != null) AskPenumbra(); }
+            // Une créature sans Penumbra garde son numéro jusque-là : un dessin et un numéro différents tromperaient le jeu.
+            if (Wanted != null) { sheetOld = true; Wanted = null; KeepSheet(); if (Control.GetLocalPlayer() is var left && left != null && AskPenumbra()) PutBeast(left, null); }
         }).Wait(2000);
     }
 
     // Pourquoi on ne peut pas mettre cette apparence maintenant (null : la vraie) ; null si tout va bien.
-    public string? Blocked(Look? look)
+    public string? Blocked(Look? look, Beast? beast = null)
     {
         var player = Control.GetLocalPlayer();
         if (player == null || player->DrawObject == null) return "Personnage pas encore chargé.";
         if (hidden != 0) return "Changement en cours…";
-        if (player->ModelContainer.ModelCharaId != 0) return "Impossible pendant une transformation.";
+        if (player->ModelContainer.ModelCharaId is not 0 and var shape && shape != beastSet) return "Impossible pendant une transformation.";
         var c = Plugin.Condition;
         if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51]) return "Impossible pendant un chargement.";
         if (c[ConditionFlag.OccupiedInCutSceneEvent] || c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78]) return "Impossible pendant une cinématique.";
         if (c[ConditionFlag.CreatingCharacter]) return "Impossible chez l'esthéticien.";
         if (c[ConditionFlag.EditingPortrait] || Plugin.ClientState.IsGPosing) return "Ferme d'abord le mode pose ou le portrait.";
 
+        if (beast != null && BeastBlocked() is { } wild) return wild;
+
         // Comme Glamourer : pas de redessin si la race, le genre et le visage restent ; sinon Penumbra s'en charge, même en combat ou sur une monture.
-        if (!NeedsRedraw(player, look) || HasPenumbra()) return null;
+        if (!NeedsRedraw(player, look, beast) || HasPenumbra()) return null;
         if (c[ConditionFlag.InCombat]) return "Changer de race ou de visage en combat demande Penumbra.";
         if (c[ConditionFlag.Mounted] || c[ConditionFlag.Mounting] || c[ConditionFlag.Mounting71] || c[ConditionFlag.RidingPillion] || c[ConditionFlag.InFlight]) return "Changer de race ou de visage sur une monture demande Penumbra.";
         if (c[ConditionFlag.Casting] || c[ConditionFlag.Occupied] || c[ConditionFlag.OccupiedInEvent]) return "Impossible pendant une action.";
@@ -104,10 +107,10 @@ public sealed unsafe partial class Disguise : IDisposable
     }
 
     // Race, genre, clan, corps ou visage différents de ce qui est dessiné : le jeu doit refaire le personnage.
-    private static bool NeedsRedraw(BattleChara* player, Look? look)
+    private static bool NeedsRedraw(BattleChara* player, Look? look, Beast? beast)
     {
         var body = (CharacterBase*)player->DrawObject;
-        if (body->GetModelType() != CharacterBase.ModelType.Human) return true;
+        if (beast != null || body->GetModelType() != CharacterBase.ModelType.Human) return true;
         var next = look?.Data ?? player->DrawData.CustomizeData;
         ref var now = ref ((Human*)body)->Customize;
         return next.Race != now.Race || next.Sex != now.Sex || next.BodyType != now.BodyType || next.Tribe != now.Tribe || next.Face != now.Face;
@@ -131,7 +134,8 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         var look = skin?.Look;
         if (look is { Valid: false }) return;
-        if (Blocked(look) is { } reason) { Status = reason; return; }
+        if (change == Change.Arm && Wanted?.Beast != null) { Status = "Une créature ne change pas d'arme."; return; }
+        if (Blocked(look, skin?.Beast) is { } reason) { Status = reason; return; }
         if (!brief || change != Change.Arm) KeepArms(skin, change, from);
         // Changer seulement d'arme garde la copie en cours et son délai ; tout le reste y met fin.
         if (change == Change.Arm && Loan is { } loan && loan.Kind != Change.Arm) { auto = true; Chosen?.Invoke(loan.Back, fromBack); }
@@ -143,11 +147,11 @@ public sealed unsafe partial class Disguise : IDisposable
         if (!auto && !quiet) Chosen?.Invoke(skin, From);
         if (!quiet) Changing?.Invoke(kind);
         var player = Control.GetLocalPlayer();
-        var redraw = NeedsRedraw(player, look);
+        var redraw = NeedsRedraw(player, look, skin?.Beast);
         var body = (CharacterBase*)player->DrawObject;
         FindDress(body);
 
-        Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}, {(redraw ? "redessin" : "sur place")}");
+        Plugin.Log.Information($"Changement demandé : {(look is { } l ? $"clan {l.Tribe}, genre {l.Sex}" : "vraie apparence")}{(skin?.Beast is { } b ? $", créature {b.Name} ({b.Model})" : "")}, {(redraw ? "redessin" : "sur place")}");
         if (!redraw && dress != null)
         {
             Refresh(player);
@@ -156,6 +160,13 @@ public sealed unsafe partial class Disguise : IDisposable
             return;
         }
 
+        beastTries = 0;
+        Redraw(player);
+    }
+
+    private void Redraw(BattleChara* player)
+    {
+        PutBeast(player, Wanted?.Beast);
         drawn = false;
         changedAt = null;
         hidden = (nint)player;
@@ -177,7 +188,7 @@ public sealed unsafe partial class Disguise : IDisposable
     // Chapeau, visière ou arme masqués : la même apparence, sans effet, sans redessin, et le délai en cours continue.
     public void Adjust(Skin? skin)
     {
-        if (Blocked(skin?.Look) != null) return;
+        if (Wanted?.Beast != null || Blocked(skin?.Look) != null) return;
         Wanted = skin;
         sheetOld = true;
         if (Loan == null) Chosen?.Invoke(skin, From);
@@ -195,7 +206,7 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         (Wanted, hidden, changedAt, readyAt) = (null, 0, null, null);
         (Loan, From) = (null, Origin.Skin);
-        sized = 1;
+        (sized, beastSet, beastTries) = (1, 0, 0);
         framed.Clear();
         (armsChanged, glovesLater, visorSet, faceSet, armSet, voiceSet) = (false, false, false, false, false, 0);
         Status = "Vraie apparence.";
@@ -409,13 +420,14 @@ public sealed unsafe partial class Disguise : IDisposable
     {
         Announce();
         KeepLoan();
+        KeepBeast();
         KeepVoice(Wanted?.Voice ?? 0);
         KeepVisor(Wanted?.Outfit.VisorUp);
         KeepArmHidden(Wanted?.Outfit.ArmHidden);
         KeepFace(ItemBook.FaceOf(Wanted?.Outfit));
         try { KeepFraming(); }
         catch (Exception e) { FrameScenes = false; Plugin.Log.Error(e, "Cadrage des cinématiques arrêté"); }
-        KeepSize(Wanted?.Outfit.Size ?? 1);
+        KeepSize(Wanted?.Beast?.Size ?? Wanted?.Outfit.Size ?? 1);
         KeepSheet();
         try { ArmCopies(); }
         catch (Exception e) { Plugin.Log.Error(e, "Arme de cinématique non remplacée"); }
@@ -448,6 +460,7 @@ public sealed unsafe partial class Disguise : IDisposable
         {
             hidden = 0;
             Wanted = null;
+            PutBeast(player, null);
             (Loan, From) = (null, Origin.Skin);
             sheetOld = true;
             Status = "Le jeu n'a pas redessiné le personnage : rien n'a changé.";
@@ -516,6 +529,7 @@ public sealed unsafe partial class Disguise : IDisposable
 
     private CharacterBase* OnCreate(uint model, CustomizeData* customize, EquipmentModelId* equipment, byte unknown)
     {
+        if (model != 0 && Wanted?.Beast is { } beast && model == beast.Model && (customize == null ? hidden != 0 : IsMine(customize))) return CreateBeast(beast, customize, equipment, unknown);
         if (model != 0 || customize == null) return create.Original(model, customize, equipment, unknown);
         var mine = IsMine(customize) || AwaitsDraw(customize);
         var sheet = SheetBody() is var other && other != null && other->DrawObject == null && IsSheet(customize, other);

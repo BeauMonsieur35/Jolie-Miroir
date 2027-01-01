@@ -140,6 +140,14 @@ public sealed class Config : IPluginConfiguration
     public int CoinUntil { get; set; } = 5; // dernière extension permise (rang dans NpcPast.Eras)
     public int CoinMinutes { get; set; } = 60;
     public int CoinWait { get; set; } // secondes entre deux lancers ; 0 : aucune attente
+    public bool CoinToss { get; set; } = true; // la pièce s'envole et explose avant le changement
+    // Métamorphose.
+    public bool ShowBeastButton { get; set; } = true; // la sorcière, à la suite de la pièce
+    public bool ShowBeastPanel { get; set; } = true;
+    public int BeastMinutes { get; set; } = 30;
+    public int BeastWait { get; set; } // secondes ; 0 : aucune attente
+    public int BeastUntil { get; set; } = 5;
+    public HashSet<string> BeastsOff { get; set; } = new(); // créatures éteintes
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
     public bool ShowTimer { get; set; } = true; // skin en cours : temps restant, ou infini
     public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu

@@ -6,6 +6,20 @@ public static class Boom
     public const int Rate = 44100;
     private const double Lasts = 1.7;
 
+    // Pièce lancée du pouce : deux notes claires qui s'éteignent, en tremblant comme elle tourne.
+    public static short[] Ting()
+    {
+        var sound = new short[(int)(Rate * 0.9)];
+        for (var i = 0; i < sound.Length; i++)
+        {
+            var t = (double)i / Rate;
+            var shape = Math.Min(1, t / 0.002) * Math.Exp(-t * 5.5) * (0.75 + 0.25 * Math.Cos(Math.Tau * 9 * t)) * Math.Min(1, (sound.Length - i) / (0.1 * Rate));
+            sound[i] = (short)(9000 * shape * (Math.Sin(Math.Tau * 2960 * t) + 0.6 * Math.Sin(Math.Tau * 4435 * t) + 0.3 * Math.Exp(-t * 20) * Math.Sin(Math.Tau * 7100 * t)));
+        }
+
+        return sound;
+    }
+
     public static short[] Make()
     {
         var sound = new double[(int)(Rate * Lasts)];

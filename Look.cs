@@ -37,4 +37,5 @@ public sealed class Look : IEquatable<Look>
 
 // Ce que le personnage montre : apparence et tenue. Ne change plus une fois créé.
 // Voice : numéro de voix du jeu ; 0 : la vraie.
-public sealed record Skin(Look Look, Outfit Outfit, byte Voice);
+// Beast : le corps d'une créature, à la place de tout le reste (Métamorphose).
+public sealed record Skin(Look Look, Outfit Outfit, byte Voice) { public Beast? Beast { get; init; } }

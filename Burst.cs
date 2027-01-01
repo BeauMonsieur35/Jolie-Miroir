@@ -12,7 +12,8 @@ public sealed class Burst : IDisposable
 {
     public const string File = "jolie_explosion";
     private const int Bubble = 0, Dot = 1, Spark = 2; // place dans l'image des éclats
-    private const float Lasts = 1.6f, Middle = 0.9f; // secondes ; hauteur du centre, en mètres
+    private const float Lasts = 1.6f; // secondes
+    public const float Middle = 0.9f; // hauteur du centre, en mètres
 
     private readonly record struct Piece(Vector2 Way, float Speed, float Side, float Life, float Turn, float Spin, int Kind, Vector3 Colour);
 
@@ -50,7 +51,7 @@ public sealed class Burst : IDisposable
     public void Dispose() => player.Dispose();
 
     // Le volume général et celui des effets du jeu : son coupé en jeu, explosion muette.
-    private float Loudness()
+    internal static float Loudness()
     {
         var volume = 1f;
         foreach (var (mute, level) in new[] { (SystemConfigOption.IsSndMaster, SystemConfigOption.SoundMaster), (SystemConfigOption.IsSndSe, SystemConfigOption.SoundSe) })
@@ -69,18 +70,8 @@ public sealed class Burst : IDisposable
     {
         if (since is not { } start) return;
         var time = (float)(DateTime.UtcNow - start).TotalSeconds;
-        var self = Control.GetLocalPlayer();
-        if (time >= Lasts || self == null) { since = null; return; }
-        if (Plugin.Sparkles is not { } sprites) return;
-
-        // Taille d'un mètre à l'écran, à la distance du personnage : la plus grande des trois directions, pour ne pas dépendre de l'angle de vue.
-        var place = new Vector3(self->Position.X, self->Position.Y + Middle, self->Position.Z);
-        if (!Plugin.GameGui.WorldToScreen(place, out var at)) return;
-        var metre = 0f;
-        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
-            if (Plugin.GameGui.WorldToScreen(place + axis * 0.5f, out var beside)) metre = MathF.Max(metre, Vector2.Distance(at, beside) * 2);
-        if (metre < 2) return;
-        metre = MathF.Min(metre, ImGuiHelpers.MainViewport.Size.Y);
+        if (time >= Lasts || Control.GetLocalPlayer() == null) { since = null; return; }
+        if (Plugin.Sparkles is not { } sprites || !Project(Middle, out var at, out var metre)) return;
 
         var draw = ImGui.GetBackgroundDrawList(ImGuiHelpers.MainViewport);
 
@@ -122,13 +113,28 @@ public sealed class Burst : IDisposable
         }
     }
 
+    // Un point au-dessus des pieds du personnage, et la taille d'un mètre à l'écran à cette distance :
+    // la plus grande des trois directions, pour ne pas dépendre de l'angle de vue.
+    internal static unsafe bool Project(float height, out Vector2 at, out float metre)
+    {
+        (at, metre) = (default, 0);
+        var self = Control.GetLocalPlayer();
+        if (self == null) return false;
+        var place = new Vector3(self->Position.X, self->Position.Y + height, self->Position.Z);
+        if (!Plugin.GameGui.WorldToScreen(place, out at)) return false;
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+            if (Plugin.GameGui.WorldToScreen(place + axis * 0.5f, out var beside)) metre = MathF.Max(metre, Vector2.Distance(at, beside) * 2);
+        metre = MathF.Min(metre, ImGuiHelpers.MainViewport.Size.Y);
+        return metre >= 2;
+    }
+
     private static float Ease(float way) => 1 - MathF.Pow(1 - Math.Clamp(way, 0, 1), 3);
 
     private static float Fade(float time, float life) => time < 0 ? 0 : 1 - Math.Clamp(time / life, 0, 1);
 
     private static uint Tint(Vector3 colour, float light) => ImGui.ColorConvertFloat4ToU32(new Vector4(colour, Math.Clamp(light, 0, 1)));
 
-    private static void Put(ImDrawListPtr draw, IDalamudTextureWrap sprites, int which, Vector2 at, float side, float turn, Vector3 colour, float light)
+    internal static void Put(ImDrawListPtr draw, IDalamudTextureWrap sprites, int which, Vector2 at, float side, float turn, Vector3 colour, float light)
     {
         if (light <= 0 || side <= 0) return;
         var x = new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * side / 2;

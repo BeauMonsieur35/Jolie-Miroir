@@ -106,9 +106,26 @@ public static class NpcPast
             npc.EyeHeterochromia, npc.HairColor, npc.HairHighlightColor, npc.FacialFeature, npc.FacialFeatureColor, npc.Eyebrows, npc.EyeColor, npc.EyeShape,
             npc.Nose, npc.Jaw, npc.Mouth, npc.LipColor, npc.BustOrTone1, npc.ExtraFeature1, npc.ExtraFeature2OrBust, npc.FacePaint, npc.FacePaintColor,
         };
-        // Sans pièce à elle, la fiche renvoie à une tenue rangée ailleurs.
         var set = npc.NpcEquip.RowId != 0 ? npc.NpcEquip.ValueNullable : null;
-        var gear = new[]
+        var gear = GearOf(npc);
+        if (gear[1] == 0) return null; // fiche sans tenue
+        return new NpcForm(EraOf(id), look, gear, Arm(npc.ModelMainHand, set?.ModelMainHand, npc.DyeMainHand.RowId, npc.Dye2MainHand.RowId),
+            Arm(npc.ModelOffHand, set?.ModelOffHand, npc.DyeOffHand.RowId, npc.Dye2OffHand.RowId), npc.Visor, Size.Sane(npc.Scale));
+
+        static ulong Arm(ulong own, ulong? other, uint dye1, uint dye2)
+        {
+            var model = own is 0 or uint.MaxValue or ulong.MaxValue ? other ?? 0 : own;
+            return model is 0 or uint.MaxValue or ulong.MaxValue ? 0 : model & 0xFFFFFFFFFFFF | (ulong)(byte)dye1 << 48 | (ulong)(byte)dye2 << 56;
+        }
+    }
+
+    public static string EraOf(uint id) => Eras[Starts.Count(s => id >= s)];
+
+    // Les dix pièces d'une fiche. Sans pièce à elle, la fiche renvoie à une tenue rangée ailleurs.
+    public static ulong[] GearOf(ENpcBase npc)
+    {
+        var set = npc.NpcEquip.RowId != 0 ? npc.NpcEquip.ValueNullable : null;
+        return new[]
         {
             Piece(npc.ModelHead, set?.ModelHead, npc.DyeHead.RowId, npc.Dye2Head.RowId),
             Piece(npc.ModelBody, set?.ModelBody, npc.DyeBody.RowId, npc.Dye2Body.RowId),
@@ -121,21 +138,11 @@ public static class NpcPast
             Piece(npc.ModelRightRing, set?.ModelRightRing, npc.DyeRightRing.RowId, npc.Dye2RightRing.RowId),
             Piece(npc.ModelLeftRing, set?.ModelLeftRing, npc.DyeLeftRing.RowId, npc.Dye2LeftRing.RowId),
         };
-        if (gear[1] == 0) return null; // fiche sans tenue
-        var era = Starts.Count(s => id >= s);
-        return new NpcForm(Eras[era], look, gear, Arm(npc.ModelMainHand, set?.ModelMainHand, npc.DyeMainHand.RowId, npc.Dye2MainHand.RowId),
-            Arm(npc.ModelOffHand, set?.ModelOffHand, npc.DyeOffHand.RowId, npc.Dye2OffHand.RowId), npc.Visor, Size.Sane(npc.Scale));
 
         static ulong Piece(uint own, uint? other, uint dye1, uint dye2)
         {
             var model = own is 0 or uint.MaxValue ? other ?? 0 : own;
             return model is 0 or uint.MaxValue ? 0 : model & 0xFFFFFF | (ulong)(byte)dye1 << 24 | (ulong)(byte)dye2 << 32;
-        }
-
-        static ulong Arm(ulong own, ulong? other, uint dye1, uint dye2)
-        {
-            var model = own is 0 or uint.MaxValue or ulong.MaxValue ? other ?? 0 : own;
-            return model is 0 or uint.MaxValue or ulong.MaxValue ? 0 : model & 0xFFFFFFFFFFFF | (ulong)(byte)dye1 << 48 | (ulong)(byte)dye2 << 56;
         }
     }
 }
