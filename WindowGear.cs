@@ -167,7 +167,7 @@ public sealed partial class Window
             const string npc = "PNJ"; // pas d'icône d'objet pour elle
             draw.AddText(at + (new Vector2(side) - ImGui.CalcTextSize(npc)) / 2, ImGui.GetColorU32(Ui.Cream), npc);
         }
-        else if (gear != null) { Picture(draw, gear.Icon, at, side); Drops(draw, gear, at, side); }
+        else if (gear != null) { Picture(draw, gear.Icon, at, side); Crosses(draw, gear, at, side); }
         else if (strip && index == ItemBook.Face) { if (Plugin.Flower("lunettes") is { } empty) draw.AddImage(empty, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, 0x99FFFFFF); }
         else if (strip) Picture(draw, ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
@@ -321,21 +321,24 @@ public sealed partial class Window
         Keep();
     }
 
-    // Pièce qui se teint : une goutte par teinture possible, dans le coin bas gauche.
-    private static void Drops(ImDrawListPtr draw, Gear gear, Vector2 at, float side)
+    // Pièce qui se teint : une petite croix par teinture possible, comme dans le jeu, dans le coin bas gauche.
+    private static void Crosses(ImDrawListPtr draw, Gear gear, Vector2 at, float side)
     {
-        var radius = MathF.Max(3.5f * ImGuiHelpers.GlobalScale, side * 0.075f);
+        var scale = ImGuiHelpers.GlobalScale;
+        var arm = MathF.Round(MathF.Max(3 * scale, side * 0.06f)); // du milieu au bout d'une branche
+        var half = MathF.Max(0.75f * scale, side * 0.016f); // demi-épaisseur
+        var edge = MathF.Max(1, scale);
         for (var i = 0; i < Math.Min(gear.Dyes, 2); i++)
         {
-            var middle = at + new Vector2(radius * 1.7f + i * radius * 2.6f, side - radius * 1.8f);
-            Drop(middle, radius * 1.35f, 0xD0000000);
-            Drop(middle, radius, ImGui.GetColorU32(i == 0 ? new Vector4(0.35f, 0.78f, 1, 1) : new Vector4(1, 0.5f, 0.78f, 1)));
+            var middle = at + new Vector2(MathF.Round(arm * 1.7f + i * arm * 3), MathF.Round(side - arm * 1.7f));
+            Cross(middle, arm + edge, half + edge, 0xD0000000);
+            Cross(middle, arm, half, ImGui.GetColorU32(i == 0 ? new Vector4(0.35f, 0.78f, 1, 1) : new Vector4(1, 0.5f, 0.78f, 1)));
         }
 
-        void Drop(Vector2 middle, float r, uint colour)
+        void Cross(Vector2 middle, float length, float thick, uint colour)
         {
-            draw.AddCircleFilled(middle, r, colour, 16);
-            draw.AddTriangleFilled(middle + new Vector2(0, -r * 2), middle + new Vector2(r * 0.87f, -r * 0.5f), middle + new Vector2(-r * 0.87f, -r * 0.5f), colour);
+            draw.AddRectFilled(middle - new Vector2(length, thick), middle + new Vector2(length, thick), colour);
+            draw.AddRectFilled(middle - new Vector2(thick, length), middle + new Vector2(thick, length), colour);
         }
     }
 
@@ -456,7 +459,7 @@ public sealed partial class Window
                 var right = ImGui.IsItemClicked(ImGuiMouseButton.Right);
                 draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Night(hovered ? 0.28f : 0.12f)), 5 * scale);
                 Picture(draw, gear.Icon, at, side);
-                Drops(draw, gear, at, side);
+                Crosses(draw, gear, at, side);
 
                 // Étoile, dans le coin haut droit.
                 var star = at + new Vector2(side - 13 * scale, 13 * scale);
