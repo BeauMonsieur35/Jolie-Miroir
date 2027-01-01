@@ -73,6 +73,7 @@ public sealed partial class Window
         }
 
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copie la tenue que tu portes en ce moment, mirages et teintures compris.");
+        ImportButton();
 
         // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
         foreach (var slot in GearOrder)

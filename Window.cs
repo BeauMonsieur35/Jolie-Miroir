@@ -44,6 +44,7 @@ public sealed partial class Window : IDisposable
     public void Dispose()
     {
         Save();
+        browser.Dispose();
         player.Dispose();
         toss.Dispose();
         Ui.HeadFont = null;

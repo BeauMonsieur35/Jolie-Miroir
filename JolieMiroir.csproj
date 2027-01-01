@@ -6,6 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Navigateur\**" />
+    <None Remove="Navigateur\**" />
     <EmbeddedResource Include="images\fleur.png" />
     <EmbeddedResource Include="images\fleur_grand.png" />
     <EmbeddedResource Include="images\masque.png" />
@@ -20,4 +22,9 @@
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Licences\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- La fenêtre de navigation, rangée à côté du plugin avant la fabrication du zip. -->
+  <Target Name="Navigateur" AfterTargets="CoreBuild">
+    <MSBuild Projects="Navigateur\Navigateur.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="Navigateur\Navigateur.csproj" Targets="Build" Properties="Configuration=$(Configuration);OutDir=$(MSBuildProjectDirectory)\$(OutputPath)navigateur\" />
+  </Target>
 </Project>

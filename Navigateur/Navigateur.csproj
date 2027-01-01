@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Petit programme à part, ouvert par le plugin. net48 : déjà présent dans Windows, rien à installer. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>JolieMiroirNavigateur</AssemblyName>
+    <RootNamespace>JolieMiroir.Navigateur</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <DebugType>none</DebugType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <EmbeddedResource Include="..\Polices\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\images\icon.png" LogicalName="icon.png" />
+  </ItemGroup>
+  <!-- Les fichiers pour WPF ne servent pas ici. -->
+  <Target Name="SansWpf" AfterTargets="Build">
+    <RemoveDir Directories="$(OutDir)runtimes" />
+    <Delete Files="$(OutDir)Microsoft.Web.WebView2.Wpf.dll;$(OutDir)Microsoft.Web.WebView2.Wpf.xml;$(OutDir)Microsoft.Web.WebView2.Core.xml;$(OutDir)Microsoft.Web.WebView2.WinForms.xml" />
+  </Target>
+</Project>
