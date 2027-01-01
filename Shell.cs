@@ -26,8 +26,6 @@ public sealed partial class Window
         SkinPage => "Tout ce que tu as enregistré",
         SurprisePage => "Un look au hasard",
         CoinPage => "L'apparence d'un PNJ au hasard, pour un temps",
-        BeastPage => "Une créature qui sait se battre, pour un temps",
-        HexPage => "Une créature paisible, qui s'efface au combat",
         AutoPage => "Un skin selon le job, le lieu ou le moment",
         SparklePage => "L'effet joué quand ton apparence change",
         _ => "Les boutons près de la mini-carte et les options",

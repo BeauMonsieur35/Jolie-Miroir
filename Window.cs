@@ -12,11 +12,11 @@ public sealed partial class Window : IDisposable
     private static readonly (string Group, string Name)[] Pages = 
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
-        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", "Métamorphose"), ("Skins", "Maléfice"), ("Skins", "Automatique"), ("Skins", "Transformation"),
+        ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", "Automatique"), ("Skins", "Transformation"),
         ("Interface", "Boutons de la carte"),
     };
 
-    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, BeastPage = 10, HexPage = 11, AutoPage = 12, SparklePage = 13; // à partir de CoinPage : sans l'aperçu
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, AutoPage = 10, SparklePage = 11; // à partir de CoinPage : sans l'aperçu
 
     private readonly Func<ItemBook?> items;
     private readonly Config config;
@@ -111,7 +111,6 @@ public sealed partial class Window : IDisposable
                 ImGui.PushID(page);
                 if (page < CoinPage) DrawLook(left, gap);
                 else if (page == CoinPage) DrawCoinPage();
-                else if (page is BeastPage or HexPage) DrawSpell(Spells[page - BeastPage]);
                 else if (page == AutoPage) DrawAuto();
                 else if (page == SparklePage) DrawSparkle();
                 else DrawButtonPage();
@@ -196,7 +195,7 @@ public sealed partial class Window : IDisposable
         var edge = 10 * scale;
         var tall = MathF.Round(42 * scale);
         ImGui.SetCursorPos(new Vector2(edge, MathF.Max(ImGui.GetCursorPosY() + edge, ImGui.GetWindowSize().Y - tall - edge)));
-        var why = disguise.Wanted == null && disguise.Loan == null ? "Aucun skin en place." : disguise.Blocked(null);
+        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(null);
         ImGui.BeginDisabled(why != null);
         if (BigButton("Retirer le skin", width - edge * 2, false)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(null));
         ImGui.EndDisabled();
@@ -215,12 +214,6 @@ public sealed partial class Window : IDisposable
         if (Ui.Toggle("Surprise", ref die, "Le dé : un look au hasard, mis d'un clic. Clic droit : choisir ce qui est mélangé.")) { config.ShowDieButton = die; touched = true; }
         var coin = config.ShowCoinButton;
         if (Ui.Toggle("Mille facettes", ref coin, "La pièce : l'apparence d'un PNJ au hasard, mise d'un clic. Clic droit : ses réglages.")) { config.ShowCoinButton = coin; touched = true; }
-        foreach (var spell in Spells)
-        {
-            var show = spell.Set.Button;
-            if (Ui.Toggle(spell.Title, ref show, $"{spell.Drawing} : {spell.About}, mis d'un clic. Clic droit : ses réglages.")) { spell.Set.Button = show; touched = true; }
-        }
-
         Ui.EndCard();
 
         Ui.Card("Taille et place");
@@ -239,12 +232,6 @@ public sealed partial class Window : IDisposable
         if (Ui.Toggle("Surprise##cadre", ref gift, "Un look au hasard, mis d'un clic.")) { config.ShowSurpriseButton = gift; touched = true; }
         var purse = config.ShowCoinPanel;
         if (Ui.Toggle("Mille facettes##cadre", ref purse, "La Pièce aux mille facettes.")) { config.ShowCoinPanel = purse; touched = true; }
-        foreach (var spell in Spells)
-        {
-            var show = spell.Set.Panel;
-            if (Ui.Toggle(spell.Title + "##cadre", ref show, char.ToUpper(spell.About[0]) + spell.About[1..] + ".")) { spell.Set.Panel = show; touched = true; }
-        }
-
         Ui.EndCard();
         Ui.SecondColumn();
         var timer = config.ShowTimer;

@@ -107,16 +107,12 @@ public sealed class Plugin : IDalamudPlugin
                 case "piece" or "pièce": Tell(window.TossCoin()); break;
                 case "melange" or "mélange": Mix(); break;
                 case "facettes": CoinPage(); break;
-                case "metamorphose" or "métamorphose": Tell(window.Morph(window.Spells[0])); break;
-                case "malefice" or "maléfice": Tell(window.Morph(window.Spells[1])); break;
-                case "maudits": SpellPage(window.Spells[1]); break;
-                case "creatures" or "créatures": SpellPage(window.Spells[0]); break;
                 case "retirer": TakeOff(); break;
                 default: window.Toggle(); break;
             }
-        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir facettes » : les réglages de la pièce. « /miroir metamorphose » : le corps d'une créature au hasard. « /miroir creatures » : ses réglages. « /miroir malefice » : une créature paisible, qui s'efface au combat. « /miroir maudits » : ses réglages. « /miroir retirer » : retire le skin porté." });
+        }) { HelpMessage = "Ouvre la fenêtre de Jolie-Miroir. « /miroir skins » : le panneau des skins. « /miroir surprise » : un look au hasard, tout de suite. « /miroir piece » : l'apparence d'un PNJ au hasard. « /miroir melange » : choisir ce qui est mélangé. « /miroir facettes » : les réglages de la pièce. « /miroir retirer » : retire le skin porté." });
         // Pour les barres d'infos de Jolie-Auras : secondes de recharge restantes de « surprise » ou « piece ».
-        recharge.RegisterFunc(what => what switch { "surprise" => window.SurpriseLeft, "piece" => window.CoinLeft, "sorciere" => window.Spells[0].Left, "malefice" => window.Spells[1].Left, _ => 0 });
+        recharge.RegisterFunc(what => what switch { "surprise" => window.SurpriseLeft, "piece" => window.CoinLeft, _ => 0 });
         PluginInterface.UiBuilder.Draw += Draw;
         PluginInterface.UiBuilder.OpenMainUi += Open;
         PluginInterface.UiBuilder.OpenConfigUi += Open;
@@ -168,12 +164,6 @@ public sealed class Plugin : IDalamudPlugin
         window.OpenCoin();
     }
 
-    private void SpellPage(Spell spell)
-    {
-        window.Open();
-        window.OpenSpell(spell);
-    }
-
     internal static ImTextureID? Flower(string name) => Textures.GetFromManifestResource(typeof(Plugin).Assembly, $"JolieMiroir.images.{name}.png").GetWrapOrDefault()?.Handle;
 
     private void Mix(IFramework framework) => mixes.Tick();
@@ -183,7 +173,7 @@ public sealed class Plugin : IDalamudPlugin
     // Comme le clic droit sur l'icône du skin en cours : ce qui était porté avant revient, s'il y avait une durée.
     private void TakeOff()
     {
-        var why = disguise.Wanted == null && disguise.Loan == null ? "Aucun skin en place." : disguise.Blocked(disguise.Loan?.Back?.Look);
+        var why = disguise.Wanted == null ? "Aucun skin en place." : disguise.Blocked(disguise.Loan?.Back?.Look);
         if (why == null) Framework.RunOnFrameworkThread(() => disguise.Remove());
         Tell(why);
     }
@@ -200,15 +190,13 @@ public sealed class Plugin : IDalamudPlugin
         window.DrawToss();
         if (!warmup.Ready) return;
         var clock = shown ? null : System.Diagnostics.Stopwatch.StartNew();
-        var (opened, skins, surprise, mix, coin, coinSet, cast, spellSet) = MapButton.Draw(config, window.SurpriseLeft, window.CoinLeft, window.Spells);
+        var (opened, skins, surprise, mix, coin, coinSet) = MapButton.Draw(config, window.SurpriseLeft, window.CoinLeft);
         if (opened) window.Toggle();
         if (skins) panel.Toggle();
         if (surprise && window.SurpriseLeft <= 0) Surprise(); // en recharge : l'info-bulle le dit déjà
         if (coin && window.CoinLeft <= 0) Tell(window.TossCoin());
         if (mix) Mix();
         if (coinSet) CoinPage();
-        if (cast is { Left: <= 0 }) Tell(window.Morph(cast));
-        if (spellSet != null) SpellPage(spellSet);
 
         label.Draw();
         timer.Draw();

@@ -25,8 +25,7 @@ public sealed class Config : IPluginConfiguration
             if (SparkleKind >= 4) SparkleKind--;
         }
 
-        // Version 10 : la métamorphose et le maléfice ont chacun leurs réglages.
-        if (Version < 10) Morph = new() { Button = ShowBeastButton, Panel = ShowBeastPanel, Minutes = BeastMinutes, Wait = BeastWait, Until = BeastUntil };
+        // Version 10 : rien à convertir (la métamorphose et le maléfice ont été retirés).
         Version = Latest;
         return true;
     }
@@ -143,15 +142,6 @@ public sealed class Config : IPluginConfiguration
     public int CoinMinutes { get; set; } = 60;
     public int CoinWait { get; set; } // secondes entre deux lancers ; 0 : aucune attente
     public bool CoinToss { get; set; } = true; // la pièce s'envole et explose avant le changement
-    public SpellSettings Morph { get; set; } = new(); // métamorphose
-    public SpellSettings Hex { get; set; } = new(); // maléfice
-    // Réglages de la métamorphose avant la version 10 : relus une seule fois.
-    public bool ShowBeastButton { get; set; } = true;
-    public bool ShowBeastPanel { get; set; } = true;
-    public int BeastMinutes { get; set; } = 30;
-    public int BeastWait { get; set; }
-    public int BeastUntil { get; set; } = 5;
-    public HashSet<string> BeastsOff { get; set; } = new(); // créatures éteintes
     public bool SheetLabel { get; set; } = true; // « Métamorphosé ! » dans la fenêtre Personnage
     public bool ShowTimer { get; set; } = true; // skin en cours : temps restant, ou infini
     public System.Numerics.Vector2? TimerSpot { get; set; } // nulle : placée au premier affichage, à la suite des effets divers du jeu
@@ -186,17 +176,6 @@ public sealed class Config : IPluginConfiguration
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
     public bool SurpriseLoose { get; set; } // pièces dépareillées
     public bool SurpriseChaos { get; set; } // chaque pièce et chaque teinture tirée à part
-}
-
-// Métamorphose ou maléfice.
-[Serializable]
-public sealed class SpellSettings
-{
-    public bool Button { get; set; } = true; // sur la mini-carte
-    public bool Panel { get; set; } = true; // dans la fenêtre des skins
-    public int Minutes { get; set; } = 30;
-    public int Wait { get; set; } // secondes ; 0 : aucune attente
-    public int Until { get; set; } = 5; // dernière extension permise
 }
 
 // Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.
