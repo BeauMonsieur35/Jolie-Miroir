@@ -188,7 +188,8 @@ public sealed partial class Window
             draw.AddLine(middle - two, middle + two, 0xFFFFFFFF, 1.8f * scale);
         }
 
-        if (hovered) ImGui.SetTooltip(onCross ? changed ? $"{name} : remettre ma vraie apparence" : $"{name} : retirer" : $"{name} : {gear?.Name ?? "rien"}{DyeWords(gear)}");
+        if (hovered && !onCross && gear != null && gear != ItemBook.Foreign) GearTip(gear, name);
+        else if (hovered) ImGui.SetTooltip(onCross ? changed ? $"{name} : remettre ma vraie apparence" : $"{name} : retirer" : $"{name} : {gear?.Name ?? "rien"}");
         removed = clicked && onCross;
         return clicked && !onCross;
     }
@@ -217,7 +218,7 @@ public sealed partial class Window
         var sets = Sets(book, gear);
         if (sets.Count == 0) return string.Empty;
         var first = sets[0];
-        return "\nClic droit : toute la tenue" + (first.Name.Length > 0 ? $" « {first.Name} »" : string.Empty) + $", {first.Pieces.Count} pièces" + (sets.Count > 1 ? $" (et {sets.Count - 1} autre{(sets.Count > 2 ? "s" : string.Empty)})" : string.Empty);
+        return "Clic droit : toute la tenue" + (first.Name.Length > 0 ? $" « {first.Name} »" : string.Empty) + $", {first.Pieces.Count} pièces" + (sets.Count > 1 ? $" (et {sets.Count - 1} autre{(sets.Count > 2 ? "s" : string.Empty)})" : string.Empty);
     }
 
     private static void Put<T>(Dictionary<T, Piece> to, T key, Piece piece) where T : notnull
@@ -326,14 +327,16 @@ public sealed partial class Window
     {
         var scale = ImGuiHelpers.GlobalScale;
         var arm = MathF.Round(MathF.Max(3 * scale, side * 0.06f)); // du milieu au bout d'une branche
-        var half = MathF.Max(0.75f * scale, side * 0.016f); // demi-épaisseur
-        var edge = MathF.Max(1, scale);
-        for (var i = 0; i < Math.Min(gear.Dyes, 2); i++)
-        {
-            var middle = at + new Vector2(MathF.Round(arm * 1.7f + i * arm * 3), MathF.Round(side - arm * 1.7f));
-            Cross(middle, arm + edge, half + edge, 0xD0000000);
-            Cross(middle, arm, half, ImGui.GetColorU32(i == 0 ? new Vector4(0.35f, 0.78f, 1, 1) : new Vector4(1, 0.5f, 0.78f, 1)));
-        }
+        for (var i = 0; i < Math.Min(gear.Dyes, 2); i++) DyeCross(draw, at + new Vector2(MathF.Round(arm * 1.7f + i * arm * 3), MathF.Round(side - arm * 1.7f)), arm, i);
+    }
+
+    // Bleue pour la première teinture, rose pour la seconde.
+    private static void DyeCross(ImDrawListPtr draw, Vector2 middle, float arm, int which)
+    {
+        var half = MathF.Max(0.75f * ImGuiHelpers.GlobalScale, arm * 0.27f); // demi-épaisseur
+        var edge = MathF.Max(1, ImGuiHelpers.GlobalScale);
+        Cross(middle, arm + edge, half + edge, 0xD0000000);
+        Cross(middle, arm, half, ImGui.GetColorU32(which == 0 ? new Vector4(0.35f, 0.78f, 1, 1) : new Vector4(1, 0.5f, 0.78f, 1)));
 
         void Cross(Vector2 middle, float length, float thick, uint colour)
         {
@@ -341,8 +344,6 @@ public sealed partial class Window
             draw.AddRectFilled(middle - new Vector2(thick, length), middle + new Vector2(thick, length), colour);
         }
     }
-
-    private static string DyeWords(Gear? gear) => (gear?.Dyes ?? 0) switch { 0 => string.Empty, 1 => "\n1 teinture possible", _ => "\n2 teintures possibles" };
 
     private static void Picture(ImDrawListPtr draw, uint icon, Vector2 at, float side, uint tint = 0xFFFFFFFF)
     {
@@ -488,7 +489,8 @@ public sealed partial class Window
                 }
 
                 if (!hovered) continue;
-                ImGui.SetTooltip(onStar ? loved ? "Retirer des favoris" : "Ajouter aux favoris" : gear.Name + (gear.Level > 1 ? $"\nNiveau d'objet {gear.Level}" : string.Empty) + (sorted ? $"\n{ItemBook.Eras[gear.Era]}" : string.Empty) + DyeWords(gear) + TwinWords(gear) + (items() is { } sets ? SetWords(sets, Whole(sets, gear)) : string.Empty));
+                if (onStar) ImGui.SetTooltip(loved ? "Retirer des favoris" : "Ajouter aux favoris");
+                else GearTip(gear, era: sorted ? ItemBook.Eras[gear.Era] : string.Empty, same: twins.GetValueOrDefault(gear.Id), twin: TwinWords(gear), click: items() is { } sets ? SetWords(sets, Whole(sets, gear)) : string.Empty);
                 if (!onStar && right && items() is { } known) { WearAll(known, Whole(known, gear)); continue; }
                 if (!onStar) Try(id, gear.Id, 0, With(piece, 0, gear.Id), put);
             }
@@ -532,7 +534,7 @@ public sealed partial class Window
     {
         if (!twins.TryGetValue(gear.Id, out var others)) return string.Empty;
         const int most = 3;
-        return "\nPareil : " + string.Join(", ", others.Take(most).Select(o => o.Name)) + (others.Count > most ? $" et {others.Count - most} de plus" : string.Empty);
+        return "Pareil : " + string.Join(", ", others.Take(most).Select(o => o.Name)) + (others.Count > most ? $" et {others.Count - most} de plus" : string.Empty);
     }
 
     // Les 10 points d'une étoile de rayon 1, calculés une seule fois.

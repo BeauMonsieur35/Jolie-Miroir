@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Remove="Navigateur\**" />
     <None Remove="Navigateur\**" />
+    <EmbeddedResource Include="Provenance\objets.gz" />
     <EmbeddedResource Include="images\fleur.png" />
     <EmbeddedResource Include="images\fleur_grand.png" />
     <EmbeddedResource Include="images\masque.png" />
