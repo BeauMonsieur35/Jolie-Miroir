@@ -201,7 +201,7 @@ public sealed class Plugin : IDalamudPlugin
         label.Draw();
         timer.Draw();
         window.Draw();
-        window.DrawImport();
+        window.TakeImport();
         panel.Draw();
         Escape.Draw();
         if (clock == null) return;

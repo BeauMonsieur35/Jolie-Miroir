@@ -661,6 +661,8 @@ public sealed partial class Window
         var n = 1;
         while (Taken(part, $"{Word(part)} {n}") != null) n++;
         skinName = $"{Word(part)} {n}";
+        // Tenue importée et pas encore retouchée : le nom de son glamour.
+        if (part == Part.Outfit && imported is { Name.Length: > 0 } from && from.Outfit.Same(config.DraftOutfit) && Taken(part, from.Name) == null) skinName = from.Name;
     }
 
     private static string Word(Part part) => part switch { Part.Look => "Personnage", Part.Outfit => "Tenue", Part.Npc => "PNJ", _ => "Skin" };
