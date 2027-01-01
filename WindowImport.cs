@@ -79,9 +79,11 @@ public sealed partial class Window
             }
 
             var piece = new Piece { Item = id };
-            for (var i = 0; i < Math.Min(one.Dyes.Length, 2); i++)
+            // D'autres étiquettes se glissent parmi les teintures (« Seasonal Item », « Optional ») : elles ne comptent pas.
+            var tags = one.Dyes.Where(d => d.Contains("Undyed", StringComparison.OrdinalIgnoreCase) || dyes.ContainsKey(Plain(d))).Take(2).ToList();
+            for (var i = 0; i < tags.Count; i++)
             {
-                if (!dyes.TryGetValue(Plain(one.Dyes[i]), out var dye)) continue; // « sans teinture », surtout
+                if (!dyes.TryGetValue(Plain(tags[i]), out var dye)) continue; // sans teinture
                 if (i == 0) piece.Dye1 = dye;
                 else piece.Dye2 = dye;
             }

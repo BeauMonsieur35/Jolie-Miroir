@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 namespace JolieMiroir.Navigateur;
 
 // Fenêtre de navigation de Jolie-Miroir. Arguments : dossier de son profil, numéro du processus du jeu.
-// Elle ne lit une page que quand elle est affichée, et n'envoie la tenue au plugin qu'au clic sur « Importer ».
+// Elle ne lit une page que quand elle est affichée, et n'envoie la tenue au plugin qu'au clic sur « Importer », en bas ou sur une case de la liste.
 internal static class Program
 {
     [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -55,6 +55,56 @@ internal sealed class Browser : Form
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
         }
         """;
+    // Un bouton sur chaque case de la liste. Il ouvre la page du glamour comme un clic sur la case, avec Mark au bout de l'adresse :
+    // une fois la page affichée et lue, on revient à la liste (voir Hurry).
+    private const string Mark = "#jolie-importer";
+    private const string Buttons = """
+        if (location.hostname === 'ffxiv.eorzeacollection.com' && window === top) {
+          const style = new CSSStyleSheet();
+          style.replaceSync(`
+            .jolie-importer { position: absolute; right: 8px; bottom: 40px; z-index: 30; padding: 7px 12px; border: 0; border-radius: 6px; cursor: pointer;
+              background: #8fa8d8; color: #06060c; font: 600 14px/1.1 sans-serif; box-shadow: 0 2px 8px #000a; }
+            .jolie-importer:hover { background: #b7c9ee; }
+            .jolie-importer.fait { background: #3aa864; color: #fff; }
+            .c-glamour-grid-item { position: relative; }
+            .c-glamour-grid-item:has(.jolie-importer) .c-glamour-grid-item-content { padding-bottom: 78px; }`);
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+          const done = () => { try { return JSON.parse(sessionStorage.getItem('jolie-importees')) || []; } catch { return []; } };
+          const paint = (button, path) => {
+            const ready = done().includes(path);
+            button.classList.toggle('fait', ready);
+            button.textContent = ready ? '✓ Importée' : '＋ Importer';
+          };
+          const dress = all => {
+            for (const card of document.querySelectorAll('.c-glamour-grid-item')) {
+              const link = card.querySelector('a.c-glamour-grid-item-link[href*="/glamour/"]');
+              if (!link) continue;
+              const path = new URL(link.href).pathname;
+              let button = card.querySelector(':scope > .jolie-importer');
+              if (button && button.dataset.path === path && !all) continue;
+              if (!button) {
+                button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'jolie-importer';
+                button.title = 'Importer cette tenue dans Jolie-Miroir';
+                button.addEventListener('click', e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  button.textContent = 'Import…';
+                  location.href = button.dataset.path + '#jolie-importer';
+                });
+                card.append(button);
+              }
+              button.dataset.path = path;
+              paint(button, path);
+            }
+          };
+          let soon = 0;
+          new MutationObserver(() => { soon ||= setTimeout(() => { soon = 0; dress(false); }, 100); }).observe(document, { childList: true, subtree: true });
+          addEventListener('pageshow', () => dress(true)); // de retour sur la liste
+        }
+        """;
+    private (string Path, DateTime Since, string? Read)? hurry; // demandé depuis une case : sa page, et ce qui y a été lu en dernier
     private string? tidy; // numéro de ce script tant qu'il est en place
 
     private static readonly Color Night = Color.FromArgb(6, 6, 12), Raised = Color.FromArgb(35, 38, 54), Field = Color.FromArgb(23, 26, 38);
@@ -92,10 +142,13 @@ internal sealed class Browser : Form
     private bool Unwanted(string address) => !withAds && Within(going, "eorzeacollection.com") && Uri.TryCreate(address, UriKind.Absolute, out var to)
         && (to.Scheme == Uri.UriSchemeHttp || to.Scheme == Uri.UriSchemeHttps) && !Array.Exists(Needed, site => Within(to.Host, site));
 
+    private Task arranging = Task.CompletedTask;
+
     private async Task Arrange(CoreWebView2 core)
     {
         if (tidy != null) core.RemoveScriptToExecuteOnDocumentCreated(tidy);
         tidy = null;
+        await arranging; // les boutons d'abord
         if (!withAds) tidy = await core.AddScriptToExecuteOnDocumentCreatedAsync(Tidy);
     }
 
@@ -208,20 +261,28 @@ internal sealed class Browser : Form
                 if (to.Host == Host) core.Navigate(to.AbsoluteUri);
                 else Process.Start(new ProcessStartInfo(to.AbsoluteUri) { UseShellExecute = true })?.Dispose();
             };
-            core.SourceChanged += (_, _) => { address = core.Source; Found(null, 0); };
+            core.SourceChanged += (_, _) => { address = core.Source.Replace(Mark, string.Empty); Found(null, 0); };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (_, e) => { if (Unwanted(e.Request.Uri)) e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", string.Empty); };
             core.NavigationStarting += (_, e) =>
             {
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to)) going = to.Host;
-                Say("Chargement…");
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var to))
+                {
+                    going = to.Host;
+                    if (e.IsUserInitiated && to.Host == Host && to.Fragment == Mark && to.AbsolutePath.StartsWith("/glamour/")) hurry = (to.AbsolutePath, DateTime.UtcNow, null);
+                    else if (hurry is { } wanted && (to.Host != Host || to.AbsolutePath != wanted.Path)) hurry = null; // parti ailleurs
+                }
+
+                clock.Interval = hurry == null ? 700 : 250;
+                Say(hurry == null ? "Chargement…" : "Import…");
             };
             core.NavigationCompleted += (_, e) =>
             {
                 if (!e.IsSuccess && e.HttpStatusCode == 0 && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Say("La page ne s'ouvre pas. Vérifie ta connexion.");
                 else if (!e.IsSuccess) Say("Le site vérifie ou refuse l'accès.");
-                else Say("Ouvre un glamour pour l'importer.");
+                else if (hurry == null) Waiting();
             };
+            arranging = core.AddScriptToExecuteOnDocumentCreatedAsync(Buttons);
             await Arrange(core);
             core.Navigate(Home);
         }
@@ -275,18 +336,47 @@ internal sealed class Browser : Form
             var page = core.Source;
             var json = await core.ExecuteScriptAsync(Reader);
             var count = json.Split(new[] { "\"slot\":" }, StringSplitOptions.None).Length - 1;
-            if (core.Source == page) Found(count > 0 ? json : null, count);
+            if (core.Source != page) return;
+            Found(count > 0 ? json : null, count);
+            await Hurry(core, at.AbsolutePath);
         }
         catch (Exception e) when (e is InvalidOperationException or COMException) { } // page en train de changer
         finally { reading = false; }
     }
 
+    // Tenue demandée depuis une case : envoyée dès que la page ne change plus, puis retour à la liste.
+    private async Task Hurry(CoreWebView2 core, string path)
+    {
+        if (hurry is not { } wanted || wanted.Path != path) return;
+        if (found == null || found != wanted.Read)
+        {
+            hurry = wanted with { Read = found };
+            if ((DateTime.UtcNow - wanted.Since).TotalSeconds < 25) return;
+            (hurry, clock.Interval) = (null, 700);
+            Say("Cette tenue ne se lit pas toute seule.");
+            return;
+        }
+
+        (hurry, clock.Interval) = (null, 700);
+        Send();
+        // Le chemin a déjà servi d'adresse ; il est tout de même écrit comme un texte, jamais comme du code.
+        var quoted = "decodeURIComponent('" + Uri.EscapeDataString(path).Replace("'", "%27") + "')";
+        await core.ExecuteScriptAsync("(() => { let all = []; try { all = JSON.parse(sessionStorage.getItem('jolie-importees')) || []; } catch { } const path = " + quoted
+            + "; if (!all.includes(path)) all.push(path); sessionStorage.setItem('jolie-importees', JSON.stringify(all.slice(-500))); })()");
+        if (core.CanGoBack) core.GoBack();
+    }
+
+    private void Waiting()
+    {
+        if ((DateTime.UtcNow - sent).TotalSeconds > 3) Say("Clique sur « Importer » sur une case, ou ouvre un glamour.");
+    }
+
     private void Found(string? json, int count)
     {
-        if (json == null && found != null) Say("Ouvre un glamour pour l'importer.");
+        if (json == null && found != null) Waiting();
         found = json;
         import.Enabled = json != null;
-        if (json != null && (DateTime.UtcNow - sent).TotalSeconds > 3) Say(count > 1 ? $"Glamour reconnu : {count} pièces" : "Glamour reconnu : 1 pièce");
+        if (json != null && hurry == null && (DateTime.UtcNow - sent).TotalSeconds > 3) Say(count > 1 ? $"Glamour reconnu : {count} pièces" : "Glamour reconnu : 1 pièce");
     }
 
     private void Send()
@@ -295,7 +385,7 @@ internal sealed class Browser : Form
         try { output.WriteLine(found); }
         catch (IOException) { Close(); return; }
         sent = DateTime.UtcNow;
-        Say("Envoyé dans Jolie-Miroir.");
+        Say("Importée : elle est dans l'aperçu de Jolie-Miroir.");
     }
 
     private void Say(string words)
