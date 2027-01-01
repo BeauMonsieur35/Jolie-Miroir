@@ -241,7 +241,7 @@ public sealed partial class Window
         }
     }
 
-    // --- Barre du bas des pages avec aperçu : elle vaut pour toutes. preview : largeur de l'aperçu, « Appliquer » est dessous.
+    // --- Barre du bas des pages avec aperçu : elle vaut pour toutes. preview : largeur de l'aperçu, « Enregistrer » et « Appliquer » sont dessous.
     private void DrawFoot(float left, float top, float height, float previewWide)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -282,11 +282,11 @@ public sealed partial class Window
         ImGui.PopID();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(npc ? "Un PNJ ne se modifie pas." : redress ? "Remet les vêtements que tu viens de retirer." : "Retire tous les vêtements, les bijoux et les lunettes.\nLe personnage et ses armes restent. En jeu, rien ne change avant « Appliquer ».");
         ImGui.SameLine(0, space);
-        DrawKeep(Wide("Enregistrer…"));
-        ImGui.SameLine(0, space);
         // Sous l'aperçu, ou à la suite des autres boutons dans une petite fenêtre.
         var end = size.X - MathF.Round(16 * scale);
         ImGui.SetCursorPosX(MathF.Max(ImGui.GetCursorPosX(), end - previewWide));
+        DrawKeep(MathF.Max(Wide("Enregistrer"), MathF.Round((end - ImGui.GetCursorPosX() - space) / 2)), window.X + end);
+        ImGui.SameLine(0, space);
         ImGui.BeginDisabled(refusal != null);
         if (BigButton("Appliquer", MathF.Max(60 * scale, end - ImGui.GetCursorPosX()), true)) Plugin.Framework.RunOnFrameworkThread(() => disguise.Set(skin));
         ImGui.EndDisabled();

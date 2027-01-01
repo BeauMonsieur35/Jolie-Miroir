@@ -36,7 +36,7 @@ public sealed partial class Window
         settled = Draft();
     }
 
-    // Petite flèche rouge dans un coin de l'aperçu, seulement s'il y a quelque chose à annuler ou à rétablir.
+    // Petite flèche dans un cadre rouge, dans un coin de l'aperçu, seulement s'il y a quelque chose à annuler ou à rétablir.
     // Placée avant la zone de l'aperçu : un clic dessus ne fait pas tourner le personnage. Rend si elle est là, et survolée.
     private (bool Shown, bool Hot) UndoButton(Vector2 at, float side)
     {
@@ -53,6 +53,9 @@ public sealed partial class Window
     {
         var scale = ImGuiHelpers.GlobalScale;
         var red = ImGui.GetColorU32(new Vector4(0.92f, 0.3f, 0.33f, !any ? 0.25f : hot ? 1 : 0.6f));
+        var round = ImGui.GetStyle().FrameRounding;
+        draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(hot ? Ui.Night(0.2f, 0.95f) : Ui.Night(0.09f, 0.82f)), round);
+        draw.AddRect(at, at + new Vector2(side), red, round);
         var middle = at + new Vector2(side / 2);
         var radius = side * 0.27f;
         const float start = MathF.PI * 1.12f;

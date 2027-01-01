@@ -317,9 +317,11 @@ public sealed partial class Window
     }
 
     // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin ; red : plein, en rouge.
-    private static bool BigButton(string label, float width, bool main, bool red = false)
+    private static readonly Vector4 Green = new(0.31f, 0.72f, 0.45f, 1);
+
+    private static bool BigButton(string label, float width, bool main, bool red = false, Vector4? tint = null)
     {
-        var fill = red ? new Vector4(0.82f, 0.2f, 0.22f, 1) : Ui.StripColor with { W = 1 };
+        var fill = red ? new Vector4(0.82f, 0.2f, 0.22f, 1) : tint ?? Ui.StripColor with { W = 1 };
         if (main || red)
         {
             ImGui.PushStyleColor(ImGuiCol.Button, fill with { W = 0.85f });
@@ -445,8 +447,9 @@ public sealed partial class Window
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var area = new Vector2(MathF.Max(80, Ui.Right - at.X), MathF.Max(80, ImGui.GetContentRegionAvail().Y));
-        var arrow = MathF.Round(28 * scale);
-        var spot = at + new Vector2(6 * scale);
+        // Même taille et même marge que les boutons du zoom, dans l'autre coin.
+        var arrow = ImGui.GetFrameHeight();
+        var spot = at + new Vector2(MathF.Round(9 * scale));
         var undo = photo != null || covered ? default : UndoButton(spot, arrow);
         ImGui.SetCursorScreenPos(at);
         ImGui.InvisibleButton("##vue", area, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);

@@ -603,10 +603,11 @@ public sealed partial class Window
     private void DrawSkins() => DrawSaved((Part)list);
 
     // Bouton de la barre du bas : enregistre depuis toutes les pages, sans perdre l'aperçu de vue.
-    private void DrawKeep(float button)
+    // right : bord droit de la barre, que la question ne dépasse pas.
+    private void DrawKeep(float button, float right)
     {
         var wide = MathF.Round(470 * ImGuiHelpers.GlobalScale);
-        if (BigButton("Enregistrer…", button, false))
+        if (BigButton("Enregistrer", button, true, tint: Green))
         {
             (naming, already) = (null, string.Empty);
             if (Locked) Propose(Part.Npc); // un PNJ : en entier, dans sa liste
@@ -626,7 +627,7 @@ public sealed partial class Window
         var pad = 10 * ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
         var from = ImGui.GetItemRectMin();
-        ImGui.SetNextWindowPos(new Vector2(from.X, from.Y - pad / 2), ImGuiCond.Always, new Vector2(0, 1));
+        ImGui.SetNextWindowPos(new Vector2(right, from.Y - pad / 2), ImGuiCond.Always, Vector2.One);
         if (ImGui.BeginPopup("quoi"))
         {
             if (naming is { } part) AskName(part, wide - pad * 2);
