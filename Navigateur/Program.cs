@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -46,6 +47,16 @@ internal sealed class Browser : Form
         })()
         """;
 
+    // Pubs coupées : leur emplacement vide s'efface, et le titre de la liste remonte sous le menu. Posé avant l'affichage : rien ne saute.
+    private const string Tidy = """
+        if (location.hostname === 'ffxiv.eorzeacollection.com') {
+          const style = new CSSStyleSheet();
+          style.replaceSync('.c-publicity { display: none !important; } .b-title { margin-top: 0 !important; }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+        }
+        """;
+    private string? tidy; // numéro de ce script tant qu'il est en place
+
     private static readonly Color Night = Color.FromArgb(6, 6, 12), Raised = Color.FromArgb(35, 38, 54), Field = Color.FromArgb(23, 26, 38);
     private static readonly Color Strip = Color.FromArgb(0x8F, 0xA8, 0xD8), Cream = Color.FromArgb(0xF6, 0xEE, 0xD4), Muted = Color.FromArgb(0x90, 0x92, 0xAB);
 
@@ -81,7 +92,14 @@ internal sealed class Browser : Form
     private bool Unwanted(string address) => !withAds && Within(going, "eorzeacollection.com") && Uri.TryCreate(address, UriKind.Absolute, out var to)
         && (to.Scheme == Uri.UriSchemeHttp || to.Scheme == Uri.UriSchemeHttps) && !Array.Exists(Needed, site => Within(to.Host, site));
 
-    private void ToggleAds()
+    private async Task Arrange(CoreWebView2 core)
+    {
+        if (tidy != null) core.RemoveScriptToExecuteOnDocumentCreated(tidy);
+        tidy = null;
+        if (!withAds) tidy = await core.AddScriptToExecuteOnDocumentCreatedAsync(Tidy);
+    }
+
+    private async void ToggleAds()
     {
         withAds = !withAds;
         ads.Text = AdsWords;
@@ -94,7 +112,15 @@ internal sealed class Browser : Form
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // le réglage vaut alors pour cette fois
 
-        web.CoreWebView2?.Reload();
+        if (web.CoreWebView2 is not { } core) return;
+        ads.Enabled = false; // un clic à la fois
+        try
+        {
+            await Arrange(core);
+            core.Reload();
+        }
+        catch (Exception e) when (e is InvalidOperationException or COMException) { } // fenêtre en train de se fermer
+        finally { ads.Enabled = true; }
     }
 
     private int S(float points) => (int)Math.Round(points * DeviceDpi / 96f);
@@ -196,6 +222,7 @@ internal sealed class Browser : Form
                 else if (!e.IsSuccess) Say("Le site vérifie ou refuse l'accès.");
                 else Say("Ouvre un glamour pour l'importer.");
             };
+            await Arrange(core);
             core.Navigate(Home);
         }
         catch (WebView2RuntimeNotFoundException) { Say("Il manque « WebView2 » de Microsoft Edge sur cet ordinateur."); }
