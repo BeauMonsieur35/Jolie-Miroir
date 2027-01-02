@@ -218,9 +218,11 @@ public sealed class Plugin : IDalamudPlugin
 
         label.Draw();
         timer.Draw();
+        Theme.Own(Ui.StripDefault);
         window.Draw();
         window.DrawMirages();
         window.TakeImport();
+        Theme.Apply();
         panel.Draw();
         Escape.Draw();
         if (clock == null) return;

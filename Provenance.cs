@@ -72,7 +72,7 @@ public sealed partial class Window
         if (twin.Length > 0) Words(twin, Ui.Cream);
 
         // Les lunettes ne sont pas des objets : leurs numéros sont ceux d'une autre liste.
-        if (gear.Slot != ItemBook.Face)
+        if (gear.Slot is not (ItemBook.Face or ItemBook.Back))
         {
             var ways = ItemSources.Of(gear.Id);
             // Provenance inconnue : celle d'une pièce qui a le même aspect, en disant laquelle.

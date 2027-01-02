@@ -60,9 +60,17 @@ public sealed partial class Window
             Keep();
         }
 
+        // Sacs et ailes : rien à montrer tant que tu n'as rien choisi.
+        const int dos = ItemBook.Back;
+        var backPiece = outfit.Gear.GetValueOrDefault(dos);
+        if (Tile(dos, GearColumns, width, Shown(book, backPiece, null), backPiece != null, gearSlot == dos, ItemBook.SlotNames[dos], true, out var unloaded)) gearSlot = dos;
+        if (unloaded) { outfit.Gear.Remove(dos); Keep(); }
+
         var place = gearSlot;
-        var own = place == face ? carried : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
+        var own = place == face ? carried : place == dos ? null : book.Worn(place, player->DrawData.EquipmentModelIds[place].Value);
         Selected("piece" + place, ItemBook.SlotNames[place], outfit.Gear.GetValueOrDefault(place), own, book, (to, changed) => Put(to.Gear, place, changed), () => DyeAll(book, place));
+
+        if (place == dos) Ui.Note(disguise.BackTrouble ?? "Se voit en jeu après « Appliquer », pas dans l'aperçu. Retiré sur une monture, en mode pose et pendant les cinématiques.", disguise.BackTrouble == null ? null : Warm);
 
         // Copie ce que porte ton personnage : la tenue reste la même si tu changes ensuite de mirage.
         if (ImGui.Button("Vêtements actuels"))
@@ -172,7 +180,7 @@ public sealed partial class Window
         }
         else if (gear != null) { Picture(draw, gear.Icon, at, side); Crosses(draw, gear, at, side); }
         else if (strip && index == ItemBook.Face) { if (Plugin.Flower("lunettes") is { } empty) draw.AddImage(empty, at + new Vector2(side * 0.04f), at + new Vector2(side * 0.96f), Vector2.Zero, Vector2.One, 0x99FFFFFF); }
-        else if (strip) Picture(draw, ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
+        else if (strip) Picture(draw, index == ItemBook.Back ? 8037 : ItemBook.EmptyIcons[index], at, side, 0x99FFFFFF);
         if (changed) draw.AddRect(at, at + new Vector2(side), ImGui.GetColorU32(Ui.Gold), 5 * scale, ImDrawFlags.None, 1.5f * scale);
         if (open) draw.AddRectFilled(at + new Vector2(side * 0.15f, side + 1 * scale), at + new Vector2(side * 0.85f, side + 4 * scale), ImGui.GetColorU32(Ui.StripColor), 2 * scale);
         var hovered = ImGui.IsItemHovered();
@@ -426,7 +434,7 @@ public sealed partial class Window
         ImGui.SameLine();
         ImGui.Checkbox("Favoris", ref favorites);
 
-        var sorted = id != "piece" + ItemBook.Face; // un accessoire n'a pas d'extension connue
+        var sorted = id is not ("piece10" or "piece11"); // un accessoire n'a pas d'extension connue
         if (sorted)
         {
             // Les armes sont déjà rangées par job : pas de « JOB » pour elles.

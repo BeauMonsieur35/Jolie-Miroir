@@ -94,7 +94,7 @@ public sealed record Ensemble(string Name, IReadOnlyDictionary<int, uint> Pieces
 // Objets du jeu qui se portent, et règles pour les afficher.
 public sealed class ItemBook
 {
-    public static readonly string[] SlotNames = { "Tête", "Torse", "Mains", "Jambes", "Pieds", "Oreilles", "Cou", "Poignets", "Anneau droit", "Anneau gauche", "Accessoire de visage" };
+    public static readonly string[] SlotNames = { "Tête", "Torse", "Mains", "Jambes", "Pieds", "Oreilles", "Cou", "Poignets", "Anneau droit", "Anneau gauche", "Accessoire de visage", "Dos (expérimental)" };
 
     // Accessoires de visage (lunettes, monocles, cache-œil) : rangés comme une pièce de plus, avec un numéro qui ne peut pas être celui d'un objet.
     public const int Face = 10;
@@ -103,6 +103,12 @@ public sealed class ItemBook
 
     // Numéro voulu par une tenue. null : celui du vrai personnage, 0 : aucun.
     public static ushort? FaceOf(Outfit? outfit) => outfit?.Gear.GetValueOrDefault(Face)?.Item is { } id ? id > FaceIds ? (ushort)(id - FaceIds) : (ushort)0 : null;
+
+    // Sacs et ailes : numéros d'accessoires de mode, rangés de la même façon.
+    public const int Back = 11;
+    private const uint BackIds = 0x60000000;
+    // Numéro voulu par une tenue. null : rien de demandé, 0 : aucun.
+    public static ushort? BackOf(Outfit? outfit) => outfit?.Gear.GetValueOrDefault(Back)?.Item is { } id ? id > BackIds ? (ushort)(id - BackIds) : (ushort)0 : null;
     private const ulong EquipMask = 0xFFFFFF, WeaponMask = 0xFFFFFFFFFFFF;
 
     public readonly Dictionary<uint, Gear> ById = new();
@@ -198,6 +204,14 @@ public sealed class ItemBook
             Add(BySlot, Face, gear);
         }
 
+        // Le jeu classe ses accessoires de mode : 100 et plus, les ailes ; 300 et plus, les sacs. Le reste se tient en main ou a changé d'emploi.
+        foreach (var back in excel.GetSheet<Ornament>().Where(o => o.Model != 0 && o.Transient is (>= 100 and < 200) or (>= 300 and < 400)).OrderByDescending(o => o.Transient >= 300).ThenBy(o => o.Order))
+        {
+            var gear = new Gear(BackIds + back.RowId, back.Singular.ExtractText(), back.Icon, Back, 0, false, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+            ById[gear.Id] = gear;
+            Add(BySlot, Back, gear);
+        }
+
         // Armure d'artefact, versions améliorées et répliques comprises : la seule que le jeu réserve à un seul job.
         // Abréviations en anglais : en français, celles du botaniste ne sont pas les mêmes dans les deux tables.
         const Lumina.Data.Language english = Lumina.Data.Language.English;
@@ -249,7 +263,7 @@ public sealed class ItemBook
     // Les tenues complètes d'une pièce : celles du jeu ; sinon celle que forment les pièces voisines, si elles vont vraiment ensemble.
     public IReadOnlyList<Ensemble> Ensembles(Gear gear)
     {
-        if (gear.Slot is < 0 or Face) return [];
+        if (gear.Slot is < 0 or Face or Back) return [];
         if (!ensembles.TryGetValue(gear.Id, out var list)) ensembles[gear.Id] = list = Best(gear) is { } guess ? [guess] : [];
         return list;
     }

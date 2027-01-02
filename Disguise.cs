@@ -66,6 +66,7 @@ public sealed unsafe partial class Disguise : IDisposable
             KeepVisor(null);
             KeepArmHidden(null);
             KeepFace(null);
+            KeepBack(null);
             KeepSize(1);
             Unframe();
             dress?.Dispose();
@@ -445,6 +446,7 @@ public sealed unsafe partial class Disguise : IDisposable
         KeepVisor(Seen?.Outfit.VisorUp);
         KeepArmHidden(Seen?.Outfit.ArmHidden);
         KeepFace(ItemBook.FaceOf(Seen?.Outfit));
+        KeepBack(ItemBook.BackOf(Seen?.Outfit));
         try { KeepFraming(); }
         catch (Exception e) { FrameScenes = false; Plugin.Log.Error(e, "Cadrage des cinématiques arrêté"); }
         KeepSize(Seen?.Outfit.Size ?? 1);
