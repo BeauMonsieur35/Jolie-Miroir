@@ -15,50 +15,55 @@ public sealed partial class Window
 
     internal Mirages Dresser { get; set; } = null!;
     private int mirageKind, plateSlot = -1;
-    private bool mirageJob, mirageLoved;
+    private bool mirageJob, mirageLoved, mirageAdd, mirageNew = true; // mirageAdd : onglet « Ajouter » ; mirageNew : seulement ce qui n'est pas déjà en mirage
     private string mirageSearch = string.Empty, plateName = string.Empty;
     private Mirage? miragePick;
     private List<Mirage> mirageFound = new();
-    private (object, int, int, bool, bool, string, uint) mirageAsked;
+    private (object, object?, int, int, bool, bool, string, uint) mirageAsked;
     private Action? mirageLeave; // ce qui attend qu'on abandonne les changements
 
     private string? NameOf(int plate) => config.PlateNames.GetValueOrDefault(OwnId())?.GetValueOrDefault(plate);
 
     public void DrawMirages()
     {
-        if (!Dresser.Open) { (miragePick, mirageLeave, plateSlot) = (null, null, -1); return; }
+        if (!Dresser.Open) { (miragePick, mirageLeave, plateSlot, mirageAdd) = (null, null, -1, false); return; }
         if (!Fonts.Ready(textFont) || !Fonts.Ready(titleFont) || !Fonts.Ready(headFont) || !Fonts.Ready(sectionFont)) return;
         (Ui.HeadFont, Ui.SectionFont) = (headFont, sectionFont);
         using var font = Fonts.Push(textFont, TextSize * ImGuiHelpers.GlobalScale);
-        if (Dresser.Game) DrawMirageReturn();
-        else if (!Dresser.Dialog) DrawMirageWindow(); // la question du jeu serait derrière nous
+        if (Dresser.Game) InCopper(DrawMirageReturn);
+        else if (Dresser.Dialog) return; // la question du jeu serait derrière nous
+        else if (mirageAdd) InCopper(DrawMirageWindow);
+        else DrawMirageWindow();
+    }
+
+    // « Ajouter » et les fenêtres du jeu sont cuivrées, pour ne pas les confondre avec la coiffeuse.
+    private static void InCopper(Action draw)
+    {
+        var (strip, back) = (Ui.StripColor, Ui.BackColor);
+        (Ui.StripColor, Ui.BackColor) = (Copper, CopperBack);
+        try { draw(); }
+        finally { (Ui.StripColor, Ui.BackColor) = (strip, back); }
     }
 
     // Les fenêtres du jeu sont montrées : une petite barre cuivrée, au-dessus, ramène aux mirages.
     private void DrawMirageReturn()
     {
-        var (strip, back) = (Ui.StripColor, Ui.BackColor);
-        (Ui.StripColor, Ui.BackColor) = (Copper, CopperBack);
-        try
+        var scale = ImGuiHelpers.GlobalScale;
+        Ui.PushStyle();
+        Ui.PushFields();
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Vector2.Max(Vector2.Zero, Dresser.BoxAt - new Vector2(0, 62 * scale)), ImGuiCond.Appearing);
+        if (ImGui.Begin("Mirages###joliemiroirretour", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing))
         {
-            var scale = ImGuiHelpers.GlobalScale;
-            Ui.PushStyle();
-            Ui.PushFields();
-            ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + Vector2.Max(Vector2.Zero, Dresser.BoxAt - new Vector2(0, 62 * scale)), ImGuiCond.Appearing);
-            if (ImGui.Begin("Mirages###joliemiroirretour", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing))
-            {
-                Ui.Strip();
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextUnformatted(Dresser.Trouble ?? "Fenêtres du jeu");
-                ImGui.SameLine();
-                if (Ui.GoldButton("Revenir aux mirages")) Dresser.Back();
-            }
-
-            ImGui.End();
-            Ui.PopFields();
-            Ui.PopStyle();
+            Ui.Strip();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(Dresser.Trouble ?? "Fenêtres du jeu");
+            ImGui.SameLine();
+            if (Ui.GoldButton("Revenir aux mirages")) Dresser.Back();
         }
-        finally { (Ui.StripColor, Ui.BackColor) = (strip, back); }
+
+        ImGui.End();
+        Ui.PopFields();
+        Ui.PopStyle();
     }
 
     private void DrawMirageWindow()
@@ -314,10 +319,16 @@ public sealed partial class Window
     private void DrawDresser(float scale)
     {
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
-        Tab_("Coiffeuse", $"{Dresser.Used} / {Mirages.Room}", true);
+        var add = mirageAdd;
+        if (Tab_("Coiffeuse", $"{Dresser.Used} / {Mirages.Room}", !add) && add)
+        {
+            (mirageAdd, miragePick) = (false, null);
+            Dresser.Untry();
+        }
+
         ImGui.SameLine(0, 24 * scale);
-        if (Tab_("Ajouter", string.Empty, false)) Leave(() => Dresser.ToGame(true));
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Transformer une pièce en mirage.\nPour l'instant, avec la fenêtre du jeu.");
+        if (Tab_("Ajouter", $"{Dresser.Prisms} prisme{(Dresser.Prisms > 1 ? "s" : string.Empty)}", add) && !add) (mirageAdd, miragePick) = (true, null);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Transformer en mirage une pièce de ton sac ou de ton arsenal.");
         ImGui.Dummy(new Vector2(1, 2 * scale));
 
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(4, 6) * scale);
@@ -337,14 +348,19 @@ public sealed partial class Window
 
         ImGui.PopStyleVar();
 
-        var checks = ImGui.GetFrameHeight() * 2 + ImGui.CalcTextSize("Pour mon jobFavoris").X + 50 * scale;
+        const string fresh = "Cacher celles que j'ai déjà";
+        var checks = ImGui.GetFrameHeight() * (add ? 1 : 2) + ImGui.CalcTextSize(add ? fresh : "Pour mon jobFavoris").X + (add ? 30 : 50) * scale;
         ImGui.PushID("mirages");
         Ui.Search("##recherche", ref mirageSearch, MathF.Max(120 * scale, ImGui.GetContentRegionAvail().X - checks));
         ImGui.PopID();
         ImGui.SameLine(0, 14 * scale);
-        ImGui.Checkbox("Pour mon job", ref mirageJob);
-        ImGui.SameLine(0, 14 * scale);
-        ImGui.Checkbox("Favoris", ref mirageLoved);
+        if (add) ImGui.Checkbox(fresh, ref mirageNew);
+        else
+        {
+            ImGui.Checkbox("Pour mon job", ref mirageJob);
+            ImGui.SameLine(0, 14 * scale);
+            ImGui.Checkbox("Favoris", ref mirageLoved);
+        }
 
         var list = MirageList();
         var foot = MathF.Round(66 * scale);
@@ -375,11 +391,15 @@ public sealed partial class Window
     {
         uint job;
         unsafe { job = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance()->CurrentClassJobId; }
-        var asked = ((object)Dresser.All, mirageKind, plateSlot, mirageJob, mirageLoved, mirageSearch + "|" + (mirageLoved ? config.Favorites.Count : 0), job);
+        var (add, all) = (mirageAdd, mirageAdd ? Dresser.Bags : Dresser.All);
+        var fresh = add && mirageNew;
+        var (mine, loved) = (!add && mirageJob, !add && mirageLoved);
+        var asked = ((object)all, fresh ? (object?)Dresser.All : null, mirageKind, plateSlot, mine, loved, mirageSearch + "|" + (loved ? config.Favorites.Count : 0), job);
         if (asked.Equals(mirageAsked)) return mirageFound;
         mirageAsked = asked;
         var words = Gear.Flat(mirageSearch).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return mirageFound = Dresser.All.Where(m => Kind(m) && (!mirageJob || Dresser.ForJob(m.Gear)) && (!mirageLoved || config.Favorites.Contains(m.Gear.Id))
+        var have = fresh ? Dresser.All.Select(m => m.Gear.Id).ToHashSet() : null;
+        return mirageFound = all.Where(m => Kind(m) && have?.Contains(m.Gear.Id) != true && (!mine || Dresser.ForJob(m.Gear)) && (!loved || config.Favorites.Contains(m.Gear.Id))
             && words.All(w => m.Gear.Plain.Contains(w, StringComparison.Ordinal))).ToList();
 
         bool Kind(Mirage m) => plateSlot >= 0 ? Mirages.Fits(m.Gear, plateSlot) : mirageKind switch
@@ -431,21 +451,44 @@ public sealed partial class Window
                 if (!config.Favorites.Remove(one.Gear.Id)) config.Favorites.Add(one.Gear.Id);
                 touched = true;
             }
-            else if (pressed) miragePick = one;
+            else if (pressed) PickMirage(one);
             if (!hot) continue;
             if (onStar) { ImGui.SetTooltip(loved ? "Retirer des favoris" : "Ajouter aux favoris"); continue; }
-            if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) Dresser.Put(one, Dresser.SlotOf(one.Gear, plateSlot));
-            ImGui.SetTooltip($"{one.Gear.Name}\n{MirageWords(one)}\nDouble-clic : mettre sur la planche");
+            ImGui.SetTooltip($"{one.Gear.Name}\n{MirageWords(one)}\n{(one.From != null ? "Clic : essayer dans l'aperçu" : "Clic : mettre sur la planche")}");
         }
 
         ImGui.SetCursorPos(top);
-        if (list.Count == 0) ImGui.TextDisabled(Dresser.All.Count == 0 ? "Lecture de la coiffeuse…" : "Aucun mirage ici.");
+        if (list.Count == 0) ImGui.TextDisabled(mirageAdd ? "Rien à transformer ici." : Dresser.All.Count == 0 ? "Lecture de la coiffeuse…" : "Aucun mirage ici.");
         else ImGui.Dummy(new Vector2(1, rows * step));
         Ui.SmoothScroll();
     }
 
+    // Un clic suffit : un mirage va sur la planche, une pièce du sac se voit seulement dans l'aperçu.
+    private void PickMirage(Mirage one)
+    {
+        var again = one == miragePick;
+        miragePick = one;
+        if (one.From != null)
+        {
+            if (again) { miragePick = null; Dresser.Untry(); }
+            else Dresser.Try(one, Dresser.SlotOf(one.Gear, plateSlot));
+            return;
+        }
+
+        // Déjà posée : un second clic ne la met pas aussi à l'autre main.
+        if (WornAt(one) < 0) Dresser.Put(one, Dresser.SlotOf(one.Gear, plateSlot));
+    }
+
+    // Où cette pièce est posée ; -1 : nulle part. Pour un anneau, l'emplacement choisi compte seul.
+    private int WornAt(Mirage one)
+    {
+        for (var i = 0; i < Mirages.Slots; i++)
+            if (Mirages.Fits(one.Gear, i) && (plateSlot is not (10 or 11) || one.Gear.Slot != 8 || i == plateSlot) && Dresser.Pieces[i] == new PlatePiece(one.Gear.Id, one.Dye1, one.Dye2)) return i;
+        return -1;
+    }
+
     private string MirageWords(Mirage one) =>
-        $"Niveau {one.Gear.Need}{DyeWords(one.Dye1, one.Dye2)}{(one.Source == FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentMiragePrismMiragePlateData.ItemSource.Cabinet ? ", dans le bahut" : one.Set ? ", mirage d'ensemble" : string.Empty)}"
+        $"Niveau {one.Gear.Need}{DyeWords(one.Dye1, one.Dye2)}{(one.From is { } bag ? ((int)bag.Where < 4 ? ", dans le sac" : ", dans l'arsenal") + (bag.Damaged ? ", à réparer d'abord" : string.Empty) : one.Source == FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentMiragePrismMiragePlateData.ItemSource.Cabinet ? ", dans le bahut" : one.Set ? ", mirage d'ensemble" : string.Empty)}"
         + (items() is { } book && !Mirages.Wearable(book, one.Gear) ? "\nTa race ou ton genre ne peut pas la porter." : string.Empty);
 
     private string DyeWords(byte one, byte two)
@@ -473,17 +516,16 @@ public sealed partial class Window
         var wide = ImGui.GetContentRegionAvail().X;
         var draw = ImGui.GetWindowDrawList();
         draw.AddLine(at, at + new Vector2(wide, 0), ImGui.GetColorU32(Ui.Night(0.2f)));
-        if (miragePick != null && !Dresser.All.Contains(miragePick)) miragePick = null;
+        if (miragePick != null && !(mirageAdd ? Dresser.Bags : Dresser.All).Contains(miragePick)) miragePick = null;
         var side = foot - 12 * scale;
         var y = at.Y + 9 * scale;
         if (miragePick is not { } one)
         {
-            draw.AddText(new Vector2(at.X, y + (side - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Muted), "Clique sur un mirage, ou double-clique pour le mettre tout de suite.");
+            draw.AddText(new Vector2(at.X, y + (side - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(Ui.Muted), mirageAdd ? "Clique sur une pièce pour l'essayer dans l'aperçu." : "Clique sur un mirage pour l'essayer sur la planche.");
             return;
         }
 
-        var slot = Dresser.SlotOf(one.Gear, plateSlot);
-        var worn = Dresser.Pieces[slot] == new PlatePiece(one.Gear.Id, one.Dye1, one.Dye2);
+        var worn = one.From == null ? WornAt(one) : -1;
         var button = MathF.Round(130 * scale);
         Picture(draw, one.Gear.Icon, new Vector2(at.X, y), side);
         draw.PushClipRect(at, at + new Vector2(wide - button - 10 * scale, foot), true);
@@ -491,13 +533,19 @@ public sealed partial class Window
         draw.AddText(new Vector2(at.X + side + 10 * scale, y + 4 * scale + ImGui.GetFontSize()), ImGui.GetColorU32(Ui.Muted), MirageWords(one).Split('\n')[0]);
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(new Vector2(at.X + wide - button, y + (side - 42 * scale) / 2));
-        ImGui.BeginDisabled(!Dresser.Ready);
-        if (BigButton(worn ? "Retirer" : "Mettre", button, !worn))
+        if (one.From is { } bag)
         {
-            if (worn) Dresser.Remove(slot);
-            else Dresser.Put(one, slot);
+            var why = bag.Damaged ? "Répare d'abord cette pièce." : Dresser.Prisms == 0 ? "Il te faut un prisme mirage." : Dresser.Used >= Mirages.Room ? "La coiffeuse est pleine." : null;
+            ImGui.BeginDisabled(why != null || Dresser.Turning);
+            if (BigButton("Transformer", button, true)) Dresser.Transform(one);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(why ?? "Utilise 1 prisme. La pièce quitte ton sac ou ton arsenal.\nLe jeu demande confirmation, comme d'habitude.");
+            return;
         }
 
+        if (worn < 0) return;
+        ImGui.BeginDisabled(!Dresser.Ready);
+        if (BigButton("Retirer", button, false)) Dresser.Remove(worn);
         ImGui.EndDisabled();
     }
 

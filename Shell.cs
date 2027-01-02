@@ -268,7 +268,7 @@ public sealed partial class Window
             else Strip();
         }
 
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(undo ? "Rend tout ce que le Reset vient d'enlever." : "Retire tout : vêtements, armes choisies, maquillage, coiffure, visage, couleurs et voix.\nLa race, le clan et le genre restent. En jeu, rien ne change avant « Appliquer ».");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(undo ? "Rend tout ce que le Reset vient d'enlever." : "Remet ton apparence à toi : race, visage, coiffure, couleurs, maquillage et voix.\nRetire les vêtements et les armes choisies. En jeu, rien ne change avant « Appliquer ».");
         ImGui.SameLine(0, space);
         ImGui.PushID("retirer");
         var npc = Locked && !redress;

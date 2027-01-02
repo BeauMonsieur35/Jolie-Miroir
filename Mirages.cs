@@ -13,7 +13,10 @@ using PlateItem = FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentMiragePrismMirag
 namespace JolieMiroir;
 
 // Un mirage rangé dans la coiffeuse ou dans le bahut. Id : sa place dans la coiffeuse, ou son numéro dans le bahut. Set : il fait partie d'un mirage d'ensemble.
-internal sealed record Mirage(Gear Gear, ItemSource Source, uint Id, uint Item, byte Dye1, byte Dye2, bool Set);
+internal sealed record Mirage(Gear Gear, ItemSource Source, uint Id, uint Item, byte Dye1, byte Dye2, bool Set, Bag? From = null);
+
+// Une pièce pas encore transformée : où elle est rangée. Damaged : le jeu veut qu'elle soit réparée avant.
+internal sealed record Bag(InventoryType Where, int Slot, bool Damaged);
 
 // Ce qui est posé à un emplacement de la planche.
 internal readonly record struct PlatePiece(uint Item, byte Dye1, byte Dye2);
@@ -36,6 +39,7 @@ internal sealed unsafe class Mirages : IDisposable
     private DateTime? savedAt;
     private int stamp;
     private (Mirage What, int Slot, int Tries)? putting;
+    private (Mirage What, int Step, DateTime Since)? turning; // transformation en cours
     private (int Plate, bool Undo, int Tries)? filling; // planche en train d'être recopiée sur celle qui est ouverte
 
     public bool Open { get; private set; } // la coiffeuse du jeu est ouverte
@@ -49,6 +53,9 @@ internal sealed unsafe class Mirages : IDisposable
     public bool Saving => savedAt != null;
     public PlatePiece[] Pieces { get; } = new PlatePiece[Slots];
     public List<Mirage> All { get; private set; } = new();
+    public List<Mirage> Bags { get; private set; } = new(); // ce qui peut devenir un mirage
+    public int Prisms { get; private set; }
+    public bool Turning => turning != null;
     public System.Numerics.Vector2 BoxAt { get; private set; }
 
     public Mirages(Config config, Func<ItemBook?> items)
@@ -86,7 +93,8 @@ internal sealed unsafe class Mirages : IDisposable
             if (!seen) return;
             ShowGame();
             (seen, plateSeen, closing, Open, Ready, Game, Dialog, Changed, Trouble, asks, stamp, putting, filling, savedAt) = (false, false, false, false, false, false, false, false, null, 0, 0, null, null, null);
-            All = new();
+            (turning, bagStamp) = (null, 0);
+            (All, Bags) = (new(), new());
             return;
         }
 
@@ -121,9 +129,10 @@ internal sealed unsafe class Mirages : IDisposable
             else Fail("Le jeu n'a pas ouvert les planches.");
         }
 
-        if ((now - readAt).TotalSeconds > 0.4) { readAt = now; Read(); }
+        if ((now - readAt).TotalSeconds > 0.4) { readAt = now; Read(); ReadBags(); }
+        if (turning is { } turn) Turn(turn, now);
         if (!Ready) return;
-        Changed = data->HasChanges;
+        Changed = Differs(data);
         Current = (int)Math.Min(data->SelectedMiragePlateIndex, Plates - 1);
         if (putting is { } wait) Retry(wait);
         if (filling is { } fill) Fill(fill);
@@ -138,22 +147,39 @@ internal sealed unsafe class Mirages : IDisposable
         }
     }
 
+    // HasChanges ne dure qu'une image : il demande seulement au jeu de redessiner la planche. Comme le jeu, on regarde ce qui a été touché.
+    private static bool Differs(AgentMiragePrismMiragePlateData* data)
+    {
+        ref var saved = ref data->GlamourPlates[(int)Math.Min(data->SelectedMiragePlateIndex, Plates - 1)];
+        for (var i = 0; i < Slots; i++)
+            if (data->CurrentItems[i].StainState != 0 && Of(ref data->CurrentItems[i]) != Of(ref saved.Items[i])) return true;
+        return false;
+    }
+
+    // Abandonne ce qui a été touché, sans que le jeu repose la question.
+    private static void Forget()
+    {
+        if (Data == null) return;
+        for (var i = 0; i < Slots; i++) Data->CurrentItems[i].StainState = 0;
+    }
+
     private static bool Loaded => MirageManager.Instance() is var all && all != null && all->PrismBoxLoaded;
 
     private static PlatePiece Of(ref PlateItem item) => new(item.ItemId % Quality, item.PendingStainIds[0] != 0 ? item.PendingStainIds[0] : item.StainIds[0], item.PendingStainIds[1] != 0 ? item.PendingStainIds[1] : item.StainIds[1]);
 
-    private static bool Asked()
+    private bool Asked()
     {
         if (MapButton.Find("SelectYesno") is var ask && ask != null && ask->IsVisible) return true;
+        if (turning != null && BoxAgent != null && BoxAgent->ContextAddonId != 0 && RaptureAtkUnitManager.Instance()->GetAddonById((ushort)BoxAgent->ContextAddonId) is var question && question != null && question->IsVisible) return true;
         if (Agent == null || Agent->DialogAddonId == 0) return false;
         var own = RaptureAtkUnitManager.Instance()->GetAddonById(Agent->DialogAddonId);
         return own != null && own->IsVisible;
     }
 
-    private void Fail(string why)
+    private void Fail(string why, bool alone = false)
     {
         Plugin.Log.Warning("Coiffeuse mirage : " + why);
-        ToGame();
+        ToGame(alone);
         Trouble = why;
     }
 
@@ -254,6 +280,125 @@ internal sealed unsafe class Mirages : IDisposable
         Plugin.Log.Information($"Coiffeuse mirage : {used} places prises, {all.Count} pièces");
     }
 
+    // --- Sac et arsenal : ce que le jeu accepte de transformer.
+    private static readonly InventoryType[] BagTypes = new[] { 0, 1, 2, 3, 3500, 3200, 3201, 3202, 3203, 3205, 3206, 3207, 3208, 3209, 3300 }.Select(t => (InventoryType)t).ToArray();
+    private const uint Prism = 21800;
+    private const ushort Whole = 30000; // état d'une pièce intacte
+    private HashSet<uint>? able, grouped;
+    private int bagStamp;
+
+    private void ReadBags()
+    {
+        var bags = InventoryManager.Instance();
+        if (bags == null || items() is not { } book || sets == null) return;
+        Prisms = bags->GetInventoryItemCount(Prism);
+        able ??= Plugin.DataManager.GetExcelSheet<Item>().Where(i => i.IsGlamorous).Select(i => i.RowId).ToHashSet();
+        grouped ??= sets.Values.SelectMany(s => s).Where(i => i != 0).ToHashSet();
+        var hash = new HashCode();
+        var all = new List<Mirage>();
+        foreach (var type in BagTypes)
+        {
+            var bag = bags->GetInventoryContainer(type);
+            if (bag == null || !bag->IsLoaded) continue;
+            for (var i = 0; i < bag->Size; i++)
+            {
+                var item = bag->GetInventorySlot(i);
+                if (item == null || item->ItemId == 0 || !able.Contains(item->ItemId) || !book.ById.TryGetValue(item->ItemId, out var gear)) continue;
+                var one = new Mirage(gear, ItemSource.None, 0, gear.Id, item->Stains[0], item->Stains[1], grouped.Contains(gear.Id), new(type, i, item->Condition < Whole));
+                hash.Add(one);
+                all.Add(one);
+            }
+        }
+
+        var print = hash.ToHashCode() | 1;
+        if (print == bagStamp) return;
+        bagStamp = print;
+        Bags = all.OrderBy(m => m.Gear.Slot).ThenByDescending(m => m.Gear.Level).ThenBy(m => m.Gear.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // --- Transformation : c'est la fenêtre du jeu, cachée, qui la fait et qui demande confirmation.
+    private static AgentMiragePrismPrismBox* BoxAgent => AgentMiragePrismPrismBox.Instance();
+    private const uint AskTurn = 14, AskShelf = 15; // ce que sa fenêtre envoie : transformer une ligne, changer de rayon
+
+    public void Transform(Mirage what) => Plugin.Framework.RunOnFrameworkThread(() =>
+    {
+        if (!Open || Game || closing || turning != null || what.From == null) return;
+        Trouble = what.From.Damaged ? "Répare d'abord cette pièce." : Prisms == 0 ? "Il te faut un prisme mirage." : Used >= Room ? "La coiffeuse est pleine." : null;
+        if (Trouble == null) turning = (what, 0, DateTime.UtcNow);
+    });
+
+    // Rayon de la fenêtre du jeu où se trouve la pièce.
+    private static uint Shelf(InventoryType where) => (int)where switch { < 4 => 0, 3500 or 3200 => 1, <= 3203 => 2, <= 3206 => 3, <= 3208 => 4, _ => 5 };
+
+    private static void Tell(uint what, uint value)
+    {
+        var words = stackalloc AtkValue[3];
+        words[0] = new() { Type = AtkValueType.UInt, UInt = what };
+        words[1] = new() { Type = AtkValueType.UInt, UInt = value };
+        words[2] = new() { Type = AtkValueType.UInt, UInt = 0 };
+        var answer = default(AtkValue);
+        BoxAgent->AgentInterface.ReceiveEvent(&answer, words, 3, 0);
+    }
+
+    private void Turn((Mirage What, int Step, DateTime Since) turn, DateTime now)
+    {
+        var (what, step, since) = turn;
+        var late = (now - since).TotalSeconds > 3;
+        var data = BoxAgent == null ? null : BoxAgent->Data;
+        var from = what.From!;
+        if (data == null) { turning = null; return; }
+        switch (step)
+        {
+            case 0:
+                Tell(AskShelf, Shelf(from.Where));
+                turning = (what, 1, now);
+                break;
+            case 1 when data->IsPopulatingList:
+                if (late) Fail("Le jeu n'a pas préparé la pièce : transforme-la ici.", !Changed);
+                break;
+            case 1:
+                // La pièce a pu bouger entre-temps : tout est revérifié avant de la désigner au jeu.
+                var held = InventoryManager.Instance()->GetInventorySlot(from.Where, from.Slot);
+                var line = -1;
+                for (var i = 0; i < Math.Min((int)data->CrystallizeItemCount, data->CrystallizeItems.Length); i++)
+                {
+                    ref var one = ref data->CrystallizeItems[i];
+                    if (one.Inventory == from.Where && one.Slot == from.Slot && one.ItemId % Quality == what.Gear.Id) { line = i; break; }
+                }
+
+                if (line < 0 || held == null || held->ItemId != what.Gear.Id) { (turning, Trouble) = (null, $"Le jeu ne propose pas « {what.Gear.Name} »."); break; }
+                Tell(AskTurn, (uint)line);
+                turning = (what, 2, now);
+                break;
+            case 2 when Dialog:
+                turning = (what, 3, now);
+                break;
+            case 2:
+                if (late) Fail("Le jeu n'a pas répondu : transforme la pièce ici.", !Changed);
+                break;
+            default:
+                if (!Dialog) turning = null; // répondu, oui ou non
+                break;
+        }
+    }
+
+    // --- Essai d'une pièce pas encore transformée : seulement dans l'aperçu, la planche ne change pas.
+    private static readonly byte[] Body = { 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12 }; // emplacements d'une planche, tels que l'aperçu les compte
+
+    public void Try(Mirage what, int slot) => Plugin.Framework.RunOnFrameworkThread(() =>
+    {
+        if (!Ready || slot is < 0 or >= Slots || View == null || View->State != 6) return;
+        if (items() is { } book && !Wearable(book, what.Gear)) { Trouble = "Ta race ou ton genre ne peut pas porter cette pièce."; return; }
+        Trouble = null;
+        View->SetItemSlotData(Body[slot], what.Gear.Id, what.Dye1, what.Dye2, 0, false);
+    });
+
+    // L'aperçu montre de nouveau la planche.
+    public void Untry() => Plugin.Framework.RunOnFrameworkThread(() =>
+    {
+        if (Ready && View != null) Agent->CharaView.IsUpdatePending = true;
+    });
+
     // --- Actions, toutes sur le fil du jeu.
     // Emplacements d'une planche : arme, main gauche, tête, torse, mains, jambes, pieds, oreilles, cou, poignets, anneau droit, anneau gauche.
     public static bool Fits(Gear gear, int slot) => gear.Slot switch { < 0 => slot == (ItemBook.IsOffHand(gear) ? 1 : 0), 8 => slot is 10 or 11, _ => slot == gear.Slot + 2 };
@@ -336,7 +481,7 @@ internal sealed unsafe class Mirages : IDisposable
         {
             filling = null;
             if (!same) Trouble = "Une pièce n'a pas pu être remise.";
-            else if (fill.Undo) Data->HasChanges = Changed = false;
+            else if (fill.Undo) { Forget(); Changed = false; }
             return;
         }
 
@@ -367,7 +512,7 @@ internal sealed unsafe class Mirages : IDisposable
         if (!Ready || unit == null || plate == Current) return;
         Trouble = null;
         (putting, filling) = (null, null);
-        Data->HasChanges = false; // déjà confirmé chez nous
+        Forget(); // déjà confirmé chez nous
         Press(unit, FirstPlate + (uint)plate);
     });
 
@@ -383,17 +528,17 @@ internal sealed unsafe class Mirages : IDisposable
     {
         if (!Open || closing) return;
         (closing, boxClosed, closedAt) = (true, false, DateTime.UtcNow);
-        if (Data != null) Data->HasChanges = false; // déjà confirmé chez nous
+        Forget(); // déjà confirmé chez nous
         if (MapButton.Find(Plate) != null) Agent->Hide();
     });
 
     // Montre les fenêtres du jeu. alone : sans les planches, pour transformer une pièce.
     public void ToGame(bool alone = false) => Plugin.Framework.RunOnFrameworkThread(() =>
     {
-        (Game, Ready, plateSeen, putting, filling, savedAt, Trouble) = (true, false, false, null, null, null, null);
+        (Game, Ready, plateSeen, putting, filling, savedAt, turning, Trouble) = (true, false, false, null, null, null, null, null);
         ShowGame();
         if (!alone || MapButton.Find(Plate) == null) return;
-        if (Data != null) Data->HasChanges = false;
+        Forget();
         Agent->Hide();
     });
 

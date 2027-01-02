@@ -292,28 +292,16 @@ public sealed partial class Window
         bare = Draft();
     }
 
-    // Modèle de base du clan et du genre : premier choix partout, sans vêtements ni maquillage.
+    // Ta vraie apparence, sans vêtements ni armes choisies.
     private void Strip()
     {
+        if (disguise.OwnLook is not { Valid: true } own) return;
         (beforeReset, undressed) = (Saved(string.Empty), false);
-        var look = new byte[Look.Size];
-        (look[1], look[4]) = (draft![1], draft[4]);
-        look[B.Height] = look[B.Muscle] = look[B.Bust] = 50;
-        // La première couleur est le blanc : un brun neutre pour les cheveux et les yeux.
-        look[B.HairColor] = Closest(book.Get(look[4], look[1]).HairColors, 90, 60, 40);
-        look[9] = look[B.EyeColor] = Closest(book.EyeColors, 100, 70, 45);
-        book.Fix(look);
-        draft = look;
+        draft = own.Bytes;
         config.DraftOutfit = new Outfit { Gear = NoGear() };
         config.DraftVoice = 0;
         Keep();
         bare = Draft();
-
-        static byte Closest(uint[] colours, int red, int green, int blue)
-        {
-            int Off(uint c) => Math.Abs((int)(c & 0xFF) - red) + Math.Abs((int)(c >> 8 & 0xFF) - green) + Math.Abs((int)(c >> 16 & 0xFF) - blue);
-            return colours.Length == 0 ? (byte)0 : (byte)Array.IndexOf(colours, colours.MinBy(Off));
-        }
     }
 
     // Gros bouton, dans la police des titres. main : plein, de la couleur du plugin ; red : plein, en rouge.

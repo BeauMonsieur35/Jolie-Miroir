@@ -73,6 +73,9 @@ public sealed partial class Window
         }
 
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copie la tenue que tu portes en ce moment, mirages et teintures compris.");
+        ImGui.SameLine();
+        if (ImGui.Button("Retirer les teintures")) Undye(book);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remet la couleur d'origine de tous les vêtements et des armes.\nEn jeu, rien ne change avant « Appliquer ».");
 
         // Pièce impossible pour cette race ou ce genre : dire ce qui s'affiche à la place.
         foreach (var slot in GearOrder)
@@ -320,6 +323,32 @@ public sealed partial class Window
         }
 
         Keep();
+    }
+
+    // Plus aucune teinture, ni sur les vêtements ni sur les armes : celles des vraies pièces aussi. Une pièce qui ne se teint pas reste comme elle est.
+    private unsafe void Undye(ItemBook book)
+    {
+        var player = Control.GetLocalPlayer();
+        if (player == null) return;
+        var outfit = config.DraftOutfit;
+        foreach (var slot in GearOrder)
+        {
+            var piece = outfit.Gear.GetValueOrDefault(slot);
+            if (Plain(piece, book.Worn(slot, player->DrawData.EquipmentModelIds[slot].Value)) is { } bare) outfit.Gear[slot] = bare;
+        }
+
+        var held = new[] { book.Weapon(player->DrawData.WeaponData[0].ModelId.Value), book.Weapon(player->DrawData.WeaponData[1].ModelId.Value) }.OfType<Gear>().DistinctBy(g => g.Category).ToDictionary(g => g.Category);
+        foreach (var kind in outfit.Weapons.Keys.Concat(held.Keys).Distinct().ToList())
+            if (Plain(outfit.Weapons.GetValueOrDefault(kind), held.GetValueOrDefault(kind)) is { } bare) outfit.SetArm(kind, bare);
+        Keep();
+
+        Piece? Plain(Piece? piece, Gear? real)
+        {
+            var dyes = piece?.Model != null ? 2 : Shown(book, piece, real)?.Dyes ?? 0;
+            if (dyes < 1) return null;
+            piece = With(piece, 1, 0);
+            return dyes > 1 ? With(piece, 2, 0) : piece;
+        }
     }
 
     // Pièce qui se teint : une petite croix par teinture possible, comme dans le jeu, dans le coin bas gauche.
