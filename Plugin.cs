@@ -39,6 +39,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Sparkle sparkle;
     private readonly Auto auto;
     private readonly Keep keep;
+    private readonly Mirages mirages;
     private readonly Task<ItemBook> items = Task.Run(() => new ItemBook(DataManager.Excel)); // un quart de seconde de lecture, hors du jeu
 
     // Lues d'avance elles aussi : les images de la fenêtre, gardées en mémoire.
@@ -95,6 +96,7 @@ public sealed class Plugin : IDalamudPlugin
             else sparkle.Resume();
         };
         window = new Window(config, disguise, preview, mixes, sparkle, Items);
+        window.Dresser = mirages = new Mirages(config, Items);
         disguise.Returned = window.FollowAuto;
         auto = new Auto(config, disguise, window);
         keep = new Keep(config, disguise, window, auto, Items);
@@ -137,6 +139,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update -= keep.Tick;
         Framework.Update -= sparkle.Tick;
         Framework.RunOnFrameworkThread(sparkle.Settle).Wait(2000);
+        Framework.RunOnFrameworkThread(mirages.Dispose).Wait(2000);
         sparkle.Burst.Dispose();
         Framework.RunOnFrameworkThread(preview.Dispose).Wait(2000);
         disguise.Dispose();
@@ -212,6 +215,7 @@ public sealed class Plugin : IDalamudPlugin
         label.Draw();
         timer.Draw();
         window.Draw();
+        window.DrawMirages();
         window.TakeImport();
         panel.Draw();
         Escape.Draw();

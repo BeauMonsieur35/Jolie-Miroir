@@ -194,6 +194,9 @@ public sealed class Config : IPluginConfiguration
     public bool SurpriseRoulette { get; set; } // un look au hasard à chaque entrée en instance
     public bool SurpriseLoose { get; set; } // pièces dépareillées
     public bool SurpriseChaos { get; set; } // chaque pièce et chaque teinture tirée à part
+    // Coiffeuse mirage à la place de celle du jeu (essai), et nom des planches de chaque personnage.
+    public bool Mirages { get; set; }
+    public Dictionary<ulong, Dictionary<int, string>> PlateNames { get; set; } = new();
 }
 
 // Ce qu'un enregistrement remet : un skin, tout ; un personnage, l'apparence et la voix ; une tenue, les vêtements et les armes.

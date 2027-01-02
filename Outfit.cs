@@ -123,6 +123,7 @@ public sealed class ItemBook
     public readonly List<(uint Id, string Name, uint Icon, HashSet<uint> Categories)> Jobs = new();
     // Types d'arme de chaque job. Off : bouclier ou outil secondaire ; 0 : aucun.
     public readonly Dictionary<uint, (uint[] Main, uint Off)> JobArms = new();
+    public static bool IsOffHand(Gear gear) => gear.Slot < 0 && OffHands.Contains(gear.Category);
     private static readonly HashSet<uint> OffHands = [11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 99];
     // Emplacement vide : l'icône des « habits neufs de l'Empereur », dans l'ordre des emplacements. Les lunettes n'en ont pas : images/lunettes.png.
     public static readonly uint[] EmptyIcons = { 41227, 42422, 44305, 45539, 46446, 55316, 54909, 55714, 54561, 54561 };

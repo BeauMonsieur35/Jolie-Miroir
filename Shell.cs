@@ -28,6 +28,7 @@ public sealed partial class Window
         CoinPage => "L'apparence d'un PNJ au hasard, pour un temps",
         AutoPage => "Un skin selon le job, le lieu ou le moment",
         SparklePage => "L'effet joué quand ton apparence change",
+        MiragePage => "La coiffeuse et ses planches dans une seule fenêtre",
         _ => "Les boutons près de la mini-carte et les options",
     };
 

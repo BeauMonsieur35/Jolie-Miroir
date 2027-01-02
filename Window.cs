@@ -13,10 +13,10 @@ public sealed partial class Window : IDisposable
     {
         ("Personnage", "Race et corps"), ("Personnage", "Visage"), ("Personnage", "Yeux"), ("Personnage", "Cheveux"), ("Personnage", "Maquillage"),
         ("Tenue", "Vêtements"), ("Tenue", "Armes"), ("Skins", "Skins et tenues"), ("Skins", "Surprise"), ("Skins", "Mille facettes"), ("Skins", "Automatique"), ("Skins", "Transformation"),
-        ("Interface", "Boutons de la carte"),
+        ("Interface", "Boutons de la carte"), ("Expérimental", "Mirages"),
     };
 
-    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, AutoPage = 10, SparklePage = 11; // à partir de CoinPage : sans l'aperçu
+    private const int GearPage = 5, WeaponPage = 6, SkinPage = 7, SurprisePage = 8, CoinPage = 9, AutoPage = 10, SparklePage = 11, MiragePage = 13; // à partir de CoinPage : sans l'aperçu
 
     private readonly Func<ItemBook?> items;
     private readonly Config config;
@@ -114,6 +114,7 @@ public sealed partial class Window : IDisposable
                 else if (page == CoinPage) DrawCoinPage();
                 else if (page == AutoPage) DrawAuto();
                 else if (page == SparklePage) DrawSparkle();
+                else if (page == MiragePage) DrawMiragePage();
                 else DrawButtonPage();
                 ImGui.PopID();
             }
@@ -187,7 +188,7 @@ public sealed partial class Window : IDisposable
                 draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
             }
 
-            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(i == AutoPage && !config.AutoSkins || i == SparklePage && !config.Sparkle ? Ui.Dim : Ui.Cream), Pages[i].Name); // pâle : éteint
+            draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(i == AutoPage && !config.AutoSkins || i == SparklePage && !config.Sparkle || i == MiragePage && !config.Mirages ? Ui.Dim : Ui.Cream), Pages[i].Name); // pâle : éteint
         }
 
         ImGui.PopStyleVar();
