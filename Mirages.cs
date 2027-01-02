@@ -25,7 +25,7 @@ internal sealed unsafe class Mirages : IDisposable
     private const string Box = "MiragePrismPrismBox", Plate = "MiragePrismMiragePlate", Crystallize = "MiragePrismPrismBoxCrystallize";
     private const uint EditButton = 86, FirstPlate = 6; // numéros des éléments dans les fenêtres du jeu
     private const uint SaveWord = 11941; // « Sauvegarder », dans les textes du jeu
-    private const uint Quality = 1_000_000; // ajouté au numéro d'un objet de haute qualité
+    private const uint Quality = 500_000; // le jeu garde le reste de cette division : le numéro de l'objet, sans sa qualité
 
     private readonly Config config;
     private readonly Func<ItemBook?> items;
@@ -270,6 +270,8 @@ internal sealed unsafe class Mirages : IDisposable
     public void Put(Mirage what, int slot) => Plugin.Framework.RunOnFrameworkThread(() =>
     {
         if (!Ready || slot is < 0 or >= Slots) return;
+        // Le jeu refuse, avec un message à chaque essai : inutile de lui demander.
+        if (items() is { } book && !Wearable(book, what.Gear)) { Trouble = "Ta race ou ton genre ne peut pas porter cette pièce."; return; }
         Trouble = null;
         Place(slot, what.Source, what.Id, what.Item, what.Dye1, what.Dye2);
         (putting, filling) = ((what, slot, 0), null);
@@ -351,6 +353,7 @@ internal sealed unsafe class Mirages : IDisposable
             if (Of(ref from) == Of(ref to)) continue;
             if (from.ItemId == 0) { Agent->ClearItemData((uint)i); Data->HasChanges = true; continue; }
             var (id, one, two) = (from.ItemId % Quality, from.StainIds[0], from.StainIds[1]);
+            if (items() is { } book && book.ById.TryGetValue(id, out var gear) && !Wearable(book, gear)) continue;
             var same = All.Where(m => m.Item % Quality == id).OrderByDescending(m => m.Dye1 == one && m.Dye2 == two).FirstOrDefault();
             if (from.Source != ItemSource.None) Place(i, from.Source, from.SourceId, from.ItemId, one, two);
             else if (same != null) Place(i, same.Source, same.Id, same.Item, one, two);
@@ -401,9 +404,10 @@ internal sealed unsafe class Mirages : IDisposable
 
     public (Dalamud.Bindings.ImGui.ImTextureID Image, System.Numerics.Vector2 Size, System.Numerics.Vector2 Uv)? Picture()
     {
-        if (!Ready || View == null || View->State != 6) return null;
+        // Le numéro de l'image va de 0 à 7. ClientObjectId, juste à côté, en vaut 240 de plus : le lire à la place fait planter le jeu.
+        if (!Ready || View == null || View->State != 6 || View->ClientObjectIndex > 7) return null;
         var targets = RenderTargetManager.Instance();
-        var texture = targets == null ? null : targets->GetCharaViewTexture(View->ClientObjectId);
+        var texture = targets == null ? null : targets->GetCharaViewTexture(View->ClientObjectIndex);
         if (texture == null || texture->D3D11ShaderResourceView == null || texture->AllocatedWidth == 0 || texture->AllocatedHeight == 0) return null;
         var size = new System.Numerics.Vector2(texture->ActualWidth, texture->ActualHeight);
         return (new((nint)texture->D3D11ShaderResourceView), size, size / new System.Numerics.Vector2(texture->AllocatedWidth, texture->AllocatedHeight));
