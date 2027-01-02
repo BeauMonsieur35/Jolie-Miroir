@@ -123,6 +123,7 @@ public sealed partial class Window : IDisposable
             if (acting && page < CoinPage) DrawFoot(side, bottom, foot, room - left - gap);
             else refusal = null;
             ImGui.PopStyleColor();
+            Theme.Frame(logo: true); // par-dessus la colonne et le bandeau
         }
 
         ImGui.End();
@@ -181,12 +182,7 @@ public sealed partial class Window : IDisposable
             var hot = ImGui.IsItemHovered();
             var on = i == page;
             if (hot && !on) draw.AddRectFilled(at, at + new Vector2(width, high), ImGui.GetColorU32(Ui.Night(0.1f)));
-            if (on)
-            {
-                var (strong, pale) = (ImGui.GetColorU32(Ui.Gold with { W = 0.32f }), ImGui.GetColorU32(Ui.Gold with { W = 0.03f }));
-                draw.AddRectFilledMultiColor(at, at + new Vector2(width, high), strong, pale, pale, strong);
-                draw.AddRectFilled(at, at + new Vector2(MathF.Round(3 * scale), high), ImGui.GetColorU32(Ui.Gold));
-            }
+            if (on) Theme.Pick(draw, at, new Vector2(width, high));
 
             draw.AddText(at + new Vector2(24 * scale, (high - ImGui.GetFontSize()) / 2), ImGui.GetColorU32(i == AutoPage && !config.AutoSkins || i == SparklePage && !config.Sparkle || i == MiragePage && !config.Mirages ? Ui.Dim : Ui.Cream), Pages[i].Name); // pâle : éteint
         }

@@ -21,7 +21,7 @@ internal static class Recharge
             fonts.RemoveAt(0);
         }
 
-        fonts.Add((pixels, Fonts.Make(pixels / ImGuiHelpers.GlobalScale)));
+        fonts.Add((pixels, Fonts.Make(pixels / ImGuiHelpers.GlobalScale, themed: false)));
         return fonts[^1].Font;
     }
 

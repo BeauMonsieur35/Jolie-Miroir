@@ -49,6 +49,8 @@ internal static partial class Ui
     public static Vector4 Back(float alpha) => Night(0.065f, alpha);
 
     private static float Round(float points) => MathF.Round(points * ImGuiHelpers.GlobalScale);
+    // Arrondis : aucun dans « Belle Époque » ni « Cyber », à peine dans « Vapeur », ceux du plugin dans « Endwalker ».
+    private static float Curve(float points) => Theme.World == Realm.Stars ? Round(points) : Theme.Steam ? Round(MathF.Min(points, 3)) : Theme.On ? 0 : Round(points);
 
     // Couleur du liseré, prise dans les réglages avant chaque image.
     public static Vector4 StripColor { get; set; } = StripDefault;
@@ -60,9 +62,10 @@ internal static partial class Ui
 
     // Fin liseré tout en haut de la fenêtre courante, coins arrondis compris. À appeler juste après Begin.
     // Une fenêtre transparente (alpha) a un liseré aussi transparent qu'elle.
-    public static void Strip(float alpha = 1)
+    public static void Strip(float alpha = 1, bool plain = false, int first = 0)
     {
         if (alpha <= 0) return;
+        if (Theme.On) { Theme.Frame(alpha, plain: plain, first: first); return; }
         var draw = ImGui.GetWindowDrawList();
         var min = ImGui.GetWindowPos();
         var max = min + ImGui.GetWindowSize();
@@ -86,7 +89,7 @@ internal static partial class Ui
             draw.AddImage(picture, head, head + new Vector2(MathF.Round(52 * scale)));
         }
 
-        draw.AddText(at + new Vector2(MathF.Round(42 * scale), MathF.Round((height - ImGui.GetFontSize()) / 2)), ImGui.GetColorU32(Cream), title);
+        draw.AddText(at + new Vector2(MathF.Round(42 * scale), MathF.Round((height - ImGui.GetFontSize()) / 2)), ImGui.GetColorU32(Theme.Ink || Theme.Steam || Theme.World > 0 ? Gold : Cream), title);
         draw.PopClipRect();
     }
 
@@ -191,14 +194,14 @@ internal static partial class Ui
         Color(ImGuiCol.MenuBarBg, 0.085f, 0.085f, 0.085f);
         Color(ImGuiCol.NavHighlight, 0.45f, 0.45f, 0.45f);
 
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Round(10));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Curve(10));
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Round(8));
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Round(6));
-        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, Round(4));
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Round(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, Curve(8));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, Curve(6));
+        ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, Curve(4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, Curve(6));
         ImGui.PushStyleVar(ImGuiStyleVar.TabRounding, 0f);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, Theme.On ? 0f : 1f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 5));
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 8));

@@ -10,6 +10,7 @@
     <None Remove="Navigateur\**" />
     <EmbeddedResource Include="Provenance\objets.gz" />
     <EmbeddedResource Include="images\fleur.png" />
+    <EmbeddedResource Include="images\encre\*.*" LogicalName="Encre.%(Filename)%(Extension)" />
     <EmbeddedResource Include="images\fleur_grand.png" />
     <EmbeddedResource Include="images\masque.png" />
     <EmbeddedResource Include="images\de.png" />

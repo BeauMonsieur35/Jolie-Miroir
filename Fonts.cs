@@ -14,13 +14,15 @@ internal static class Fonts
     private static ushort[]? Others => Plugin.DataManager.Language is Dalamud.Game.ClientLanguage.English or Dalamud.Game.ClientLanguage.French or Dalamud.Game.ClientLanguage.German ? Signs : null;
     private static readonly ushort[] Signs = { 0x20, 0x24F, 0x370, 0x52F, 0x2000, 0x22FF, 0x2460, 0x27BF, 0x3000, 0x303F, 0 };
 
-    public static IFontHandle Make(float size, bool title = false) =>
+    public static IFontHandle Make(float size, bool title = false, bool themed = true) =>
         Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(tk =>
         {
             var pixels = size * ImGuiHelpers.GlobalScale;
             var file = title ? "Urbanist-ExtraBold.ttf" : "Barlow-Medium.ttf";
             var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("JolieMiroir.Polices." + file)!;
-            var font = tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
+            var font = themed && Theme.Font(title) is { } other
+                ? tk.AddFontFromFile(other, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters })
+                : tk.AddFontFromStream(stream, new SafeFontConfig { SizePx = pixels, GlyphRanges = Letters }, false, file);
             tk.AddDalamudAssetFont(Dalamud.DalamudAsset.NotoSansCjkMedium, new SafeFontConfig { SizePx = pixels, MergeFont = font, GlyphRanges = Others });
             tk.Font = font;
         }));

@@ -51,6 +51,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
+        Theme.Start(); // avant les polices
         Task.Run(() => new ChoiceBook(DataManager.Excel, _ => null).Get(1, 0)); // les choix de l'esthéticien, lus d'avance eux aussi
         var upgraded = false;
         if (PluginInterface.GetPluginConfig() is Config saved)
@@ -129,6 +130,7 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= Draw;
+        Theme.Stop();
         recharge.UnregisterFunc();
         Recharge.Dispose();
         PluginInterface.UiBuilder.OpenMainUi -= Open;
@@ -200,6 +202,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        (Ui.StripColor, Ui.BackColor) = (Ui.StripDefault, Ui.BackDefault);
+        Theme.Apply(); // celui de Jolie-UI, s'il est là
         sparkle.Burst.Draw();
         window.DrawToss();
         if (!warmup.Ready) return;

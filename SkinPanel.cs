@@ -35,7 +35,7 @@ public sealed class SkinPanel(Config config, Disguise disguise, Window window) :
         var open = true;
         if (ImGui.Begin("###joliemiroirskins", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoScrollbar))
         {
-            Ui.Strip();
+            Ui.Strip(first: 1);
             Ui.PanelTitle("Skins", Plugin.Flower("fleur_grand"));
             var wide = MathF.Round(592 * ImGuiHelpers.GlobalScale); // six cases
             ImGui.Dummy(new Vector2(wide, 0));
