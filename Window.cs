@@ -207,7 +207,7 @@ public sealed partial class Window : IDisposable
     private void DrawButtonPage()
     {
         Ui.Columns();
-        Ui.Card("Boutons de la mini-carte", "Affiche ou masque chacun. Ceux qui restent se suivent, sans trou.");
+        Ui.Card("Boutons de la mini-carte", "Affiche ou masque chacun. Ceux qui restent se suivent, sans trou. Si Jolie-UI les aligne sur le cadre de la carte, leur taille et leur place se règlent chez lui : page « Mini-carte et carte ».");
         var on = config.ShowButton;
         if (Ui.Toggle("Fenêtre", ref on, "La fleur : ouvre cette fenêtre.")) { config.ShowButton = on; touched = true; }
         var skins = config.ShowSkinButton;

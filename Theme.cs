@@ -46,16 +46,22 @@ internal static partial class Theme
     private static void Take((int Style, Vector4 Accent, Vector4 Back, Vector4 Second) theme)
     {
         (accent, back, Second) = (theme.Accent, theme.Back, theme.Second);
+        plainGround = theme.Style == 1 && theme.Back != Ui.BackDefault;
         if (Ink == (theme.Style == 2) && Cyber == (theme.Style == 3) && Steam == (theme.Style == 4) && World == (Realm.At(theme.Style - 4)?.Id ?? 0)) return;
         (Ink, Cyber, Steam, World) = (theme.Style == 2, theme.Style == 3, theme.Style == 4, Realm.At(theme.Style - 4)?.Id ?? 0);
         if (started) Rebuild();
     }
+
+    // Un fond venu de Jolie-UI : celui du thème, ou en « Classique » celui choisi pour toutes les fenêtres.
+    private static bool plainGround;
+    public static bool Grounded => On || plainGround;
 
     // Avant chaque image, après les couleurs choisies dans le plugin.
     public static void Apply()
     {
         Look();
         if (On) (Ui.StripColor, Ui.BackColor) = (accent, back);
+        else if (Grounded) Ui.BackColor = back;
     }
 
     // La fenêtre des réglages garde la couleur du plugin sur le fond du thème ; ce qui s'affiche en jeu prend celle du thème. Jusqu'au prochain Apply.

@@ -60,6 +60,16 @@ internal static unsafe class MapButton
         var (window, panel, surprise, mix, coin, coinSet) = (false, false, false, false, false, false);
         var step = size.X + 2 * scale;
         var along = config.SkinButtonSide switch { 1 => new Vector2(step, 0), 2 => new Vector2(0, -step), 3 => new Vector2(0, step), _ => new Vector2(-step, 0) };
+        // Jolie-UI range les boutons des trois plugins en colonne, collés au cadre de la carte.
+        var column = Column(new[] { config.ShowButton, config.ShowSkinButton, config.ShowDieButton, config.ShowCoinButton }.Count(b => b));
+        if (column.W > 0)
+        {
+            size = new Vector2(MathF.Round(column.W * scale));
+            step = size.X + 2 * scale;
+            at = ImGui.GetMainViewport().Pos + new Vector2(map->X, map->Y) + new Vector2(column.X * scale - size.X, column.Y * scale - size.Y - column.Z * step);
+            along = new Vector2(0, -step);
+        }
+
         if (config.ShowButton && Plugin.Flower("fleur") is { } flower)
             window = MapSquare("##joliemiroirbouton", at, size, scale, "Jolie-Miroir : clic pour ouvrir ou fermer la fenêtre", Picture(flower));
         if (config.ShowButton) at += along;
@@ -99,6 +109,15 @@ internal static unsafe class MapButton
 
         static Action<ImDrawListPtr, Vector2, Vector2, uint> Picture(ImTextureID image) =>
             (draw, min, max, tint) => draw.AddImage(image, min - (max - min) * 0.12f, max + (max - min) * 0.12f, Vector2.Zero, Vector2.One, tint);
+    }
+
+    private static readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<string, int, Vector4> Columned = Plugin.PluginInterface.GetIpcSubscriber<string, int, Vector4>("JolieUI.Buttons");
+
+    // La place donnée par Jolie-UI : bord droit, bas, rang, taille. Taille 0 : la nôtre reste.
+    private static Vector4 Column(int count)
+    {
+        try { return Columned.HasFunction ? Columned.InvokeFunc("JolieMiroir", count) : default; }
+        catch (Dalamud.Plugin.Ipc.Exceptions.IpcError) { return default; } // parti entre-temps
     }
 
     public static AtkUnitBase* Find(string name) => (AtkUnitBase*)Plugin.GameGui.GetAddonByName(name).Address;
